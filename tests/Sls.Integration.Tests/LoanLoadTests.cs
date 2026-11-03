@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Sls.Application.LoanLoad;
+using Sls.Application.Security;
 using Sls.Domain;
 using Sls.Infrastructure;
 
@@ -76,6 +77,67 @@ public class LoanLoadTests(DatabaseFixture fixture)
     private Task<LoanLoadResponse> LoadAsync(Setup s, params LoanLoadItem[] loans) =>
         fixture.AsUser(System, (sp, _) => sp.GetRequiredService<LoanLoadService>()
             .LoadAsync(new LoanLoadRequest { BatchId = "TEST-" + NewCode(), Loans = [.. loans] }, s.ApiClientId));
+
+    private Task<int> AddUserAsync(params (string Entity, string Field, string Access)[] grants) => fixture.AsUser(System, async (_, db) =>
+    {
+        var login = $"entry-{Guid.NewGuid():N}@example.test";
+        var user = new AppUser { AdLogin = login, DisplayName = login };
+        user.FieldPermissions.AddRange(grants.Select(g => new UserFieldPermission { EntityName = g.Entity, FieldName = g.Field, Access = g.Access }));
+        db.AppUsers.Add(user);
+        await db.SaveChangesAsync();
+        return user.UserId;
+    });
+
+    private static readonly (string, string, string) LoanEntryPermission = (nameof(LoanLoadBatch), FieldCatalog.CreateField, AccessLevels.Update);
+
+    private Task<LoanLoadResponse> KeyInAsync(int userId, Setup s, LoanLoadItem item) =>
+        fixture.AsUser(userId, (sp, _) => sp.GetRequiredService<LoanEntryService>()
+            .LoadAsync(new LoanLoadRequest { BatchId = "SCREEN-" + NewCode(), Loans = [item] }, s.ApiClientId));
+
+    [Fact]
+    public async Task A_loan_keyed_in_on_the_page_is_loaded_as_the_API_would_and_recorded_as_the_staff_members()
+    {
+        var s = await SetUpAsync();
+        var clerk = await AddUserAsync(LoanEntryPermission); // the one permission, nothing else
+        var item = NewLoan(s);
+
+        var first = await KeyInAsync(clerk, s, item);
+        var again = await KeyInAsync(clerk, s, item);
+
+        Assert.Equal(LoanLoadStatuses.Loaded, first.Results[0].Status);
+        Assert.Equal(LoanLoadStatuses.Duplicate, again.Results[0].Status); // same duplicate protection as the API
+        await fixture.AsUser(System, async db =>
+        {
+            var loan = await db.Loans.Include(l => l.Parties).ThenInclude(p => p.Person)
+                .SingleAsync(l => l.LoanNumber == first.Results[0].LoanNumber);
+            Assert.Equal(clerk, loan.CreatedByUserId);
+            Assert.All(loan.Parties, p => Assert.Equal(clerk, p.Person.CreatedByUserId));
+            Assert.NotNull(loan.CurrentPaymentTermId);
+            var batches = await db.LoanLoadBatches.Where(b => b.ApiClientId == s.ApiClientId).ToListAsync();
+            Assert.All(batches, b => Assert.Equal(clerk, b.CreatedByUserId));
+            Assert.All(batches, b => Assert.NotNull(b.CompletedAtUtc));
+        });
+    }
+
+    [Fact]
+    public async Task Keying_in_needs_the_permission_and_it_only_works_through_the_page()
+    {
+        var s = await SetUpAsync();
+        var viewer = await AddUserAsync((nameof(Loan), nameof(Loan.LoanNumber), AccessLevels.Inquiry));
+        var refused = NewLoan(s);
+        await Assert.ThrowsAsync<FieldPermissionException>(() => KeyInAsync(viewer, s, refused));
+        Assert.False(await fixture.AsUser(System, (_, db) => db.Loans.AnyAsync(l => l.SourceLoanId == refused.SourceLoanId)));
+
+        // Straight after a load, in the same session, the clerk still can't add a person any other way.
+        var clerk = await AddUserAsync(LoanEntryPermission);
+        await Assert.ThrowsAsync<FieldPermissionException>(() => fixture.AsUser(clerk, async (sp, db) =>
+        {
+            await sp.GetRequiredService<LoanEntryService>().LoadAsync(new LoanLoadRequest { BatchId = "SCREEN-" + NewCode(), Loans = [NewLoan(s)] }, s.ApiClientId);
+            db.People.Add(new Person { AccountNumber = "9999999999", FirstName = "Not", LastName = "Allowed" });
+            await db.SaveChangesAsync();
+            return 0;
+        }));
+    }
 
     [Fact]
     public async Task A_valid_loan_is_loaded_with_its_people_numbers_and_due_date()

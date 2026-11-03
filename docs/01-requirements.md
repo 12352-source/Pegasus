@@ -56,6 +56,7 @@ payment terms, payments, fees, delinquency, credit reporting and the people tied
 | R-27 | The system writes the file; sending it to the bank is done outside this system. |
 | R-28 | An ACH payment that the bank returns (R01 insufficient funds, R02 account closed, …) is reversed with its NACHA return code. Staff enter returns on the Payments page; importing the bank's return file may come later. |
 | R-29 | Each loan records which **agency** sent it (its source), taken from the Loan Load API key. A source loan ID only has to be unique within its agency. |
+| R-30 | ✅ (Q-80) Staff can key in new loans on a **Loan Entry** page, in test and in production, as if the agency had sent them through the Loan Load API: same checks, duplicate protection, person matching and batch log. They pick the agency (one of the API keys), and either fill in a form for one loan or paste a batch in the API's JSON format. The loans, people and batch log record the staff member who keyed them. Needs its own permission. |
 
 ### Security and audit
 | ID | Requirement |

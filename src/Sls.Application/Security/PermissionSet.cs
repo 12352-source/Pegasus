@@ -30,10 +30,15 @@ public sealed class PermissionSet(int userId, bool isAdmin, IReadOnlyDictionary<
     public bool CanCreate(string entity) => CanUpdate(entity, FieldCatalog.CreateField);
     public bool CanDelete(string entity) => CanUpdate(entity, FieldCatalog.DeleteField);
 
-    /// <summary>Whether a page belongs in the user's menu: they can see at least one of its fields.</summary>
+    /// <summary>
+    /// Whether a page belongs in the user's menu: they can see at least one of its fields. The Loan Entry page is
+    /// only for adding (Q-80), so Loan Load Batch › Add new records is what opens it.
+    /// </summary>
     public bool CanViewPage(string page) =>
-        FieldCatalog.Entities.Where(e => e.Page == page)
-            .Any(e => e.Fields.Any(f => !f.Field.StartsWith('_') && CanView(e.Entity, f.Field)));
+        page == FieldCatalog.LoanEntryPage
+            ? CanCreate(nameof(LoanLoadBatch))
+            : FieldCatalog.Entities.Where(e => e.Page == page)
+                .Any(e => e.Fields.Any(f => !f.Field.StartsWith('_') && CanView(e.Entity, f.Field)));
 
     public static int Rank(string access) => access switch
     {

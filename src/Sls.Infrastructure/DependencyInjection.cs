@@ -1,3 +1,4 @@
+using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -7,7 +8,15 @@ namespace Sls.Infrastructure;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddSlsInfrastructure(this IServiceCollection services, string connectionString)
+    /// <summary>The Data Protection application name: the website and the API share one key ring.</summary>
+    public const string ApplicationName = "ScholarshipLoanServicing";
+
+    /// <param name="keyRingCertificate">
+    /// The key ring certificate (<see cref="SharedKeyRing.LoadCertificate"/>): keys are then shared through the
+    /// database. Null keeps them in this Windows profile (a developer's PC, tests).
+    /// </param>
+    public static IServiceCollection AddSlsInfrastructure(this IServiceCollection services, string connectionString,
+        X509Certificate2? keyRingCertificate = null)
     {
         services.TryAddSingleton(TimeProvider.System);
         // The website registers its signed-in user first; everything else acts as SYSTEM.
@@ -30,7 +39,8 @@ public static class DependencyInjection
         services.AddScoped<NumberAssigner>();
 
         // The website and the API share one key ring, so each can read what the other encrypted.
-        services.AddDataProtection().SetApplicationName("ScholarshipLoanServicing");
+        var dataProtection = services.AddDataProtection().SetApplicationName(ApplicationName);
+        if (keyRingCertificate is not null) dataProtection.PersistKeysToSlsDatabase(connectionString, keyRingCertificate);
         services.TryAddSingleton<ISensitiveDataProtector, DataProtectionSensitiveDataProtector>();
         services.AddOptions<SecurityOptions>().BindConfiguration(SecurityOptions.Section);
         services.TryAddSingleton<ISsnHasher, SsnHasher>();

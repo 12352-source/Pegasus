@@ -1,0 +1,79 @@
+@* One person's boxes on the Loan Entry form (Q-80). The SSN and license number are typed into hidden
+   (password-style) boxes; only their last 4 are echoed back, so the typist can check them without the full
+   number being on screen. *@
+
+<fieldset class="group">
+    <legend>@Title</legend>
+    <div class="form fields">
+        <label><span>First name<Req /><HelpTip Entity="@nameof(Person)" Field="@nameof(Person.FirstName)" /></span><input @bind="Person.FirstName" maxlength="50" autocomplete="off" /></label>
+        <label><span>Middle initial<HelpTip Entity="@nameof(Person)" Field="@nameof(Person.MiddleInitial)" /></span><input @bind="Person.MiddleInitial" maxlength="1" class="tiny" autocomplete="off" /></label>
+        <label><span>Last name<Req /><HelpTip Entity="@nameof(Person)" Field="@nameof(Person.LastName)" /></span><input @bind="Person.LastName" maxlength="50" autocomplete="off" /></label>
+        <label><span>Generation<HelpTip Entity="@nameof(Person)" Field="@nameof(Person.GenerationCode)" /></span>
+            <select @bind="Person.GenerationCode">
+                <option value="">—</option>
+                <option value="J">Jr</option>
+                <option value="S">Sr</option>
+                @for (var n = 2; n <= 9; n++)
+                {
+                    <option value="@n">@Roman[n]</option>
+                }
+            </select>
+        </label>
+        <label><span>Date of birth<HelpTip Entity="@nameof(Person)" Field="@nameof(Person.DateOfBirth)" /></span><input type="date" @bind="Person.DateOfBirth" /></label>
+    </div>
+    <div class="form fields">
+        <label><span>SSN<Req When="SsnRequired" /><HelpTip Entity="@nameof(Person)" Field="@nameof(Person.Ssn)" /></span>
+            <input type="password" @bind="Person.Ssn" @bind:event="oninput" maxlength="11" inputmode="numeric" autocomplete="off" class="short" />
+            <span class="field-hint">@LastFourHint(Person.CleanSsn, 9)</span></label>
+        <label><span>Driver license number<HelpTip Entity="@nameof(Person)" Field="@nameof(Person.DriverLicenseNumber)" /></span>
+            <input type="password" @bind="Person.DriverLicenseNumber" @bind:event="oninput" maxlength="30" autocomplete="off" class="short" />
+            <span class="field-hint">@LastFourHint(Person.DriverLicenseNumber?.Trim(), null)</span></label>
+        <label><span>License state<HelpTip Entity="@nameof(Person)" Field="@nameof(Person.DriverLicenseState)" /></span><input @bind="Person.DriverLicenseState" maxlength="2" class="tiny" autocomplete="off" /></label>
+        <label><span>Email<HelpTip Entity="@nameof(Person)" Field="@nameof(Person.Email)" /></span><input type="email" @bind="Person.Email" maxlength="254" autocomplete="off" /></label>
+    </div>
+    <div class="form fields">
+        <label><span>Address type<HelpTip Entity="@nameof(PersonAddress)" Field="@nameof(PersonAddress.AddressType)" /></span>
+            <select @bind="Person.AddressType">
+                <option value="@AddressTypes.Mailing">Mailing</option>
+                <option value="@AddressTypes.Permanent">Permanent</option>
+                <option value="@AddressTypes.Other">Other</option>
+            </select>
+        </label>
+        <label><span>Country<HelpTip Entity="@nameof(PersonAddress)" Field="@nameof(PersonAddress.CountryCode)" /></span><input @bind="Person.CountryCode" maxlength="2" class="tiny" autocomplete="off" /></label>
+        <label><span>Address line 1<HelpTip Entity="@nameof(PersonAddress)" Field="@nameof(PersonAddress.AddressLine1)" /></span><input @bind="Person.Line1" maxlength="100" autocomplete="off" /></label>
+        <label><span>Address line 2<HelpTip Entity="@nameof(PersonAddress)" Field="@nameof(PersonAddress.AddressLine2)" /></span><input @bind="Person.Line2" maxlength="100" autocomplete="off" /></label>
+        <label><span>City<HelpTip Entity="@nameof(PersonAddress)" Field="@nameof(PersonAddress.City)" /></span><input @bind="Person.City" maxlength="60" autocomplete="off" /></label>
+        <label><span>State<HelpTip Entity="@nameof(PersonAddress)" Field="@nameof(PersonAddress.StateProvince)" /></span><input @bind="Person.StateProvince" maxlength="60" class="tiny" autocomplete="off" /></label>
+        <label><span>ZIP / postal code<HelpTip Entity="@nameof(PersonAddress)" Field="@nameof(PersonAddress.PostalCode)" /></span><input @bind="Person.PostalCode" maxlength="20" class="short" autocomplete="off" /></label>
+    </div>
+    <div class="form fields">
+        <label><span>Phone<HelpTip Entity="@nameof(PersonPhone)" Field="@nameof(PersonPhone.PhoneNumber)" /></span><input type="tel" @bind="Person.PhoneNumber" maxlength="20" class="short" autocomplete="off" />
+            <span class="field-hint">e.g. 512-555-0100; +country code for non-US</span></label>
+        <label><span>Phone type<HelpTip Entity="@nameof(PersonPhone)" Field="@nameof(PersonPhone.PhoneType)" /></span>
+            <select @bind="Person.PhoneType">
+                <option value="@PhoneTypes.Mobile">Mobile</option>
+                <option value="@PhoneTypes.Home">Home</option>
+                <option value="@PhoneTypes.Work">Work</option>
+            </select>
+        </label>
+    </div>
+    @ChildContent
+</fieldset>
+
+@code {
+    [Parameter, EditorRequired] public PersonEntryForm Person { get; set; } = null!;
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public bool SsnRequired { get; set; }
+    /// <summary>Extra content at the end of the group, e.g. a Remove button.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private static readonly string[] Roman = ["", "", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"];
+
+    /// <summary>"ends in 6789 · 9 digits": enough to check the typing, never the whole number.</summary>
+    private static string? LastFourHint(string? value, int? digits) => value switch
+    {
+        null or "" => null,
+        { Length: < 8 } v => $"{v.Length} characters",
+        var v => $"ends in {v[^4..]}" + (digits is { } d ? $" · {v.Length} of {d} digits" : ""),
+    };
+}

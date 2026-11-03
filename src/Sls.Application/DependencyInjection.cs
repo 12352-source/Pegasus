@@ -24,6 +24,7 @@ public static class DependencyInjection
         services.AddScoped<VariableRateService>();
         services.AddScoped<LoanLoadService>();
         services.AddScoped<ApiClientService>();
+        services.AddScoped<LoanEntryService>();
         services.AddScoped<RevealService>();
         services.AddScoped<PersonService>();
         services.AddScoped<PersonNoteService>();

@@ -15,7 +15,7 @@
   each visitor in with their own Windows account (Kerberos, or NTLM where Kerberos isn't set up), for sharing a
   test copy on the Nelnet network. Users must be added by their Windows name, `US\jdoe`, not `jdoe@nelnet.net`.
   This mode has no AD object ID, so accounts are matched by name only: don't use it for real data. Steps are in
-  the README ("Letting others try it").
+  the README ("Test copy on helmsdev02"). The helmsdev02 test copy always uses this mode.
 - A signed-in user can do nothing unless they also have an **active AppUser** row. Anyone else sees a "You don't
   have access yet" page.
 - **Matching an account to an AppUser:** by AD object ID. A new user is added by sign-in name (e.g.
@@ -74,6 +74,7 @@ server caps them:
 | Set when the record is added, then fixed: lender code (Q-56), loan type code, a program's lender, and the link from a late schedule step or rate entry to its parent | I (anyone with `_Create` fills them in when adding) |
 | Payments (they're reversed, never edited) | I, except **Is Reversed** = U (reversing a payment) |
 | Person notes (Q-66: permanent) | I. Staff with `_Create` add notes; nobody can edit them |
+| Loan load batch log (Q-80) | I. `_Create` = U allows keying loans in on the Loan Entry page, which adds the loan and its people as the API would |
 | Loan balances and due dates (Q-59): original amount, principal, interest accrued and paid, late fees, last accrual and paid dates, next due date, due day, partial payment, days and amount past due, first delinquency date, ACH discount applied | I. They change through payments, reversals and nightly jobs |
 | A loan's lender and program | I. Fixed once the loan is loaded |
 | Delinquency actions, credit report history, Metro 2 files, generated letters (written by jobs) | I, except call outcome fields and letter **Print Status** = U |
@@ -104,6 +105,21 @@ to protect yet. Field-level N / I / U applies from then on.
    ASP.NET Core Data Protection. Either way, it can be entered or replaced, but it is never sent back to a
    screen or written to a log, even for admins.
 6. **Users page.** Only `IsAdmin` users can open it. Admins can't change their own permissions.
+
+## Encryption keys (until Phase 9) ✅ (2026-11-03)
+
+Sensitive values are encrypted with ASP.NET Core Data Protection. Its keys are kept in the
+`DataProtectionKeys` table, each one encrypted with the **key ring certificate** (self-signed, RSA, made by
+`deploy/new-keyring-certificate.ps1`). The certificate's thumbprint is the setting
+`DataProtection:CertificateThumbprint`; the certificate itself, with its private key, is only in:
+
+- the developer's personal certificate store (CurrentUser\My), and
+- helmsdev02's machine store (LocalMachine\My), readable only by administrators and the test site's service
+  account.
+
+Its exported `.pfx` file is only for moving it between those two, is protected by a password, and is deleted
+once imported. It is never put in the repo. Outside the Development environment the site refuses to start
+without the certificate, rather than quietly making keys only it can read.
 
 ## Loan load API
 

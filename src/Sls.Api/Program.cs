@@ -10,7 +10,9 @@ var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString("Sls")
     ?? throw new InvalidOperationException("Connection string 'Sls' is not configured.");
-builder.Services.AddSlsInfrastructure(connectionString);
+// Encryption keys shared through the database; only a developer's PC may do without (docs/03, "Encryption keys").
+var keyRingCertificate = SharedKeyRing.LoadCertificate(builder.Configuration, required: !builder.Environment.IsDevelopment());
+builder.Services.AddSlsInfrastructure(connectionString, keyRingCertificate);
 builder.Services.AddSlsApplication();
 
 builder.Services.AddAuthentication(ApiKeyAuthenticationHandler.SchemeName)

@@ -19,6 +19,7 @@ public static partial class FieldCatalog
 {
     public const string CreateField = "_Create";
     public const string DeleteField = "_Delete";
+    public const string LoanEntryPage = "Loan Entry";
 
     /// <summary>Only administrators can change these; they are not on the permission grid.</summary>
     public static readonly IReadOnlySet<string> AdminEntities = new HashSet<string>
@@ -55,6 +56,8 @@ public static partial class FieldCatalog
         (typeof(Metro2File), "Metro 2 Files", Kind.SystemMaintained),
         (typeof(CorrespondenceTemplate), "Correspondence Templates", Kind.Editable),
         (typeof(GeneratedLetter), "Generated Letters", Kind.SystemMaintained),
+        // Q-80: Add new records = keying loans in on the Loan Entry page (the batch log itself is view only).
+        (typeof(LoanLoadBatch), LoanEntryPage, Kind.AppendOnly),
     ];
 
     /// <summary>Exceptions that staff may update on append-only or system-maintained entities.</summary>

@@ -10,7 +10,29 @@ public sealed class BusinessClock(TimeProvider clock, IConfiguration configurati
 {
     public const string DefaultTimeZone = "America/Chicago";
 
-    private readonly TimeZoneInfo _zone = TimeZoneInfo.FindSystemTimeZoneById(configuration["Business:TimeZone"] ?? DefaultTimeZone);
+    private readonly TimeZoneInfo _zone = FindZone(configuration["Business:TimeZone"] ?? DefaultTimeZone);
+
+    /// <summary>
+    /// Windows names for the US zones, for Windows older than Server 2019 (helmsdev02), which doesn't know
+    /// names like America/Chicago and can't translate them either.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> WindowsNames = new Dictionary<string, string>
+    {
+        ["America/New_York"] = "Eastern Standard Time",
+        ["America/Chicago"] = "Central Standard Time",
+        ["America/Denver"] = "Mountain Standard Time",
+        ["America/Phoenix"] = "US Mountain Standard Time",
+        ["America/Los_Angeles"] = "Pacific Standard Time",
+    };
+
+    public static TimeZoneInfo FindZone(string id)
+    {
+        try { return TimeZoneInfo.FindSystemTimeZoneById(id); }
+        catch (TimeZoneNotFoundException) when (WindowsNames.TryGetValue(id, out var windowsName))
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById(windowsName);
+        }
+    }
 
     public DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), _zone).DateTime);
 

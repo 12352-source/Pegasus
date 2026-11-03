@@ -165,7 +165,11 @@ USING (VALUES
     ('AppUser', 'IsActive', N'Untick this to stop the person signing in, without losing their history. You can''t change this on your own account.'),
     ('AppUser', 'IsAdmin', N'Administrators can add users and set permissions. You can''t change this on your own account, and you can''t change your own permissions.'),
     ('PermissionTemplate', 'Name', N'A name for this set of permissions, for example Call Center Rep. Required, up to 50 characters, and no two templates can share it.'),
-    ('PermissionTemplate', 'Description', N'Who the template is for. Optional, up to 200 characters. Applying a template copies it onto a user once; changing the template later doesn''t change users it was applied to.')
+    ('PermissionTemplate', 'Description', N'Who the template is for. Optional, up to 200 characters. Applying a template copies it onto a user once; changing the template later doesn''t change users it was applied to.'),
+    -- Loan Entry page (Q-80) and where a loan came from (R-29)
+    ('Loan', 'SourceAgencyCode', N'The agency that sent the loan, from its Loan Load API key. On the Loan Entry page, pick the agency the loan comes from; the loan is recorded as sent by it. Can''t be changed later.'),
+    ('Loan', 'SourceLoanId', N'The loan''s ID on the agency''s system. Required, up to 50 characters. It must be new for that agency: a loan whose ID is already loaded is reported as already on file, and nothing changes.'),
+    ('LoanLoadBatch', 'BatchId', N'A label for this batch in the batch log, up to 50 characters. Optional on the Loan Entry page: left blank, it''s SCREEN- and the date and time. It doesn''t have to be unique.')
 ) AS s (EntityName, FieldName, HelpText)
 ON t.EntityName = s.EntityName AND t.FieldName = s.FieldName
 WHEN MATCHED AND t.HelpText COLLATE Latin1_General_BIN2 <> s.HelpText COLLATE Latin1_General_BIN2 THEN

@@ -1,0 +1,10 @@
+@* A required field's * after its label, announced as "required" to screen readers (as FieldBox does). *@
+@if (When)
+{
+    <span aria-hidden="true"> *</span><span class="visually-hidden"> (required)</span>
+}
+
+@code {
+    /// <summary>False for a box that's only sometimes required, e.g. a reference's SSN.</summary>
+    [Parameter] public bool When { get; set; } = true;
+}

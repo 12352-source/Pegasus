@@ -22,6 +22,7 @@ public sealed class DatabaseFixture : IAsyncLifetime
     private readonly string _connectionString =
         $@"Server=(localdb)\MSSQLLocalDB;Database=Sls_IntegrationTests_{Guid.NewGuid():N};Integrated Security=True;TrustServerCertificate=True;Connect Timeout=20;";
 
+    public string ConnectionString => _connectionString;
     public ServiceProvider Services { get; private set; } = null!;
     public TestCurrentUser CurrentUser { get; } = new();
 

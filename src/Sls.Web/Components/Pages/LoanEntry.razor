@@ -1,0 +1,316 @@
+@page "/loan-entry"
+@inherits MaintenancePage
+@using Sls.Application.LoanLoad
+@using Sls.Application.Servicing
+@inject LoanEntryService Entry
+@inject BusinessClock Business
+
+<PageTitle>Loan Entry · Scholarship Loan Servicing</PageTitle>
+
+<h1>Loan Entry</h1>
+
+@if (!Loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!CanViewPage)
+{
+    <p class="notice">You don't have permission to key in loans (Loan Load Batch › Add new records). Ask an administrator if you need it.</p>
+}
+else if (_agencies.Count == 0)
+{
+    <p class="notice">There are no active API keys, so there's no agency to record keyed-in loans as coming from.
+        A developer adds one with <code>--create-api-key "&lt;name&gt;" --agency &lt;CODE&gt;</code> (see the README).</p>
+}
+else
+{
+    <p class="hint">Loans keyed in here get exactly the checks the Loan Load API gives them, are matched to people already on file by SSN,
+        and are recorded as keyed in by you.</p>
+    <Feedback Error="@Error" Message="@Message" Problems="@Problems" />
+
+    @if (_response is { } response)
+    {
+        <section class="panel" aria-labelledby="results-heading">
+            <h2 id="results-heading">Result of batch @response.BatchId</h2>
+            <p>@response.Received received: <strong>@response.Loaded loaded</strong>, @response.Duplicates already on file, @response.Rejected rejected.</p>
+            <table class="grid">
+                <thead>
+                    <tr><th scope="col">#</th><th scope="col">Source loan ID</th><th scope="col">Result</th><th scope="col">Loan number</th><th scope="col">Borrower account</th><th scope="col">Problems</th></tr>
+                </thead>
+                <tbody>
+                    @for (var i = 0; i < response.Results.Count; i++)
+                    {
+                        var r = response.Results[i];
+                        <tr>
+                            <td class="num">@(i + 1)</td>
+                            <td>@r.SourceLoanId</td>
+                            <td class="nowrap">@StatusText(r)</td>
+                            <td>@r.LoanNumber</td>
+                            <td>@r.BorrowerAccountNumber</td>
+                            <td>
+                                @if (r.Errors.Count > 0)
+                                {
+                                    <ul class="problems">
+                                        @foreach (var e in r.Errors)
+                                        {
+                                            <li><strong>@Describe(e.Field, response.Results.Count == 1)</strong> @e.Message</li>
+                                        }
+                                    </ul>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <p class="hint">Find loaded loans on the <a href="loans">Loans</a> page by loan number.</p>
+        </section>
+    }
+
+    <section class="panel">
+        <div class="form fields">
+            <label><span>Agency (loan source)<Req /><HelpTip Entity="@nameof(Loan)" Field="@nameof(Loan.SourceAgencyCode)" /></span>
+                <select @bind="_apiClientId">
+                    @foreach (var a in _agencies)
+                    {
+                        <option value="@a.ApiClientId">@a.AgencyCode — @a.Name</option>
+                    }
+                </select>
+                <span class="field-hint">The loans are recorded as sent by this agency</span>
+            </label>
+            <label><span>Batch label<HelpTip Entity="@nameof(LoanLoadBatch)" Field="@nameof(LoanLoadBatch.BatchId)" /></span><input @bind="_batchId" maxlength="50" />
+                <span class="field-hint">Your own label for the batch log</span></label>
+        </div>
+
+        <TabStrip Id="entry" Label="How to enter loans" Tabs="Modes" @bind-Selected="_mode">
+            @if (_mode == OneLoan)
+            {
+                <fieldset class="group">
+                    <legend>Loan</legend>
+                    <div class="form fields">
+                        <label><span>Source loan ID<Req /><HelpTip Entity="@nameof(Loan)" Field="@nameof(Loan.SourceLoanId)" /></span><input @bind="_loan.SourceLoanId" maxlength="50" autocomplete="off" />
+                            <span class="field-hint">The loan's ID at the agency</span></label>
+                        <label><span>Lender<Req /><HelpTip Entity="@nameof(Loan)" Field="@nameof(Loan.LenderId)" /></span>
+                            <select @bind="_loan.LenderCode" @bind:after="LenderChanged">
+                                <option value="">— pick one —</option>
+                                @foreach (var lender in _programs.DistinctBy(p => p.LenderCode))
+                                {
+                                    <option value="@lender.LenderCode">@lender.LenderCode — @lender.LenderName</option>
+                                }
+                            </select>
+                        </label>
+                        <label><span>Loan program<Req /><HelpTip Entity="@nameof(Loan)" Field="@nameof(Loan.LoanTypeCode)" /></span>
+                            <select @bind="_loan.LoanTypeCode" disabled="@string.IsNullOrEmpty(_loan.LenderCode)">
+                                <option value="">— pick one —</option>
+                                @foreach (var p in _programs.Where(p => p.LenderCode == _loan.LenderCode))
+                                {
+                                    <option value="@p.LoanTypeCode">@p.LoanTypeCode — @p.ProgramName</option>
+                                }
+                            </select>
+                        </label>
+                        <label><span>Loan open date<Req /><HelpTip Entity="@nameof(Loan)" Field="@nameof(Loan.LoanOpenDate)" /></span><input type="date" @bind="_loan.LoanOpenDate" /></label>
+                        <label><span>Interest start date<Req /><HelpTip Entity="@nameof(Loan)" Field="@nameof(Loan.InterestStartDate)" /></span><input type="date" @bind="_loan.InterestStartDate" /></label>
+                    </div>
+                    <div class="form fields">
+                        <label><span>Original principal ($)<Req /><HelpTip Entity="@nameof(Loan)" Field="@nameof(Loan.OriginalPrincipalAmount)" /></span><input type="number" step="0.01" min="0.01" @bind="_loan.OriginalPrincipalAmount" class="short" /></label>
+                        <label><span>Principal balance ($)<Req /><HelpTip Entity="@nameof(Loan)" Field="@nameof(Loan.PrincipalBalance)" /></span><input type="number" step="0.01" min="0.01" @bind="_loan.PrincipalBalance" class="short" /></label>
+                        <label><span>Monthly payment ($)<Req /><HelpTip Entity="@nameof(PaymentTerm)" Field="@nameof(PaymentTerm.ExpectedPaymentAmount)" /></span><input type="number" step="0.01" min="0.01" @bind="_loan.PaymentTerm!.ExpectedPaymentAmount" class="short" />
+                            @if (SelectedProgram is { } program)
+                            {
+                                <span class="field-hint">At least @program.MinimumPaymentAmount.ToString("C")</span>
+                            }
+                        </label>
+                        <label><span>Number of payments<Req /><HelpTip Entity="@nameof(PaymentTerm)" Field="@nameof(PaymentTerm.NumberOfPayments)" /></span><input type="number" step="1" min="1" @bind="_loan.PaymentTerm!.NumberOfPayments" class="short" />
+                            @if (SelectedProgram is { } termProgram)
+                            {
+                                <span class="field-hint">1 to @termProgram.MaximumRepaymentTermMonths</span>
+                            }
+                        </label>
+                    </div>
+                    <p class="hint">The rate, due date and billing come from the loan program, as for loans sent through the API.</p>
+                </fieldset>
+
+                <PersonEntryFields Person="_borrower" Title="Borrower" SsnRequired="true" />
+
+                @if (_cosigner is { } cosigner)
+                {
+                    <PersonEntryFields Person="cosigner" Title="Cosigner" SsnRequired="true">
+                        <button type="button" class="small" @onclick="() => _cosigner = null">Remove the cosigner</button>
+                    </PersonEntryFields>
+                }
+
+                @for (var i = 0; i < _references.Count; i++)
+                {
+                    var reference = _references[i];
+                    var number = i + 1; // the button is drawn after the loop has moved on, so it can't use i
+                    <PersonEntryFields Person="reference" Title="@($"Reference {number}")">
+                        <button type="button" class="small" @onclick="() => _references.Remove(reference)">Remove reference @number</button>
+                    </PersonEntryFields>
+                }
+
+                <div class="toolbar">
+                    @if (_cosigner is null)
+                    {
+                        <button type="button" @onclick="() => _cosigner = new()">Add a cosigner</button>
+                    }
+                    @if (_references.Count < MaxReferences)
+                    {
+                        <button type="button" @onclick="() => _references.Add(new())">Add a reference</button>
+                    }
+                    <button type="button" class="primary" @onclick="LoadOneAsync" disabled="@_busy">Load this loan</button>
+                    <button type="button" @onclick="ClearForm">Clear the form</button>
+                </div>
+            }
+            else
+            {
+                <p class="hint">Paste a batch in the Loan Load API's format: <code>{ "batchId": …, "loans": [ … ] }</code>, as in
+                    <code>docs/04-loan-load-api.md</code>. Up to @LoanLoadService.MaxLoans loans. The batch label above replaces the file's own <code>batchId</code> if you fill it in.</p>
+                <label class="block"><span>Batch JSON<Req /></span>
+                    <textarea @bind="_json" rows="18" spellcheck="false" autocomplete="off" class="code"></textarea>
+                </label>
+                <div class="toolbar">
+                    <button type="button" class="primary" @onclick="LoadJsonAsync" disabled="@_busy">Load this batch</button>
+                    <button type="button" @onclick="() => _json = null">Clear</button>
+                </div>
+            }
+        </TabStrip>
+    </section>
+}
+
+@code {
+    protected override string PageName => FieldCatalog.LoanEntryPage;
+
+    private const string OneLoan = "One loan", PasteJson = "Paste JSON";
+    private static readonly IReadOnlyList<string> Modes = [OneLoan, PasteJson];
+    private const int MaxReferences = 3;
+
+    private List<AgencyChoice> _agencies = [];
+    private List<ProgramChoice> _programs = [];
+    private int _apiClientId;
+    private string? _batchId;
+    private string _mode = OneLoan;
+    private bool _busy;
+
+    private LoanLoadItem _loan = null!;
+    private PersonEntryForm _borrower = null!;
+    private PersonEntryForm? _cosigner;
+    private List<PersonEntryForm> _references = [];
+    private string? _json;
+    private LoanLoadResponse? _response;
+
+    private ProgramChoice? SelectedProgram => _programs.FirstOrDefault(p => p.LenderCode == _loan.LenderCode && p.LoanTypeCode == _loan.LoanTypeCode);
+
+    protected override async Task LoadAsync()
+    {
+        _agencies = await Entry.AgenciesAsync();
+        _programs = await Entry.ProgramsAsync();
+        _apiClientId = _agencies.FirstOrDefault()?.ApiClientId ?? 0;
+        ClearForm();
+    }
+
+    private void ClearForm()
+    {
+        var today = Business.Today;
+        _loan = new LoanLoadItem { LoanOpenDate = today, InterestStartDate = today, PaymentTerm = new() };
+        _borrower = new();
+        _cosigner = null;
+        _references = [];
+    }
+
+    private void LenderChanged()
+    {
+        // A program belongs to one lender: keep the choice only if it still fits, and pick it when there's only one.
+        if (SelectedProgram is not null) return;
+        var programs = _programs.Where(p => p.LenderCode == _loan.LenderCode).ToList();
+        _loan.LoanTypeCode = programs.Count == 1 ? programs[0].LoanTypeCode : null;
+    }
+
+    private string BatchLabel(string? fallback) =>
+        string.IsNullOrWhiteSpace(_batchId)
+            ? fallback ?? $"SCREEN-{Business.ToBusinessTime(DateTime.UtcNow):yyyyMMdd-HHmmss}"
+            : _batchId.Trim();
+
+    private async Task LoadOneAsync()
+    {
+        var item = new LoanLoadItem
+        {
+            SourceLoanId = _loan.SourceLoanId, LenderCode = _loan.LenderCode, LoanTypeCode = _loan.LoanTypeCode,
+            LoanOpenDate = _loan.LoanOpenDate, InterestStartDate = _loan.InterestStartDate,
+            OriginalPrincipalAmount = _loan.OriginalPrincipalAmount, PrincipalBalance = _loan.PrincipalBalance,
+            PaymentTerm = _loan.PaymentTerm,
+            Borrower = _borrower.ToDetails(),
+            Cosigner = _cosigner?.ToDetails(),
+            References = _references.Select(r => r.ToDetails()).ToList(),
+        };
+        var response = await LoadAsync(new LoanLoadRequest { BatchId = BatchLabel(null), Loans = [item] });
+        if (response?.Results[0] is { Status: LoanLoadStatuses.Loaded } loaded)
+        {
+            Message = $"Loan {loaded.LoanNumber} loaded, borrower account {loaded.BorrowerAccountNumber}" +
+                (loaded.BorrowerAlreadyExisted == true ? " (the borrower was already on file)." : ".");
+            ClearForm(); // the SSNs typed in don't stay on the page
+        }
+    }
+
+    private async Task LoadJsonAsync()
+    {
+        LoanLoadRequest request;
+        try { request = LoanEntryService.ParseJson(_json); }
+        catch (Sls.Application.Editing.ValidationException ex)
+        {
+            ClearFeedback();
+            _response = null;
+            Error = ex.Message;
+            return;
+        }
+        request.BatchId = BatchLabel(request.BatchId);
+        if (await LoadAsync(request) is { Loaded: > 0 } response && response.Rejected == 0) _json = null;
+    }
+
+    private async Task<LoanLoadResponse?> LoadAsync(LoanLoadRequest request)
+    {
+        _busy = true;
+        _response = null;
+        try
+        {
+            LoanLoadResponse? response = null;
+            await Run(async () => response = await Entry.LoadAsync(request, _apiClientId));
+            _response = response;
+            return response;
+        }
+        finally { _busy = false; }
+    }
+
+    private static string StatusText(LoanLoadItemResult r) => r.Status switch
+    {
+        LoanLoadStatuses.Loaded => r.BorrowerAlreadyExisted == true ? "Loaded (borrower already on file)" : "Loaded",
+        LoanLoadStatuses.Duplicate => "Already on file",
+        _ => "Rejected",
+    };
+
+    /// <summary>"loans[0].borrower.addresses[0].postalCode" → "Borrower › address › postal code" (with "Loan 1 ›" in a batch).</summary>
+    private static string Describe(string field, bool single)
+    {
+        var parts = field.Split('.', StringSplitOptions.RemoveEmptyEntries).ToList();
+        if (parts.Count > 0 && parts[0].StartsWith("loans[", StringComparison.Ordinal))
+        {
+            var number = int.TryParse(parts[0][6..^1], out var n) ? n + 1 : 0;
+            parts.RemoveAt(0);
+            if (!single) parts.Insert(0, $"loan {number}");
+        }
+        var words = parts.Select(p =>
+        {
+            var bracket = p.IndexOf('[');
+            var name = bracket < 0 ? p : p[..bracket];
+            var index = bracket < 0 ? "" : int.TryParse(p[(bracket + 1)..^1], out var i) ? $" {i + 1}" : "";
+            var label = name switch
+            {
+                "addresses" => "address", "phones" => "phone", "references" => "reference", "ssn" => "SSN",
+                "stateProvince" => "state", "postalCode" => "ZIP or postal code", "line1" => "line 1", "line2" => "line 2", "line3" => "line 3",
+                _ => FieldCatalog.Humanize(char.ToUpperInvariant(name[0]) + name[1..]).ToLowerInvariant(),
+            };
+            if (label is "address" or "phone") index = index == " 1" ? "" : index; // the form has one of each
+            return label + index;
+        }).ToList();
+        if (words.Count > 0) words[0] = char.ToUpperInvariant(words[0][0]) + words[0][1..];
+        return words.Count == 0 ? "The batch" : string.Join(" › ", words) + ":";
+    }
+}

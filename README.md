@@ -114,34 +114,63 @@ Reload the page to see the change (the site re-reads the text at most every 5 mi
 To look at the data, open SQL Server Management Studio, connect to `helmsdev02` with Windows
 Authentication, and expand **Databases → ScholarshipLoanServicing → Tables**.
 
-### Letting others try it (Windows sign-in, test data only)
+### Test copy on helmsdev02 (Windows sign-in, test data only)
 
-The normal profiles use development sign-in, which makes every visitor *you*, so they refuse anyone not on
-your computer. To share a test copy on the Nelnet network, use Windows sign-in, which signs each person in
-with their own Windows account:
+Others on the Nelnet network can try the site at **https://helmsdev02:7238**. It runs there as the Windows
+service `SlsTestSite`, signs each person in with their own Windows account, and uses the **same database as
+development** (so never put real borrower data in it, Q-53). It carries its own .NET, so the server needs
+nothing installed. Scripts are in [deploy/](deploy/).
 
-1. **Add each person on the Users page by their Windows name**, e.g. `US\rgraham` (not `rgraham@nelnet.net`:
-   Windows sign-in only knows the `US\` name). Give them permissions and click **Save permissions**.
-2. **Open the port** (once, in an administrator PowerShell):
+**Once, on your PC** (helmsdev02 must be reachable). This moves the encryption keys from your Windows profile
+into the database, locked with a certificate only your PC and helmsdev02 have
+([03](docs/03-security-and-permissions.md#encryption-keys-until-phase-9--2026-11-03)):
+
+```powershell
+dotnet ef database update -p src/Sls.Infrastructure -s src/Sls.Api      # adds the DataProtectionKeys table
+.\deploy\new-keyring-certificate.ps1                                     # makes the certificate; asks for a .pfx password
+dotnet run --project src/Sls.Api -- --move-keys-to-database              # should end "N of N encrypted values can be read"
+dotnet user-secrets list --project src/Sls.Api                           # note Security:SsnHmacKey for the server (don't save it anywhere)
+```
+
+Restart your own site and **Reveal** an SSN to check it still reads. If the move reports values it can't read,
+stop and ask before going on.
+
+**Build the package** (now, and before every update):
+
+```powershell
+.\deploy\publish-test-site.ps1                                           # makes artifacts\sls-test-site.zip
+```
+
+**On helmsdev02** (Remote Desktop, as an administrator):
+
+1. Copy `artifacts\sls-test-site.zip` and, the first time, `sls-keyring.pfx` from your Desktop to the server
+   (copy and paste through Remote Desktop works). Unzip the zip, e.g. to `C:\Temp\sls-test-site`.
+2. Open PowerShell **as administrator** and run:
    ```powershell
-   New-NetFirewallRule -DisplayName "Scholarship Loan Servicing (test)" -Direction Inbound -Protocol TCP -LocalPort 7238 -Action Allow -Profile Domain
+   cd C:\Temp\sls-test-site
+   Set-ExecutionPolicy -Scope Process Bypass
+   .\install-test-site.ps1 -PfxPath C:\Temp\sls-keyring.pfx    # first time; asks for the .pfx password and the SSN matching key
+   .\install-test-site.ps1                                     # every later update
    ```
-3. **Start it:** `dotnet run --project src/Sls.Web --launch-profile https-network`. Others open
-   `https://rmt-540829l:7238` (the short machine name, so their browser treats it as an intranet site and signs
-   them in without asking).
-4. **Certificate:** the development certificate is only for `localhost`, so others will get a security warning.
-   To fix it, get a certificate for `rmt-540829l` from Nelnet's internal certificate authority, install it in
-   your personal certificate store, and point Kestrel at it in user secrets:
-   ```powershell
-   dotnet user-secrets set "Kestrel:Certificates:Default:Subject" "rmt-540829l" --project src/Sls.Web
-   dotnet user-secrets set "Kestrel:Certificates:Default:Store" "My" --project src/Sls.Web
-   dotnet user-secrets set "Kestrel:Certificates:Default:Location" "CurrentUser" --project src/Sls.Web
-   ```
+3. The first time, **delete the .pfx** from the server and from your Desktop. (If it's ever needed again, run
+   `new-keyring-certificate.ps1` again: it re-exports the same certificate.)
 
-It only runs while your computer has it open. Encrypted values (SSNs, bank numbers) use the key ring in your
-Windows profile, so another server, such as helmsdev02, can't read them unless that key ring and the
-`Security:SsnHmacKey` secret are moved there securely. Never load real borrower data into a shared test copy
-(Q-53).
+**Testers.** Add each person on the Users page by their Windows name, e.g. `US\rgraham` (not
+`rgraham@nelnet.net`), give them permissions, and click **Save permissions**. Until a Nelnet certificate for
+helmsdev02 is installed (the script picks one up automatically), browsers warn once that the site's certificate
+is self-signed.
+
+**Keep in mind:**
+- A migration you apply from your PC changes the test copy's database at once. **Build and install the test
+  copy again after every migration**, or its pages may fail.
+- The package is built from your working folder, including changes not yet committed.
+- Errors are in Event Viewer → Windows Logs → Application on helmsdev02 (source `Sls.Web`).
+- To stop it: `Stop-Service SlsTestSite`. To remove it: `sc.exe delete SlsTestSite`, then delete
+  `C:\Services\SlsTestSite` and `C:\Services\SlsTestSite-secrets`.
+
+**Sharing from your own PC instead** needs a firewall rule, which only an administrator of your PC can add.
+If one is added (TCP 7238, domain network), `dotnet run --project src/Sls.Web --launch-profile https-network`
+shares it at `https://rmt-540829l:7238` while it's running.
 
 ## How we proceed
 

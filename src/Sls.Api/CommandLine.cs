@@ -9,6 +9,8 @@ namespace Sls.Api;
 ///   --create-api-key "&lt;name&gt;" --agency &lt;CODE&gt;   a new API client for an agency (R-29); prints its key once
 ///   --list-api-keys                 the API clients, with key prefixes (never the keys)
 ///   --deactivate-api-key "&lt;name&gt;"  switches a client's key off
+///   --move-keys-to-database [--from &lt;folder&gt;]  copies the encryption keys this database's data uses from the
+///                                   Windows profile to the shared key ring (needs DataProtection:CertificateThumbprint)
 /// </summary>
 public static class CommandLine
 {
@@ -51,11 +53,22 @@ public static class CommandLine
                 await services.GetRequiredService<ApiClientService>().DeactivateAsync(Required(value, task));
                 Console.WriteLine($"API client \"{value}\" switched off.");
                 break;
+
+            case "--move-keys-to-database":
+                var folder = args.SkipWhile(a => a != "--from").Skip(1).FirstOrDefault() ?? KeyRingMover.DefaultKeyFolder;
+                var certificate = SharedKeyRing.LoadCertificate(app.Configuration, required: true)!;
+                var moved = await KeyRingMover.MoveAsync(services.GetRequiredService<SlsDbContext>(), folder,
+                    app.Configuration.GetConnectionString("Sls")!, certificate);
+                foreach (var id in moved.Moved) Console.WriteLine($"Moved key {id} to the database.");
+                foreach (var id in moved.AlreadyShared) Console.WriteLine($"Key {id} was already in the database.");
+                foreach (var id in moved.NotFound) Console.WriteLine($"Key {id} is used by the data but isn't in {folder}.");
+                Console.WriteLine($"{moved.Readable} of {moved.ValuesFound} encrypted values can be read with the shared keys.");
+                break;
         }
         return true;
     }
 
-    private static readonly HashSet<string> Tasks = ["--seed-dev-data", "--create-api-key", "--list-api-keys", "--deactivate-api-key"];
+    private static readonly HashSet<string> Tasks = ["--seed-dev-data", "--create-api-key", "--list-api-keys", "--deactivate-api-key", "--move-keys-to-database"];
 
     private static string Required(string? value, string task) =>
         string.IsNullOrWhiteSpace(value) || value.StartsWith("--", StringComparison.Ordinal)

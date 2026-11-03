@@ -145,6 +145,16 @@ textarea { font: inherit; padding: .35rem .5rem; border: 1px solid var(--border)
 .note-text { white-space: pre-wrap; word-break: break-word; }
 .grid.notes td { vertical-align: top; }
 
+/* Loan Entry (Q-80) */
+fieldset.group { border: 1px solid var(--border); border-radius: 6px; padding: .5rem 1rem 1rem; margin: 0 0 1rem; }
+fieldset.group legend { font-weight: 600; padding: 0 .35rem; }
+fieldset.group .form.fields + .form.fields { margin-top: .75rem; }
+fieldset.group > button { margin-top: .75rem; }
+input.tiny { min-width: 0; width: 3.5rem; }
+label.block { display: flex; flex-direction: column; gap: .2rem; margin-bottom: .75rem; }
+textarea.code { width: 100%; box-sizing: border-box; font-family: Consolas, monospace; font-size: .85rem; }
+ul.problems { margin: 0; padding-left: 1.1rem; }
+
 /* Field help bubbles (Q-67). The text is always in the page, so screen readers read it with the label.
    On screen it shows while the ? is hovered, or while the field it belongs to has focus (for keyboard
    users). It opens upwards so it doesn't cover the box being typed in. */
@@ -154,7 +164,7 @@ textarea { font: inherit; padding: .35rem .5rem; border: 1px solid var(--border)
 .help-bubble { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .help-tip:hover .help-bubble,
 label:has(:focus-visible) .help-bubble,
-fieldset:has(:focus-visible) .help-bubble {
+fieldset.inline:has(:focus-visible) > legend .help-bubble {
     left: 0; bottom: calc(100% + .3rem); z-index: 20; width: max-content; height: auto; max-width: min(22rem, 80vw);
     overflow: visible; clip-path: none; white-space: normal; padding: .5rem .65rem;
     border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text);

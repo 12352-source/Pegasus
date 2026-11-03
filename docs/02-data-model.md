@@ -580,7 +580,8 @@ The batch log: one row per request to the Loan Load API, and one result row per 
 |--------|------|----------|-------|
 | `LoanLoadBatchId` | int identity PK | ✔ | |
 | `BatchId` | varchar(50) | ✔ | The sender's label. Not unique: a retried batch gets a new row |
-| `ApiClientId` | int FK | ✔ | Who sent it |
+| `ApiClientId` | int FK | ✔ | Who sent it: the API client, or the agency picked on the Loan Entry page |
+| `CreatedByUserId` | int FK | ✔ | (Standard column.) SYSTEM for the API; the staff member for a batch keyed on the Loan Entry page (Q-80) |
 | `ReceivedAtUtc` | datetime2 | ✔ | |
 | `CompletedAtUtc` | datetime2 | | Null if processing stopped partway |
 | `ReceivedCount`, `LoadedCount`, `DuplicateCount`, `RejectedCount` | int | ✔ | |
@@ -628,6 +629,24 @@ business data, so it isn't audited.
 | `HelpText` | nvarchar(1000) | ✔ | Plain text, a sentence or two |
 
 The website reads the table at most every 5 minutes; reload the page (F5) to see new text.
+
+## DataProtectionKeys ✅ (2026-11-03)
+
+The encryption keys for SSNs, driver licenses, bank account numbers and the mail password, so every copy of
+the site that uses this database (the developer's PC and the helmsdev02 test copy) can read what the others
+encrypted. Each key is itself encrypted with the **key ring certificate**, which only those machines have:
+reading this table without the certificate gives nothing usable. It's not in the EF model (so it isn't on the
+permission grid, stamped or audited). The application reads and writes it directly, and no page shows it.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `Id` | int identity PK | ✔ | |
+| `FriendlyName` | nvarchar(100) | | e.g. `key-a5099c43-…` |
+| `Xml` | nvarchar(max) | ✔ | The key, as ASP.NET Core Data Protection writes it, with its secret part encrypted to the certificate |
+| `CreatedAtUtc` | datetime2 | ✔ | Default: now |
+
+Keys are added, never changed or deleted. A new one is made about every 90 days; old ones stay so older values
+can still be read. Phase 9 replaces this with Google Cloud KMS.
 
 ## Relationship summary
 

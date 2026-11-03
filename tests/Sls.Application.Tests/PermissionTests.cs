@@ -1,3 +1,4 @@
+using Sls.Application.LoanLoad;
 using Sls.Application.Security;
 using Sls.Domain;
 
@@ -93,6 +94,27 @@ public class PermissionTests
         set = With((nameof(Lender), nameof(Lender.LenderName), AccessLevels.Inquiry));
         Assert.True(set.CanViewPage("Lenders"));
         Assert.False(set.CanViewPage("Loans"));
+    }
+
+    [Fact]
+    public void The_loan_entry_page_is_opened_by_its_add_permission_alone()
+    {
+        Assert.Equal(AccessLevels.Update, FieldCatalog.MaxAccess(nameof(LoanLoadBatch), FieldCatalog.CreateField));
+        Assert.Equal(AccessLevels.None, FieldCatalog.MaxAccess(nameof(LoanLoadBatch), FieldCatalog.DeleteField));
+        Assert.Equal(AccessLevels.Inquiry, FieldCatalog.MaxAccess(nameof(LoanLoadBatch), nameof(LoanLoadBatch.LoadedCount)));
+        Assert.True(With((nameof(LoanLoadBatch), FieldCatalog.CreateField, AccessLevels.Update)).CanViewPage(FieldCatalog.LoanEntryPage));
+        Assert.False(With((nameof(LoanLoadBatch), nameof(LoanLoadBatch.BatchId), AccessLevels.Inquiry)).CanViewPage(FieldCatalog.LoanEntryPage));
+    }
+
+    [Fact]
+    public void Pasted_JSON_that_cant_be_read_is_described_without_repeating_its_values()
+    {
+        var ex = Assert.Throws<Sls.Application.Editing.ValidationException>(() =>
+            LoanEntryService.ParseJson("""{ "batchId": "B1", "loans": [ { "principalBalance": "123-45-6789" } ] }"""));
+        Assert.DoesNotContain("123-45-6789", ex.Message);
+        Assert.Contains("loans[0].principalBalance", ex.Message);
+
+        Assert.Equal("B1", LoanEntryService.ParseJson("""{ "batchId": "B1", "loans": [ { "sourceLoanId": "X" } ] }""").BatchId);
     }
 
     [Fact]

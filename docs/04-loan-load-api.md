@@ -144,6 +144,19 @@ are matched by SSN and credit reporting needs it. References without an SSN are 
   sign up for ACH later in this system, which is when the lender's ACH rate discount starts.
 - SSN and driver license numbers are encrypted before they're saved.
 
+## Keying loans in on the website ✅ (Q-80, R-30)
+
+The **Loan Entry** page sends loans through this same load, so everything above applies unchanged. The
+differences:
+
+- The staff member picks the **agency** from the active API clients; the batch is logged against that client.
+- Records are stamped with the **staff member** who keyed them, not SYSTEM, and so is the batch log row
+  (`LoanLoadBatch.CreatedByUserId`). A batch created by SYSTEM came through the API; any other user keyed it.
+- It needs *Loan Load Batch › Add new records* (`_Create`). That one permission covers adding everything a
+  load adds (the loan, its parties, new people with their addresses and phones, the payment term), but only
+  through this page: it doesn't let them add loans or people anywhere else.
+- The batch label is the staff member's own (default `SCREEN-<date>-<time>`).
+
 ## Batch log and logging
 
 Every request that gets past sign-in saves a **LoanLoadBatch** row (who sent it, when, and the counts) and a

@@ -4,3 +4,6 @@ obj/
 *.user
 TestResults/
 appsettings.*.local.json
+
+artifacts/
+*.pfx

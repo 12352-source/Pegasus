@@ -18,6 +18,9 @@ depends on are answered.
 | **8. Credit reporting** | Monthly snapshot job, 24-month Payment History Profile, Metro 2 file builder | Q-30, Q-35–Q-38 | Check a generated file with the bureaus' Metro 2 format checker or test-file process |
 | **9. Hardening + Google Cloud** | Application-level encryption with Cloud KMS, Secret Manager, container build, Cloud Run + Cloud SQL + Cloud Scheduler setup, logging, performance, user guide | Q-19, Q-52, Q-53, Q-54 | Security review. Test in the test environment |
 
+**Test copy on helmsdev02** ✅ *built 2026-11-03*: the website as a Windows service with Windows sign-in, sharing
+the development database and its encryption keys, so others can try each phase (see the README).
+
 ## How to work with me (Claude) on this
 
 - Start each session with: *"Continue the Scholarship Loan Servicing project, phase N."* I'll read

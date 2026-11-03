@@ -6,7 +6,7 @@ Same stack as HELMS-Modern, so the team works with tools it already knows.
 |-------|--------|-----|
 | Language / runtime | C# on .NET 9 | Matches HELMS-Modern |
 | Database | SQL Server. Dev: server `helmsdev02` (SQL Server 2016), database `ScholarshipLoanServicing`, Windows login (no password in config). Production: **Cloud SQL for SQL Server** on Google Cloud | Nelnet standard. Cloud SQL runs SQL Server 2017–2022, so nothing changes in the code |
-| Sensitive data encryption | AES-256 in the application, with the key held in **Google Cloud KMS** | SQL Server's Always Encrypted can't use Google's key service, so the application encrypts SSN, license and bank numbers itself before they reach the database. Until Phase 9, `ISensitiveDataProtector` uses ASP.NET Core Data Protection with keys in the developer's user profile (dev data only) |
+| Sensitive data encryption | AES-256 in the application, with the key held in **Google Cloud KMS** | SQL Server's Always Encrypted can't use Google's key service, so the application encrypts SSN, license and bank numbers itself before they reach the database. Until Phase 9, `ISensitiveDataProtector` uses ASP.NET Core Data Protection (dev and test data only). ✅ (2026-11-03) Its keys are in the `DataProtectionKeys` table, encrypted with the key ring certificate, so the developer's PC and the helmsdev02 test copy share them ([02](02-data-model.md#dataprotectionkeys--2026-11-03)). Without `DataProtection:CertificateThumbprint` set, a developer's PC falls back to keys in their Windows profile |
 | PDF letters | PDFsharp (MIT license) | Fills named PDF form fields and flattens them. Avoids iText, whose AGPL license would need a paid commercial licence here |
 | Email | MailKit (MIT license) | Microsoft's recommended SMTP library for .NET |
 | Data access | Entity Framework Core 9, code-first migrations | Tables are defined in C#. Migrations are kept in source control |
@@ -14,6 +14,7 @@ Same stack as HELMS-Modern, so the team works with tools it already knows.
 | Website | Blazor Server (ASP.NET Core) | Internal app. Supports Windows/AD sign-in. One page per table is a natural fit |
 | Auth | ✅ Microsoft Entra ID (OpenID Connect, Microsoft.Identity.Web). Development sign-in on developer machines | Works from any cloud. Windows authentication isn't available on Google Cloud |
 | Hosting | ✅ **Google Cloud** (Q-20). Proposed: **Cloud Run** (containers) for the website and API, **Cloud Run Jobs + Cloud Scheduler** for the nightly and monthly jobs, **Secret Manager** for passwords | Cloud Run supports the WebSocket connection Blazor Server uses. Set *session affinity* and at least 1 running instance. Detailed design in Phase 9 |
+| Test copy ✅ (2026-11-03) | The website on **helmsdev02**, as a Windows service (`SlsTestSite`), at `https://helmsdev02:7238`, with Windows sign-in and environment `Test` | A stopgap until Google Cloud, for others to try the site. It uses the **same database as development** (test data only, Q-53), so a migration applied from a developer's PC changes it at once: reinstall the test copy after every migration. It carries its own .NET, so the server needs nothing installed. Setup in the README |
 | Tests | xUnit | Unit tests for interest, payment application and permissions. Integration tests for the API |
 
 ## Solution layout
