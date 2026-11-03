@@ -1,0 +1,649 @@
+# 02 — Data Model
+
+Target database: **SQL Server**. Every table also has these **standard columns**, which are not repeated below:
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `CreatedAtUtc` | datetime2 | Set on insert |
+| `CreatedByUserId` | int FK → AppUser | |
+| `UpdatedAtUtc` | datetime2 | "Date last updated" |
+| `UpdatedByUserId` | int FK → AppUser | "Id of user that last updated" |
+| `RowVersion` | rowversion | Stops two users from overwriting each other's changes without knowing |
+
+> ✅ = decided by the business. ⚠ = proposed, waiting for approval in [07-open-questions.md](07-open-questions.md).
+
+---
+
+## Person
+
+Holds borrowers, cosigners and references. A person's role on a loan is stored on **LoanParty**, because
+the same person could be a borrower on one loan and a cosigner on another.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `PersonId` | int identity PK | ✔ | |
+| `AccountNumber` | char(10) | ✔ | ✅ Unique. **One per person.** Assigned by this system. See [Number assignment](#number-assignment) |
+| `FirstName` | nvarchar(50) | ✔ | |
+| `MiddleInitial` | nchar(1) | | |
+| `LastName` | nvarchar(50) | ✔ | |
+| `GenerationCode` | char(1) | | ✅ Jr / Sr / II / III… Metro 2 reports it, and it helps the bureaus match people |
+| `DateOfBirth` | date | | |
+| `Ssn` | varbinary (encrypted) | | 9 digits. Stored encrypted |
+| `SsnHmac` | varbinary(32) | | One-way hash of the SSN. Unique. Lets the loan load find an existing person by SSN without decrypting anyone's SSN (same approach as HELMS-Modern) |
+| `SsnLast4` | char(4) | | Used for search and masked display |
+| `DriverLicenseNumber` | varbinary (encrypted) | | |
+| `DriverLicenseState` | char(2) | | ✅ A license number is only meaningful with its issuing state |
+| `Email` | nvarchar(254) | | |
+| `IdentityTheftStatus` | varchar(10) | ✔ | ✅ (Q-78) `NONE` (default), `CLAIMED` (the person says they're a victim; being investigated), `CONFIRMED`, `NOTUPHELD` |
+| `IdentityTheftClaimedDate` | date | | When the claim was made. Required unless `NONE`; can't be in the future |
+| `IdentityTheftDecidedDate` | date | | When it was confirmed or not upheld. Required for those two, blank otherwise; not before the claimed date or in the future |
+| `IdentityTheftDecidedByUserId` | int FK → AppUser | | Who confirmed it or found it not upheld. Set by the system when the status changes to one of those |
+
+### Identity theft ✅ (Q-78)
+
+- Set on the person; staff tick which of their loans it affects (`LoanParty.IdentityTheftAffected`). A victim
+  may also have a genuine loan of their own, so it never applies to all their loans automatically.
+- The rules below apply to an affected loan only while the status is `CLAIMED` or `CONFIRMED`. `NOTUPHELD`
+  keeps the history; the loan is treated normally again.
+- **Collection** (built with Phase 7): no late-schedule actions for that person on the loan: no late emails,
+  letters or calls, and no late fees. ACH debits and payments carry on.
+- **Credit reporting** (built with Phase 8): `CLAIMED` reports the account as disputed by the consumer.
+  `CONFIRMED` stops reporting the person on that loan and sends the bureaus the deletion. The exact Metro 2
+  codes are Q-79.
+- Details of the claim go in a person note (Q-66). Every change is in the History tab.
+
+### Number assignment
+
+✅ **This system assigns both numbers, counting up from 1.** They come from two SQL Server *sequences*: one
+for people and one for loans. The two counters are separate, so loan `0000001` can belong to account
+`000000002`.
+
+| Number | Format ✅ | First values |
+|--------|-------------------------|--------------|
+| Person account number | 9-digit counter + 1 check digit = **10 digits** | `0000000018`, `0000000026`, `0000000034` |
+| Loan number | 7-digit counter + 1 check digit = **8 digits** | `00000018`, `00000026`, `00000034` |
+
+- **Check digit:** the last digit is calculated from the others (the Luhn method, the one credit cards use).
+  If staff mistype or swap two digits, the system spots it straight away, instead of opening the wrong
+  account. This also keeps the account number at the **10 digits** in the original requirement.
+- **Different lengths:** an account number (10 digits) can't be confused with a loan number (8 digits).
+- **Gaps are normal:** if a load fails partway through, a number may be skipped. Numbers are never reused.
+- Cosigners and references get account numbers too, because every person has one.
+
+### PersonAddress ✅
+A person can have several addresses, each with its own returned-mail code.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `PersonAddressId` | int identity PK | ✔ | |
+| `PersonId` | int FK | ✔ | |
+| `AddressType` | varchar(10) | ✔ | `MAILING`, `PERMANENT`, `OTHER` |
+| `CountryCode` | char(2) | ✔ | ISO 3166-1 alpha-2 (`US`, `CA`, `MX`…) |
+| `AddressLine1` | nvarchar(100) | ✔ | |
+| `AddressLine2` | nvarchar(100) | | |
+| `AddressLine3` | nvarchar(100) | | Non-US addresses often need a third line |
+| `City` | nvarchar(60) | ✔ | City / locality / town |
+| `StateProvince` | nvarchar(60) | | US: required 2-letter state. Non-US: province/region/county, optional |
+| `PostalCode` | nvarchar(20) | | US: required ZIP `12345` or `12345-6789`. Non-US: free-form |
+| `ReturnedMailCode` | varchar(10) | ✔ | `NONE`, `RETURNED`, `BAD`. Default `NONE` |
+| `ReturnedMailDate` | date | | |
+| `IsPrimary` | bit | ✔ | Exactly one primary address per person |
+
+### PersonPhone ✅
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `PersonPhoneId` | int identity PK | ✔ | |
+| `PersonId` | int FK | ✔ | |
+| `PhoneNumber` | varchar(20) | ✔ | Stored in E.164 format, e.g. `+14025551234` |
+| `PhoneType` | char(1) | ✔ | `M` Mobile, `H` Home, `W` Work |
+| `IsPrimary` | bit | ✔ | |
+
+### PersonNote ✅ (Q-66)
+Freeform notes staff write about a person: calls, emails, anything worth remembering.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `PersonNoteId` | int identity PK | ✔ | |
+| `PersonId` | int FK | ✔ | |
+| `LoanId` | int FK → Loan | | Optional. Must be a loan the person is on (any role). The note then also shows on that loan |
+| `NoteText` | nvarchar(4000) | ✔ | Trimmed. Line breaks are kept |
+
+- **Permanent.** A note is never edited or deleted. To correct one, staff add a new note.
+- Who wrote it and when are the standard `CreatedByUserId` and `CreatedAtUtc` columns.
+- Shown newest first, in the business time zone (Q-65).
+
+---
+
+## Lender
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `LenderId` | int identity PK | ✔ | |
+| `LenderCode` | varchar(10) | ✔ | Unique. ✅ Can't be changed once added (Q-56): loan files refer to it |
+| `LenderName` | nvarchar(100) | ✔ | |
+| `CountryCode` … `PostalCode` | — | | Same address columns as PersonAddress (lines 1–3, city, state/province, postal code) |
+| `StaffContactPhone` | varchar(20) | | Contact phone for lending staff |
+| `BorrowerCallCenterPhone` | varchar(20) | | |
+| `AchRoutingNumber` | char(9) | | ABA routing number, checksum validated |
+| `AchAccountNumber` | varbinary (encrypted) | | |
+| `AchRateDiscount` | decimal(9,6) | ✔ | Interest-rate reduction for ACH borrowers, e.g. `0.250000` = 0.25%. `0` = no discount |
+
+### Lender: Metro 2 credit reporting fields ✅
+Used to build the **Header Record** of the Metro 2 file, and the furnisher ID on each account record.
+They're required only if the lender has at least one program that reports to the credit bureaus.
+
+| Column | Type | Metro 2 field | Notes |
+|--------|------|---------------|-------|
+| `Metro2EquifaxProgramId` | varchar(10) | Header: Equifax Program Identifier | Assigned by Equifax |
+| `Metro2ExperianProgramId` | varchar(5) | Header: Experian Program Identifier | Assigned by Experian |
+| `Metro2TransUnionProgramId` | varchar(10) | Header: TransUnion Program Identifier | Assigned by TransUnion |
+| `Metro2InnovisProgramId` | varchar(10) | Header: Innovis Program Identifier | Assigned by Innovis |
+| `Metro2ReporterName` | nvarchar(40) | Header: Reporter Name | Defaults to `LenderName` |
+| `Metro2ReporterAddress` | nvarchar(96) | Header: Reporter Address | Single line. Defaults to the lender address |
+| `Metro2ReporterPhone` | char(10) | Header: Reporter Telephone Number | 10 digits, no punctuation |
+| `Metro2IdentificationNumber` | varchar(20) | Base Segment: Identification Number | The furnisher's ID, printed on every account record |
+| `Metro2ProgramDate` | date | Header: Program Date | Date the lender started reporting |
+| `Metro2ProgramRevisionDate` | date | Header: Program Revision Date | Date the reporting was last changed |
+
+Software vendor name and version (also header fields) are system settings, not lender data. The cycle number
+and activity date are calculated each time a file is built.
+
+### Lender: NACHA (ACH file) fields ✅ (R-24 – R-26)
+Used to build the lender's ACH debit files. Text fields hold NACHA's allowed characters only: capital letters,
+digits, spaces and `& - . , / ( ) '` (letters are capitalised on save). All are needed before the lender's
+first file is built; the file builder lists any that are missing.
+
+| Column | Type | NACHA field | Notes |
+|--------|------|-------------|-------|
+| `AchImmediateDestination` | char(9) | File Header: Immediate Destination | The receiving bank's routing number, check-digit validated. Written with a leading space (10 positions) |
+| `AchImmediateDestinationName` | varchar(23) | File Header: Immediate Destination Name | |
+| `AchImmediateOrigin` | varchar(10) | File Header: Immediate Origin | As the bank gives it: 9 digits, or 10 characters such as `1` + tax ID. Shorter values are padded with leading spaces |
+| `AchImmediateOriginName` | varchar(23) | File Header: Immediate Origin Name | |
+| `AchOriginatingDfiId` | char(8) | Batch Header: Originating DFI Identification | 8 digits. Usually the first 8 digits of the destination routing number |
+| `AchCompanyName` | varchar(16) | Batch Header: Company Name | **16** characters (NACHA's limit; HELMS allowed 20) |
+| `AchCompanyId` | varchar(10) | Batch Header: Company Identification | |
+| `AchCompanyEntryDescription` | varchar(10) | Batch Header: Company Entry Description | Shows on the borrower's bank statement, e.g. `LOAN PYMT` |
+| `AchCompanyDiscretionaryData` | varchar(20) | Batch Header: Company Discretionary Data | Optional |
+| `AchServiceClassCode` | char(3) | Batch Header: Service Class Code | `200` mixed, `220` credits only, `225` debits only. Default `225`. A balanced file has a credit, so it must be `200` |
+| `AchStandardEntryClass` | char(3) | Batch Header: Standard Entry Class | `PPD` (signed authorization, default), `WEB` (online), `TEL` (phone). Which one is right depends on how borrowers authorize debits (Q-73) |
+| `AchBalancedFile` | bit | — | Add an offsetting credit to the lender's `AchRoutingNumber` / `AchAccountNumber`, which must then be filled in. Default no |
+| `AchSendPrenotes` | bit | — | Send a $0 prenote before a borrower's first real debit. Default no |
+| `AchPrenoteWaitDays` | tinyint | — | Banking days between the prenote and the first real debit. At least 3 (NACHA). Default 3 |
+
+Not stored, because they're fixed or worked out per file: Priority Code (`01`), Format Code (`1`), Originator
+Status Code (`1`), File ID Modifier (`A` for the day's first file, then `B`, `C`…), file creation date and time,
+effective entry date. HELMS's detail-record "Literal" isn't carried over.
+
+---
+
+## LoanProgram
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `LoanTypeCode` | varchar(10) PK | ✔ | Can't be changed once added |
+| `LoanProgramName` | nvarchar(100) | ✔ | |
+| `LenderId` | int FK | ✔ | ✅ The lender that owns this program. Can't be changed once added (loans point at the program and lender together) |
+| `MinimumPaymentAmount` | decimal(19,2) | ✔ | |
+| `MaximumRepaymentTermMonths` | int | ✔ | |
+| `RateType` | char(1) | ✔ | `F` Fixed, `V` Variable |
+| `FixedInterestRate` | decimal(9,6) | `F` only | ✅ Annual rate as a percent, e.g. `5.125000`. Required for a fixed program, empty for a variable one (Q-58) |
+| `VariableRateScheduleId` | uniqueidentifier FK | `V` only | ✅ The rate schedule a variable program uses. Required for a variable program, empty for a fixed one (Q-58) |
+| `ZeroRateAllowed` | bit | ✔ | Whether the program's rate may be 0% |
+| `DaysToFirstPayment` | int | ✔ | Days after interest start date that the first payment is scheduled |
+| `LateFeeType` | char(1) | ✔ | ✅ `F` fixed dollar amount, `P` percentage of the **scheduled payment**, `N` no late fee |
+| `LateFeeValue` | decimal(19,6) | ✔ | ✅ Dollar amount when `F` (e.g. `15.000000`); percent when `P` (e.g. `5.000000` = 5%) |
+| `LateFeeMinimum` | decimal(19,2) | | ✅ The fee is never less than this. Mainly for `P` fees |
+| `LateFeeMaximum` | decimal(19,2) | | ✅ The fee is never more than this. Must be ≥ minimum |
+| `OnTimePaymentPercent` | decimal(9,6) | ✔ | ✅ Share of the scheduled payment that counts as paying a month, e.g. `90.000000` = a payment of at least 90% advances the due date. See [Due date rules](#due-date-rules) |
+| `AchDebitDaysBeforeDue` | tinyint | ✔ | ✅ (R-25) When ACH borrowers are debited: `0` on the due date, or this many days before it (at most 15). Default 0. What happens when that day isn't a banking day is Q-74 |
+| `ReportToCreditBureaus` | bit | ✔ | ✅ Whether loans of this type go in the Metro 2 file |
+| `Metro2PortfolioType` | char(1) | | `I` installment. Required when reporting |
+| `Metro2AccountType` | char(2) | | e.g. `12` education loan. Required when reporting |
+
+### LoanProgramDelinquencyStep ✅
+The program's **late schedule**: what to do when a loan is a given number of days late.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `DelinquencyStepId` | int identity PK | ✔ | |
+| `LoanTypeCode` | varchar(10) FK | ✔ | |
+| `DaysLate` | int | ✔ | e.g. 10, 15, 20, 30 |
+| `ActionCode` | varchar(10) | ✔ | `EMAIL`, `CALL`, `LETTER`, `LATEFEE` |
+| `TemplateCode` | varchar(20) | | Which email or letter template to use, for `EMAIL` / `LETTER` |
+| `IsActive` | bit | ✔ | |
+
+Unique on (`LoanTypeCode`, `DaysLate`, `ActionCode`). Example:
+
+| DaysLate | ActionCode | Done by |
+|----------|------------|---------|
+| 10 | EMAIL | System, automatically |
+| 15 | CALL | Staff. Appears in the call work queue until completed |
+| 20 | LETTER | System, automatically |
+| 30 | LATEFEE | System, automatically. Charges the program's late fee |
+
+---
+
+## VariableRateSchedule ✅ (header) and VariableRateEntry (detail)
+
+**VariableRateSchedule**
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `VariableRateScheduleId` | uniqueidentifier PK | ✔ | The GUID a variable program, and each loan loaded under it, points to |
+| `Label` | nvarchar(50) | ✔ | Variable interest type label, e.g. "SOFR 30-day + 2%" |
+
+**VariableRateEntry**
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `VariableRateEntryId` | int identity PK | ✔ | |
+| `VariableRateScheduleId` | uniqueidentifier FK | ✔ | |
+| `StartDate` | date | ✔ | |
+| `EndDate` | date | | Null = open-ended (current rate) |
+| `Rate` | decimal(9,6) | ✔ | Annual rate as a percent, e.g. `5.125000` |
+
+Rule ✅ (Q-57): entries within a schedule must run back to back, with no overlaps and no gaps. Each entry
+starts the day after the previous one ends. Only the last entry can be open-ended. A schedule and its entries
+are saved together, so ending the current rate and adding the next one is a single change.
+
+---
+
+## Loan
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `LoanId` | int identity PK | ✔ | Internal key |
+| `LoanNumber` | char(8) | ✔ | ✅ Unique. Assigned by this system (see [Number assignment](#number-assignment)). Printed on letters next to the person's account number |
+| `SourceAgencyCode` | varchar(10) | ✔ | ✅ (R-29) The agency that sent the loan: the `AgencyCode` of the API key it arrived with. Fixed once loaded |
+| `SourceLoanId` | varchar(50) | ✔ | ✅ The loan's ID on the originating system. Unique **within its agency** (`SourceAgencyCode`, `SourceLoanId`), so two agencies can use the same ID. Prevents the same loan being loaded twice |
+| `LenderId` | int FK | ✔ | ✅ Always equals the program's lender (one lender per program). The database enforces this |
+| `LoanTypeCode` | varchar(10) FK | ✔ | → LoanProgram |
+| `LoanStatus` | varchar(10) | ✔ | ✅ `ACTIVE`, `PAIDOFF`, `CLOSED` (see Q-26 for more) |
+| `LoanStatusDate` | date | ✔ | Date the status last changed |
+| `OriginalPrincipalAmount` | decimal(19,2) | ✔ | Amount converted to a loan. Metro 2 "Highest Credit / Original Loan Amount" |
+| `LoanOpenDate` | date | ✔ | Date the scholarship converted to a loan. Metro 2 "Date Opened" |
+| `LoanClosedDate` | date | | Metro 2 "Date Closed" |
+| `PrincipalBalance` | decimal(19,2) | ✔ | |
+| `InterestStartDate` | date | ✔ | |
+| `RateType` | char(1) | ✔ | `F` / `V`. ✅ Copied from the program when the loan is loaded (Q-58) |
+| `CurrentInterestRate` | decimal(9,6) | ✔ | Effective rate after any ACH discount (Q-13: loans load on paper billing; the discount starts when the borrower signs up for ACH). ✅ At load: the program's fixed rate, or its schedule's rate on the interest start date (Q-58) |
+| `VariableRateScheduleId` | uniqueidentifier FK | | Required when `RateType = V`. ✅ Copied from the program at load and kept: a later change to the program affects new loans only (Q-58) |
+| `InterestAccrued` | decimal(19,6) | ✔ | Unpaid accrued interest. ✅ Kept to 6 decimals. Rounded to cents only when a payment is applied |
+| `InterestPaid` | decimal(19,2) | ✔ | Total interest paid to date |
+| `LastAccrualDate` | date | | ✅ The last day interest was accrued through |
+| `DateLastPaid` | date | | |
+| `LateFeeAssessed` | decimal(19,2) | ✔ | Total late fees charged |
+| `LateFeePaid` | decimal(19,2) | ✔ | Total late fees paid |
+| `NextPaymentDueDate` | date | ✔ | ✅ The date the late schedule is measured from. Moves forward as payments are applied (see [Due date rules](#due-date-rules)) |
+| `PaymentDueDay` | tinyint | ✔ | ✅ Day of month payments are due. **1–28 only.** A first due date that lands on the 29th, 30th or 31st moves to the 1st of the next month, and every later payment is due on the 1st |
+| `PartialPaymentAmount` | decimal(19,2) | ✔ | ✅ Money paid toward the *next* month that isn't enough yet to advance the due date. **Used only for advancing the due date.** The money itself has already been applied to the loan. Default 0 |
+| `DaysPastDue` | int | ✔ | Recalculated nightly: today − `NextPaymentDueDate` if that date has passed, otherwise 0 |
+| `AmountPastDue` | decimal(19,2) | ✔ | Number of due dates passed but not satisfied × scheduled payment, minus `PartialPaymentAmount` ✅ |
+| `DateOfFirstDelinquency` | date | | Metro 2 field. Start of the current delinquency |
+| `CurrentPaymentTermId` | int FK | | → PaymentTerm |
+| `PaymentMethod` | char(1) | ✔ | `A` ACH, `P` Paper bill |
+| `AchRoutingNumber` | char(9) | | Required when `PaymentMethod = A` |
+| `AchAccountNumber` | varbinary (encrypted) | | Required when `PaymentMethod = A` |
+| `AchRateDiscountApplied` | decimal(9,6) | ✔ | ✅ The ACH discount taken off `CurrentInterestRate` when the borrower signed up for ACH (Q-13). Put back, and reset to 0, when they leave ACH. Default 0 |
+
+The standard columns (`CreatedAtUtc`, `UpdatedAtUtc`, `UpdatedByUserId`) cover "date created", "date last
+updated" and "id of user that last updated loan".
+
+### LoanParty ✅
+Links a loan to its borrower, cosigner and references.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `LoanPartyId` | int identity PK | ✔ | |
+| `LoanId` | int FK | ✔ | |
+| `PersonId` | int FK | ✔ | |
+| `Role` | char(1) | ✔ | `B` Borrower, `C` Cosigner, `R` Reference. This is the code printed on letters |
+| `Sequence` | tinyint | ✔ | 1 for borrower/cosigner; 1–3 for references |
+| `Metro2EcoaCode` | char(1) | | How this person is responsible for the debt, for credit reporting. Borrower and cosigner only |
+| `IdentityTheftAffected` | bit | ✔ | ✅ (Q-78) The person's identity theft claim covers this loan. Default no. Only has an effect while the person's status is `CLAIMED` or `CONFIRMED` |
+
+Rules enforced by the database: exactly one borrower, at most one cosigner, at most three references per loan.
+
+---
+
+## PaymentTerm
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `PaymentTermId` | int identity PK | ✔ | |
+| `LoanId` | int FK | ✔ | |
+| `ExpectedPaymentAmount` | decimal(19,2) | ✔ | Must be at least the program's minimum payment |
+| `NumberOfPayments` | int | ✔ | Cannot exceed the program's maximum term |
+| `EffectiveDate` | date | ✔ | ✅ When this set of terms takes effect |
+| `FirstPaymentDueDate` | date | ✔ | ✅ Defaults to interest start date + program `DaysToFirstPayment` |
+
+---
+
+## Payment
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `PaymentId` | int identity PK | ✔ | |
+| `LoanId` | int FK | ✔ | |
+| `InterestAmount` | decimal(19,2) | ✔ | ✅ Applied first |
+| `LateFeeAmount` | decimal(19,2) | ✔ | ✅ Applied second |
+| `PrincipalAmount` | decimal(19,2) | ✔ | ✅ Applied last |
+| `TotalAmount` | computed | | Interest + late fee + principal |
+| `EffectiveDate` | date | ✔ | Date the payment counts for interest |
+| `ProcessedDate` | date | ✔ | Date the system posted it |
+| `PaymentSource` | char(1) | ✔ | ✅ `A` ACH, `C` Check, `O` Other |
+| `IsReversed` | bit | ✔ | ✅ Payments are reversed, never deleted (for example a returned ACH payment) |
+| `AchReturnCode` | char(3) | | ✅ (R-28) For a reversed ACH payment the bank returned: the NACHA return code, e.g. `R01`. *Built with the NACHA phase* |
+| `MonthsAdvanced` | int | ✔ | How many months this payment moved `NextPaymentDueDate` forward (0, 1, 2…) |
+| `DueDateBefore` | date | ✔ | `NextPaymentDueDate` before the payment. A reversal moves the date back to this |
+| `DueDateAfter` | date | ✔ | `NextPaymentDueDate` after the payment |
+| `PartialBefore` | decimal(19,2) | ✔ | Loan's `PartialPaymentAmount` before the payment. A reversal puts it back |
+| `PartialAfter` | decimal(19,2) | ✔ | Loan's `PartialPaymentAmount` after the payment |
+
+### Posting, backdating and reversing ✅ (Q-61 – Q-64)
+
+- A payment effective on day D first brings interest up to D − 1, then pays: interest (rounded half up to cents),
+  then late fees, then principal. Day D's interest is charged on the new balance.
+- The scheduled payment for the due date rules is the payment term in effect on day D (the latest
+  `EffectiveDate` on or before D).
+- A payment can't be more than the payoff amount (Q-63). One that clears everything marks the loan PAIDOFF (Q-64).
+- **Backdated payments and reversals recalculate from that date.** The later payments and interest days are
+  undone, then reapplied in date order (same-day payments in posting order) on the corrected balance. Each
+  recalculated day keeps the rate it was charged at, so a later rate change never rewrites history. The
+  amounts of later payments stay the same; only their split between interest, fees and principal can change.
+  Every change is in the audit history.
+- *Phase 7:* late fee charges must join this recalculation as dated events.
+
+### Due date rules ✅
+
+The whole payment is **always applied to the loan** right away (interest → late fees → principal). These
+rules only decide how far `NextPaymentDueDate` moves. No money is ever held back.
+
+1. **Scheduled payment** = `ExpectedPaymentAmount` on the loan's current PaymentTerm.
+   **Threshold** = scheduled payment × `OnTimePaymentPercent`.
+2. **Available** = this payment's **full** amount + the loan's `PartialPaymentAmount`. ✅ The full amount
+   counts, including any part that went to late fees. For example, a $100 payment with $10 applied to fees
+   still counts as $100.
+3. **Whole months** = how many full scheduled payments fit in *Available*. Advance the due date that many months.
+4. **Leftover** = *Available* − (whole months × scheduled payment).
+   - If the leftover is **≥ the threshold**, advance **one more month** and set `PartialPaymentAmount` to 0.
+   - Otherwise the leftover becomes the new `PartialPaymentAmount`.
+5. The late schedule (email, call, letter, late fee) is measured from `NextPaymentDueDate`. A paid-ahead
+   borrower triggers no late actions until their advanced due date passes.
+6. A reversed payment puts the loan's `NextPaymentDueDate` and `PartialPaymentAmount` back to that payment's
+   `DueDateBefore` and `PartialBefore`. (Reversing a payment that isn't the latest one means replaying the
+   later payments. The system does this automatically.)
+7. Due dates are always on day 1–28 (see `PaymentDueDay`), so moving forward a month never lands on a day
+   that doesn't exist.
+
+Worked example: scheduled $100.00, on-time 90%, so the threshold is $90.00.
+
+| Payment | Partial before | Available | Whole months | Leftover | Months advanced | Due date | Partial after |
+|---------|----------------|-----------|--------------|----------|-----------------|----------|---------------|
+| *start* | | | | | | Mar 1 | $0 |
+| $150.00 | $0 | $150 | 1 | $50 (< 90) | 1 | Apr 1 | $50 |
+| $45.00 | $50 | $95 | 0 | $95 (≥ 90) | 1 | May 1 | $0 |
+| $50.00 | $0 | $50 | 0 | $50 (< 90) | 0 | May 1 | $50 |
+| $50.00 | $50 | $100 | 1 | $0 | 1 | Jun 1 | $0 |
+| $190.00 | $0 | $190 | 1 | $90 (≥ 90) | 2 | Aug 1 | $0 |
+| $300.00 | $0 | $300 | 3 | $0 | 3 | Nov 1 | $0 |
+
+---
+
+## LoanDailyInterest ✅ (Q-60)
+
+One row per loan per day of interest: how that day's interest was worked out. Written by the nightly accrual
+job, and by payment posting when it brings interest up to the payment date. Never edited by staff.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `LoanDailyInterestId` | bigint identity PK | ✔ | |
+| `LoanId` | int FK | ✔ | |
+| `InterestDate` | date | ✔ | The day the interest is for. Unique with `LoanId`, so a day can't be charged twice |
+| `PrincipalBalance` | decimal(19,2) | ✔ | The balance interest was charged on |
+| `AnnualRate` | decimal(9,6) | ✔ | That day's rate: fixed, or the schedule's rate that day, minus any ACH discount |
+| `DaysInYear` | smallint | ✔ | 365, or 366 in a leap year (actual/actual) |
+| `InterestAmount` | decimal(19,6) | ✔ | `PrincipalBalance × AnnualRate ÷ 100 ÷ DaysInYear`, kept to 6 decimals |
+| `AccrualRunId` | int FK | | The nightly run that wrote it; empty when payment posting wrote it |
+
+The loan's `InterestAccrued` and `LastAccrualDate` move with these rows. Those routine updates are **not**
+written to the field-by-field AuditLog: these rows are their record, and repeating them in the audit log would
+add about two rows per loan per day.
+
+### AccrualRun
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `AccrualRunId` | int identity PK | ✔ | |
+| `AsOfDate` | date | ✔ | Interest is brought up to and including this date |
+| `StartedAtUtc` / `CompletedAtUtc` | datetime2 | ✔ / | `CompletedAtUtc` empty if the run stopped partway |
+| `LoanCount`, `FailedCount` | int | ✔ | |
+| `TotalInterest` | decimal(19,6) | ✔ | |
+
+---
+
+## LoanDelinquencyAction ✅
+
+One row each time a late-schedule step fires on a loan.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `LoanDelinquencyActionId` | int identity PK | ✔ | |
+| `LoanId` | int FK | ✔ | |
+| `DelinquencyStepId` | int FK | ✔ | → LoanProgramDelinquencyStep |
+| `ActionCode` | varchar(10) | ✔ | Copied from the step, so history still reads correctly if the schedule changes later |
+| `DelinquencyDueDate` | date | ✔ | The loan's `NextPaymentDueDate` when the action was triggered |
+| `DaysLateWhenTriggered` | int | ✔ | |
+| `TriggeredDate` | date | ✔ | When the system created the action |
+| `Status` | varchar(10) | ✔ | `PENDING`, `DONE`, `FAILED`, `CANCELLED` (cancelled if the loan becomes current first) |
+| `CompletedDate` | date | | |
+| `CompletedByUserId` | int FK | | For staff calls. `SYSTEM` user for automatic actions |
+| `Outcome` | varchar(20) | | Calls: `CONTACTED`, `LEFT_MSG`, `NO_ANSWER`, `BAD_NUMBER`. Email/letter: `SENT`, `BOUNCED` |
+| `LateFeeAmount` | decimal(19,2) | | Set for `LATEFEE` actions: the fixed amount, or percent × scheduled payment, kept between the program's minimum and maximum and rounded to the cent |
+| `Notes` | nvarchar(1000) | | |
+
+Unique on (`LoanId`, `DelinquencyStepId`, `DelinquencyDueDate`). Each step fires **once per missed due date**.
+If the borrower catches up and later misses another payment, the schedule starts over.
+
+---
+
+## LoanCreditReportHistory ✅
+
+One row per loan per monthly Metro 2 reporting cycle. It's a snapshot of what was reported to the bureaus.
+At least the **most recent 24 months** are always kept, because they make up the Metro 2 24-month
+Payment History Profile. Rows are never edited once reported. Corrections are new rows.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `LoanCreditReportHistoryId` | int identity PK | ✔ | |
+| `LoanId` | int FK | ✔ | |
+| `ReportingMonth` | date | ✔ | First day of the month reported |
+| `DateOfAccountInformation` | date | ✔ | The "as of" date of the reported data |
+| `AccountStatusCode` | char(2) | ✔ | Metro 2 code, e.g. `11` current, `71` 30–59 days late, `13` paid/closed |
+| `PaymentRating` | char(1) | | Required with certain status codes |
+| `PaymentHistoryProfile` | char(24) | ✔ | 24 characters, one per month, most recent first, e.g. `0001000000000000BBBBBBBB` |
+| `CurrentBalance` | decimal(19,2) | ✔ | Metro 2 reports whole dollars. The file builder rounds |
+| `AmountPastDue` | decimal(19,2) | ✔ | |
+| `ScheduledMonthlyPayment` | decimal(19,2) | ✔ | |
+| `ActualPaymentAmount` | decimal(19,2) | ✔ | |
+| `DateOfFirstDelinquency` | date | | |
+| `DateOfLastPayment` | date | | |
+| `SpecialCommentCode` | varchar(2) | | |
+| `ComplianceConditionCode` | varchar(2) | | e.g. `XB` when an account is disputed |
+| `ConsumerInformationIndicator` | varchar(2) | | Bankruptcy and similar |
+| `Metro2FileId` | int FK | | The file the row was sent in |
+
+Unique on (`LoanId`, `ReportingMonth`).
+
+### Metro2File
+| Column | Type | Notes |
+|--------|------|-------|
+| `Metro2FileId` | int identity PK | |
+| `LenderId` | int FK | One file per lender per cycle |
+| `ReportingMonth` | date | |
+| `CycleNumber` | varchar(2) | Header field |
+| `CreatedAtUtc` | datetime2 | |
+| `RecordCount` | int | |
+| `Status` | varchar(10) | `BUILT`, `SENT`, `ACCEPTED`, `REJECTED` |
+
+---
+
+## EmailServerSetting ✅
+
+The mail server this system uses to send emails itself. ✅ **One server, shared by all lenders.** This is
+the servicer's infrastructure. It is a **single-row** table.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `EmailServerSettingId` | int identity PK | ✔ | Only one row allowed |
+| `SmtpHost` | nvarchar(255) | ✔ | Server address, e.g. `smtp.nelnet.net` |
+| `SmtpPort` | int | ✔ | e.g. `587` |
+| `UseTls` | bit | ✔ | Default on |
+| `Username` | nvarchar(255) | | The server login ID |
+| `PasswordSecretName` | nvarchar(200) | | ✅ The name of the password in the **password vault** (production). The password itself is not stored in the database (Q-47) |
+| `PasswordEncrypted` | varbinary | | **Development only**, used until the vault is set up. Encrypted. Can be set but never read back on the screen, through the API or in logs |
+| `FromAddress` | nvarchar(254) | ✔ | |
+| `FromDisplayName` | nvarchar(100) | | e.g. "Texas Scholarship Loan Servicing" |
+| `ReplyToAddress` | nvarchar(254) | | |
+| `IsActive` | bit | ✔ | |
+
+## CorrespondenceTemplate
+
+The emails and letters that late-schedule steps point to through `TemplateCode`.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `TemplateCode` | varchar(20) PK | ✔ | |
+| `Channel` | char(1) | ✔ | `E` email, `L` letter |
+| `Description` | nvarchar(200) | | |
+| `Subject` | nvarchar(200) | | Email only |
+| `Body` | nvarchar(max) | | Email only. Text with merge fields such as `{AccountNumber}`, `{LoanNumber}`, `{RoleCode}`, `{FirstName}`, `{NextPaymentDueDate}`, `{AmountPastDue}` |
+| `PdfTemplate` | varbinary(max) | | ✅ Letter only. A **"hot-fielded" PDF**: staff design the letter with named form fields (for example a box named `LastName`). The system fills each field with the matching value |
+| `PdfFileName` | nvarchar(200) | | Letter only. The file name it was uploaded as |
+| `Version` | int | ✔ | Goes up by 1 each time a new PDF or text is saved. Each GeneratedLetter keeps the exact PDF that was produced, so past letters are never lost |
+| `IsActive` | bit | ✔ | |
+
+Rules:
+- ✅ **Letters are created by staff** in a PDF editor (for example Adobe Acrobat **Prepare Form**) and uploaded
+  on the Templates page.
+- When a PDF is uploaded, the system reads its field names and lists them. **Unknown field names are rejected**,
+  so a typo like `LastNmae` is caught at upload, not when 500 letters come out with a blank box.
+- Every email and letter must include `AccountNumber`, `LoanNumber` and `RoleCode`.
+- After the fields are filled, the PDF is **flattened**, so the values can't be edited.
+
+**Merge field names** (the same names are used in email `{braces}` and as PDF field names):
+`AccountNumber`, `LoanNumber`, `RoleCode`, `FirstName`, `MiddleInitial`, `LastName`, `AddressLine1`–`3`,
+`City`, `StateProvince`, `PostalCode`, `Country`, `LenderName`, `BorrowerCallCenterPhone`,
+`NextPaymentDueDate`, `ScheduledPayment`, `AmountPastDue`, `DaysPastDue`, `LateFeeAmount`,
+`PrincipalBalance`, `InterestAccrued`, `TodayDate`. The list can grow. Adding a name is a small code change.
+
+## GeneratedLetter
+
+Every letter the system produces, so staff can see exactly what was sent.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `GeneratedLetterId` | int identity PK | ✔ | |
+| `LoanId` | int FK | ✔ | |
+| `PersonId` | int FK | ✔ | Who it is addressed to |
+| `TemplateCode` | varchar(20) FK | ✔ | |
+| `TemplateVersion` | int | ✔ | |
+| `LoanDelinquencyActionId` | int FK | | Set when the letter came from a late-schedule step |
+| `PersonAddressId` | int FK | ✔ | The address used |
+| `GeneratedAtUtc` | datetime2 | ✔ | |
+| `PdfContent` | varbinary(max) | ✔ | The filled, flattened PDF |
+| `PrintStatus` | varchar(10) | ✔ | `READY`, `PRINTED`, `MAILED` (Q-48) |
+
+## AppUser, UserFieldPermission, PermissionTemplate, PermissionTemplateField ✅
+
+See [03-security-and-permissions.md](03-security-and-permissions.md). User 1 is **SYSTEM**. It's created by
+the first migration in every environment, and it owns rows written by jobs and the loan load API.
+
+## ApiClient ✅
+
+A system allowed to call the Loan Load API (Q-21). Admin-only data; created from the command line.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `ApiClientId` | int identity PK | ✔ | |
+| `Name` | nvarchar(100) | ✔ | Unique, e.g. "Scholarship origination system" |
+| `AgencyCode` | varchar(10) | ✔ | ✅ (R-29) The agency this key sends for, e.g. `TXHEF`. Capital letters and digits. Copied onto every loan loaded with the key. Several keys may share a code (a replacement key for the same agency) |
+| `KeyHash` | binary(32) | ✔ | Unique. SHA-256 of the API key. The key itself is never stored |
+| `KeyPrefix` | varchar(12) | ✔ | First characters of the key, so people can tell keys apart without seeing them |
+| `IsActive` | bit | ✔ | Switch a key off without deleting its history |
+| `LastUsedAtUtc` | datetime2 | | |
+
+## LoanLoadBatch and LoanLoadResult ✅
+
+The batch log: one row per request to the Loan Load API, and one result row per loan in it.
+
+**LoanLoadBatch**
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `LoanLoadBatchId` | int identity PK | ✔ | |
+| `BatchId` | varchar(50) | ✔ | The sender's label. Not unique: a retried batch gets a new row |
+| `ApiClientId` | int FK | ✔ | Who sent it |
+| `ReceivedAtUtc` | datetime2 | ✔ | |
+| `CompletedAtUtc` | datetime2 | | Null if processing stopped partway |
+| `ReceivedCount`, `LoadedCount`, `DuplicateCount`, `RejectedCount` | int | ✔ | |
+
+**LoanLoadResult**
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `LoanLoadResultId` | int identity PK | ✔ | |
+| `LoanLoadBatchId` | int FK | ✔ | |
+| `Position` | int | ✔ | The loan's place in the batch, from 0 |
+| `SourceLoanId` | varchar(50) | ✔ | As sent (blank if missing) |
+| `Status` | varchar(10) | ✔ | `LOADED`, `DUPLICATE`, `REJECTED` |
+| `LoanId` | int FK | | The loan created, or the existing one for a duplicate |
+| `Errors` | nvarchar(max) | | One problem per line, `field: message`. Never contains the values sent |
+
+## AuditLog
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `AuditLogId` | bigint identity PK | |
+| `OccurredAtUtc` | datetime2 | |
+| `UserId` | int | |
+| `TableName` | varchar(50) | |
+| `RecordKey` | varchar(200) | The changed row's key. Composite keys are joined with `|`, e.g. `3|Loan|PrincipalBalance` |
+| `FieldName` | varchar(50) | |
+| `OldValue` / `NewValue` | nvarchar(max) | Sensitive fields are recorded as `***` only |
+| `Action` | char(1) | `I` insert, `U` update, `D` delete, `V` a sensitive value was revealed (no values recorded) |
+
+One row per field: for an update, each changed field (old and new value). For an insert, each filled-in field
+(new value). For a delete, each field the row held (old value). So the History tab can show what a new or
+deleted row contained, and find a parent's deleted child rows (for example a removed rate entry) through
+their parent link.
+
+## FieldHelp ✅ (Q-67)
+
+The text in the **?** help bubble next to a field on the website. One row per field. It isn't edited in the
+app: [db/field-help.sql](../db/field-help.sql) loads it and is the master copy (a field missing from the
+script loses its bubble when the script runs). It has no standard columns: it's reference text, not
+business data, so it isn't audited.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `EntityName` | varchar(50) PK | ✔ | As on the permission grid, e.g. `LoanProgram` |
+| `FieldName` | varchar(50) PK | ✔ | e.g. `OnTimePaymentPercent` |
+| `HelpText` | nvarchar(1000) | ✔ | Plain text, a sentence or two |
+
+The website reads the table at most every 5 minutes; reload the page (F5) to see new text.
+
+## Relationship summary
+
+```
+Lender 1──* LoanProgram 1──* LoanProgramDelinquencyStep
+  │  │            │                    │
+  │  │            1                    │
+  │  └──────1──*  Loan  *──1 VariableRateSchedule 1──* VariableRateEntry
+  │               │
+  │   ┌───────────┼──────────────┬──────────────────┬───────────────────────┐
+  │   *           *              *                  *                       *
+  │ LoanParty  PaymentTerm    Payment   LoanDelinquencyAction   LoanCreditReportHistory
+  │   *                                                                     *
+  │   1                                                                     1
+  │ Person 1──* PersonAddress                                               │
+  │        1──* PersonPhone                                                 │
+  │        1──* PersonNote *──0..1 Loan                                     │
+  └──────────────────────────────────1──*  Metro2File  1──*─────────────────┘
+```

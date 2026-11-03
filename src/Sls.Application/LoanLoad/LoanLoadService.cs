@@ -1,0 +1,254 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Sls.Domain;
+using Sls.Infrastructure;
+
+namespace Sls.Application.LoanLoad;
+
+/// <summary>
+/// Loads a batch of new loans from the originating system (docs/04-loan-load-api.md). Each loan is
+/// checked and saved on its own, so one bad loan doesn't stop the rest. Everything is saved as SYSTEM;
+/// the batch log records which API client sent it. Never logs SSN, license or bank values.
+/// </summary>
+public class LoanLoadService(
+    IDbContextFactory<SlsDbContext> dbFactory, ISensitiveDataProtector protector, ISsnHasher ssnHasher,
+    TimeProvider clock, ILogger<LoanLoadService> logger)
+{
+    public const int MaxLoans = 500;
+
+    /// <summary>Problems that make the whole batch unreadable (the API answers 400).</summary>
+    public static List<LoadError> CheckBatch(LoanLoadRequest? request)
+    {
+        var errors = new List<LoadError>();
+        if (request is null) return [new("", "the request body is empty")];
+        if (string.IsNullOrWhiteSpace(request.BatchId)) errors.Add(new("batchId", "is required"));
+        else if (request.BatchId.Trim().Length > 50) errors.Add(new("batchId", "can be at most 50 characters"));
+        if (request.Loans is not { Count: >= 1 and <= MaxLoans }) errors.Add(new("loans", $"must hold 1 to {MaxLoans} loans"));
+        else if (request.Loans.Any(l => l is null)) errors.Add(new("loans", "can't contain empty entries"));
+        return errors;
+    }
+
+    public async Task<LoanLoadResponse> LoadAsync(LoanLoadRequest request, int apiClientId, CancellationToken ct = default)
+    {
+        var batchProblems = CheckBatch(request);
+        if (batchProblems.Count > 0) throw new ArgumentException(string.Join("; ", batchProblems.Select(e => $"{e.Field} {e.Message}")));
+        var loans = request.Loans!;
+
+        await using var logDb = await dbFactory.CreateDbContextAsync(ct);
+        var batch = new LoanLoadBatch
+        {
+            BatchId = request.BatchId!.Trim(), ApiClientId = apiClientId,
+            ReceivedAtUtc = clock.GetUtcNow().UtcDateTime, ReceivedCount = loans.Count,
+        };
+        logDb.LoanLoadBatches.Add(batch);
+        await logDb.SaveChangesAsync(ct);
+
+        // R-29: every loan in the batch comes from the key's agency.
+        var agency = await logDb.ApiClients.Where(c => c.ApiClientId == apiClientId).Select(c => c.AgencyCode).SingleAsync(ct);
+        var reference = await LoadReferenceDataAsync(ct);
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var results = new List<LoanLoadItemResult>();
+
+        for (var i = 0; i < loans.Count; i++)
+        {
+            var (result, loanId) = await LoadOneAsync(loans[i], $"loans[{i}]", agency, reference, today, ct);
+            results.Add(result);
+
+            logDb.LoanLoadResults.Add(new LoanLoadResult
+            {
+                Batch = batch, Position = i, Status = result.Status, LoanId = loanId,
+                SourceLoanId = Truncate(loans[i].SourceLoanId?.Trim() ?? "", 50),
+                Errors = result.Errors.Count == 0 ? null : string.Join("\n", result.Errors.Select(e => $"{e.Field}: {e.Message}")),
+            });
+            switch (result.Status)
+            {
+                case LoanLoadStatuses.Loaded: batch.LoadedCount++; break;
+                case LoanLoadStatuses.Duplicate: batch.DuplicateCount++; break;
+                default: batch.RejectedCount++; break;
+            }
+            await logDb.SaveChangesAsync(ct); // the log keeps up even if a later loan fails badly
+        }
+
+        batch.CompletedAtUtc = clock.GetUtcNow().UtcDateTime;
+        await logDb.SaveChangesAsync(ct);
+        logger.LogInformation("Loan load batch {BatchId} (log {LogId}) from API client {ApiClientId}: {Loaded} loaded, {Duplicates} duplicates, {Rejected} rejected",
+            batch.BatchId, batch.LoanLoadBatchId, apiClientId, batch.LoadedCount, batch.DuplicateCount, batch.RejectedCount);
+
+        return new LoanLoadResponse(batch.BatchId, batch.ReceivedCount, batch.LoadedCount, batch.DuplicateCount, batch.RejectedCount, results);
+    }
+
+    private async Task<ReferenceData> LoadReferenceDataAsync(CancellationToken ct)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return new ReferenceData(
+            await db.Lenders.AsNoTracking().ToDictionaryAsync(l => l.LenderCode, StringComparer.Ordinal, ct),
+            await db.LoanPrograms.AsNoTracking().ToDictionaryAsync(p => p.LoanTypeCode, StringComparer.Ordinal, ct),
+            (await db.VariableRateEntries.AsNoTracking().ToListAsync(ct))
+                .GroupBy(e => e.VariableRateScheduleId).ToDictionary(g => g.Key, g => g.ToList()));
+    }
+
+    private async Task<(LoanLoadItemResult, int?)> LoadOneAsync(
+        LoanLoadItem item, string path, string agency, ReferenceData reference, DateOnly today, CancellationToken ct)
+    {
+        var sourceLoanId = item.SourceLoanId?.Trim() ?? "";
+
+        // A loan already loaded is a duplicate whatever else it holds: resending a batch must be safe.
+        if (sourceLoanId is { Length: > 0 and <= 50 } && await FindExistingAsync(agency, sourceLoanId, ct) is { } existing)
+            return existing;
+
+        var errors = LoanLoadValidator.Check(item, path, reference, today);
+        if (errors.Count > 0) return (Rejected(sourceLoanId, errors), null);
+
+        // A unique-index clash means another batch got there first: the same loan (a duplicate), or a
+        // new person with the same SSN (try once more, and this time they'll be found).
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await SaveAsync(item, agency, sourceLoanId, reference, ct);
+            }
+            catch (DbUpdateException ex)
+            {
+                if (await FindExistingAsync(agency, sourceLoanId, ct) is { } raced) return raced;
+                if (attempt < 2) continue;
+                // The database's message can quote the clashing value, so only the type is logged.
+                logger.LogWarning("Loan at {Path} couldn't be saved after a retry ({Error})", path, ex.InnerException?.GetType().Name ?? ex.GetType().Name);
+                return (Rejected(sourceLoanId, [new(path, "couldn't be saved because another load was changing the same records; send it again")]), null);
+            }
+        }
+    }
+
+    private async Task<(LoanLoadItemResult, int?)?> FindExistingAsync(string agency, string sourceLoanId, CancellationToken ct)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var loan = await db.Loans.AsNoTracking().Where(l => l.SourceAgencyCode == agency && l.SourceLoanId == sourceLoanId)
+            .Select(l => new
+            {
+                l.LoanId, l.LoanNumber,
+                Borrower = l.Parties.Where(p => p.Role == PartyRoles.Borrower).Select(p => p.Person.AccountNumber).FirstOrDefault(),
+            })
+            .SingleOrDefaultAsync(ct);
+        return loan is null ? null
+            : (new LoanLoadItemResult(sourceLoanId, LoanLoadStatuses.Duplicate, loan.LoanNumber, loan.Borrower, null, []), loan.LoanId);
+    }
+
+    private static LoanLoadItemResult Rejected(string sourceLoanId, List<LoadError> errors) =>
+        new(sourceLoanId, LoanLoadStatuses.Rejected, null, null, null, errors);
+
+    /// <summary>Saves the loan, its people and its payment term in one transaction.</summary>
+    private async Task<(LoanLoadItemResult, int?)> SaveAsync(LoanLoadItem item, string agency, string sourceLoanId, ReferenceData reference, CancellationToken ct)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var numbers = new NumberAssigner(db);
+        var program = reference.ProgramsByCode[item.LoanTypeCode!.Trim()];
+
+        var (borrower, borrowerExisted) = await FindOrAddPersonAsync(db, numbers, item.Borrower!, ct);
+        var firstDue = DueDates.FirstDueDate(item.InterestStartDate!.Value, program.DaysToFirstPayment);
+
+        var loan = new Loan
+        {
+            LoanNumber = await numbers.NextLoanNumberAsync(ct),
+            SourceAgencyCode = agency,
+            SourceLoanId = sourceLoanId,
+            LenderId = program.LenderId,
+            LoanTypeCode = program.LoanTypeCode,
+            LoanStatus = LoanStatuses.Active,
+            LoanStatusDate = item.LoanOpenDate!.Value,
+            LoanOpenDate = item.LoanOpenDate.Value,
+            OriginalPrincipalAmount = item.OriginalPrincipalAmount!.Value,
+            PrincipalBalance = item.PrincipalBalance!.Value,
+            InterestStartDate = item.InterestStartDate.Value,
+            // Copied from the program and kept: a later program change affects new loans only (Q-58).
+            RateType = program.RateType,
+            CurrentInterestRate = reference.RateFor(program, item.InterestStartDate.Value)!.Value,
+            VariableRateScheduleId = program.RateType == RateTypes.Variable ? program.VariableRateScheduleId : null,
+            NextPaymentDueDate = firstDue,
+            PaymentDueDay = (byte)firstDue.Day,
+            PaymentMethod = PaymentMethods.PaperBill, // borrowers sign up for ACH later, in this system (Q-13)
+        };
+
+        loan.Parties.Add(new LoanParty { Person = borrower, Role = PartyRoles.Borrower, Sequence = 1 });
+        if (item.Cosigner is not null)
+            loan.Parties.Add(new LoanParty { Person = (await FindOrAddPersonAsync(db, numbers, item.Cosigner, ct)).Person, Role = PartyRoles.Cosigner, Sequence = 1 });
+        var sequence = (byte)1;
+        foreach (var person in item.References ?? [])
+            loan.Parties.Add(new LoanParty { Person = (await FindOrAddPersonAsync(db, numbers, person, ct)).Person, Role = PartyRoles.Reference, Sequence = sequence++ });
+
+        var term = new PaymentTerm
+        {
+            Loan = loan,
+            ExpectedPaymentAmount = item.PaymentTerm!.ExpectedPaymentAmount!.Value,
+            NumberOfPayments = item.PaymentTerm.NumberOfPayments!.Value,
+            EffectiveDate = loan.InterestStartDate,
+            FirstPaymentDueDate = firstDue,
+        };
+        db.Loans.Add(loan);
+        db.PaymentTerms.Add(term);
+        await db.SaveChangesAsync(ct);
+
+        // Loan → current term and term → loan point at each other, so the link is set in a second step.
+        loan.CurrentPaymentTermId = term.PaymentTermId;
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+
+        return (new LoanLoadItemResult(sourceLoanId, LoanLoadStatuses.Loaded, loan.LoanNumber, borrower.AccountNumber, borrowerExisted, []), loan.LoanId);
+    }
+
+    /// <summary>
+    /// The person with this SSN if there is one, unchanged (Q-12: our data is kept). Otherwise a new
+    /// person with a new account number. People without an SSN (some references) are always new.
+    /// </summary>
+    private async Task<(Person Person, bool Existed)> FindOrAddPersonAsync(SlsDbContext db, NumberAssigner numbers, PersonDetails d, CancellationToken ct)
+    {
+        var ssn = d.Ssn?.Trim();
+        byte[]? hash = string.IsNullOrEmpty(ssn) ? null : ssnHasher.Hash(ssn);
+        if (hash is not null)
+        {
+            var existing = db.People.Local.FirstOrDefault(p => p.SsnHmac is not null && p.SsnHmac.SequenceEqual(hash))
+                ?? await db.People.SingleOrDefaultAsync(p => p.SsnHmac == hash, ct);
+            if (existing is not null) return (existing, true);
+        }
+
+        var person = new Person
+        {
+            AccountNumber = await numbers.NextAccountNumberAsync(ct),
+            FirstName = d.FirstName!.Trim(),
+            MiddleInitial = Blank(d.MiddleInitial),
+            LastName = d.LastName!.Trim(),
+            GenerationCode = Blank(d.GenerationCode),
+            DateOfBirth = d.DateOfBirth,
+            Ssn = ssn is null or "" ? null : protector.Protect(ssn),
+            SsnHmac = hash,
+            SsnLast4 = ssn is null or "" ? null : ssn[^4..],
+            DriverLicenseNumber = d.DriverLicense is null ? null : protector.Protect(d.DriverLicense.Number!.Trim()),
+            DriverLicenseState = d.DriverLicense?.State?.Trim(),
+            Email = Blank(d.Email),
+        };
+        var first = true;
+        foreach (var a in d.Addresses ?? [])
+        {
+            person.Addresses.Add(new PersonAddress
+            {
+                AddressType = a.Type?.Trim() ?? AddressTypes.Mailing,
+                CountryCode = a.CountryCode?.Trim() ?? "US",
+                AddressLine1 = a.Line1!.Trim(), AddressLine2 = Blank(a.Line2), AddressLine3 = Blank(a.Line3),
+                City = a.City!.Trim(), StateProvince = Blank(a.StateProvince), PostalCode = Blank(a.PostalCode),
+                IsPrimary = first,
+            });
+            first = false;
+        }
+        first = true;
+        foreach (var ph in d.Phones ?? [])
+        {
+            person.Phones.Add(new PersonPhone { PhoneNumber = ph.Number!.Trim(), PhoneType = ph.Type?.Trim() ?? PhoneTypes.Mobile, IsPrimary = first });
+            first = false;
+        }
+        db.People.Add(person);
+        return (person, false);
+    }
+
+    private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string Truncate(string value, int max) => value.Length > max ? value[..max] : value;
+}

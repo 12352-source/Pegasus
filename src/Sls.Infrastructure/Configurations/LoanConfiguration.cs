@@ -1,0 +1,133 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Sls.Domain;
+
+namespace Sls.Infrastructure.Configurations;
+
+public class LoanConfiguration : IEntityTypeConfiguration<Loan>
+{
+    public void Configure(EntityTypeBuilder<Loan> b)
+    {
+        b.HasKey(l => l.LoanId);
+        b.Property(l => l.LoanNumber).Code(8, fixedLength: true);
+        b.HasIndex(l => l.LoanNumber).IsUnique();
+        b.Check("LoanNumber", ModelBuilderExtensions.AllDigits("LoanNumber", 8));
+        b.Property(l => l.SourceAgencyCode).Code(10);
+        b.Property(l => l.SourceLoanId).Code(50);
+        b.HasIndex(l => new { l.SourceAgencyCode, l.SourceLoanId }).IsUnique(); // R-29: unique within the agency
+
+        b.HasOne(l => l.Lender).WithMany().HasForeignKey(l => l.LenderId);
+        b.HasOne(l => l.Program).WithMany()
+            .HasForeignKey(l => new { l.LoanTypeCode, l.LenderId })
+            .HasPrincipalKey(p => new { p.LoanTypeCode, p.LenderId });
+        b.Property(l => l.LoanTypeCode).Code(10);
+
+        b.Property(l => l.LoanStatus).Code(10);
+        b.CheckIn(nameof(Loan.LoanStatus), LoanStatuses.All);
+        b.HasIndex(l => new { l.LoanStatus, l.NextPaymentDueDate }); // nightly delinquency job
+
+        b.Property(l => l.OriginalPrincipalAmount).Money();
+        b.Property(l => l.PrincipalBalance).Money();
+        b.Property(l => l.RateType).Code(1, fixedLength: true);
+        b.CheckIn(nameof(Loan.RateType), RateTypes.All);
+        b.Property(l => l.CurrentInterestRate).Rate();
+        b.HasOne(l => l.VariableRateSchedule).WithMany().HasForeignKey(l => l.VariableRateScheduleId);
+        b.Check("VariableRateSchedule", "[RateType] <> 'V' OR [VariableRateScheduleId] IS NOT NULL");
+
+        b.Property(l => l.InterestAccrued).HasPrecision(19, 6);
+        b.Property(l => l.InterestPaid).Money();
+        b.Property(l => l.LateFeeAssessed).Money();
+        b.Property(l => l.LateFeePaid).Money();
+
+        b.Check("PaymentDueDay", "[PaymentDueDay] BETWEEN 1 AND 28");
+        b.Property(l => l.PartialPaymentAmount).Money();
+        b.Property(l => l.AmountPastDue).Money();
+
+        b.HasOne(l => l.CurrentPaymentTerm).WithMany().HasForeignKey(l => l.CurrentPaymentTermId);
+
+        b.Property(l => l.PaymentMethod).Code(1, fixedLength: true);
+        b.CheckIn(nameof(Loan.PaymentMethod), PaymentMethods.All);
+        b.Property(l => l.AchRoutingNumber).Code(9, fixedLength: true);
+        b.Property(l => l.AchAccountNumber).Encrypted();
+        b.Property(l => l.AchRateDiscountApplied).Rate();
+        b.Check("AchRateDiscountApplied", "[AchRateDiscountApplied] >= 0");
+        b.Check("AchDetails", "[PaymentMethod] <> 'A' OR ([AchRoutingNumber] IS NOT NULL AND [AchAccountNumber] IS NOT NULL)");
+    }
+}
+
+public class LoanPartyConfiguration : IEntityTypeConfiguration<LoanParty>
+{
+    public void Configure(EntityTypeBuilder<LoanParty> b)
+    {
+        b.HasKey(p => p.LoanPartyId);
+        b.HasOne(p => p.Loan).WithMany(l => l.Parties).HasForeignKey(p => p.LoanId);
+        b.HasOne(p => p.Person).WithMany(p => p.LoanParties).HasForeignKey(p => p.PersonId);
+
+        b.Property(p => p.Role).Code(1, fixedLength: true);
+        b.CheckIn(nameof(LoanParty.Role), PartyRoles.All);
+        b.Property(p => p.Metro2EcoaCode).Code(1, fixedLength: true);
+
+        // Together these allow at most 1 borrower, 1 cosigner and 3 references per loan.
+        // "At least one borrower" is checked by the loan load, since a constraint can't express it.
+        b.Check("Sequence", "([Role] IN ('B','C') AND [Sequence] = 1) OR ([Role] = 'R' AND [Sequence] BETWEEN 1 AND 3)");
+        b.HasIndex(p => new { p.LoanId, p.Role, p.Sequence }).IsUnique();
+        b.HasIndex(p => new { p.LoanId, p.PersonId }).IsUnique();
+    }
+}
+
+public class PaymentTermConfiguration : IEntityTypeConfiguration<PaymentTerm>
+{
+    public void Configure(EntityTypeBuilder<PaymentTerm> b)
+    {
+        b.HasKey(t => t.PaymentTermId);
+        b.HasOne(t => t.Loan).WithMany(l => l.PaymentTerms).HasForeignKey(t => t.LoanId);
+        b.Property(t => t.ExpectedPaymentAmount).Money();
+        b.Check("ExpectedPaymentAmount", "[ExpectedPaymentAmount] > 0");
+        b.Check("NumberOfPayments", "[NumberOfPayments] > 0");
+    }
+}
+
+public class PaymentConfiguration : IEntityTypeConfiguration<Payment>
+{
+    public void Configure(EntityTypeBuilder<Payment> b)
+    {
+        b.HasKey(p => p.PaymentId);
+        b.HasOne(p => p.Loan).WithMany(l => l.Payments).HasForeignKey(p => p.LoanId);
+
+        b.Property(p => p.InterestAmount).Money();
+        b.Property(p => p.LateFeeAmount).Money();
+        b.Property(p => p.PrincipalAmount).Money();
+        b.Property(p => p.TotalAmount).Money()
+            .HasComputedColumnSql("[InterestAmount] + [LateFeeAmount] + [PrincipalAmount]", stored: true);
+
+        b.Property(p => p.PaymentSource).Code(1, fixedLength: true);
+        b.CheckIn(nameof(Payment.PaymentSource), PaymentSources.All);
+        b.Property(p => p.PartialBefore).Money();
+        b.Property(p => p.PartialAfter).Money();
+        b.Check("MonthsAdvanced", "[MonthsAdvanced] >= 0");
+        b.HasIndex(p => new { p.LoanId, p.EffectiveDate });
+    }
+}
+
+public class LoanDelinquencyActionConfiguration : IEntityTypeConfiguration<LoanDelinquencyAction>
+{
+    public void Configure(EntityTypeBuilder<LoanDelinquencyAction> b)
+    {
+        b.HasKey(a => a.LoanDelinquencyActionId);
+        b.HasOne(a => a.Loan).WithMany(l => l.DelinquencyActions).HasForeignKey(a => a.LoanId);
+        b.HasOne(a => a.DelinquencyStep).WithMany().HasForeignKey(a => a.DelinquencyStepId);
+        b.HasOne<AppUser>().WithMany().HasForeignKey(a => a.CompletedByUserId);
+
+        b.Property(a => a.ActionCode).Code(10);
+        b.CheckIn(nameof(LoanDelinquencyAction.ActionCode), DelinquencyActionCodes.All);
+        b.Property(a => a.Status).Code(10);
+        b.CheckIn(nameof(LoanDelinquencyAction.Status), DelinquencyActionStatuses.All);
+        b.Property(a => a.Outcome).Code(20);
+        b.Property(a => a.LateFeeAmount).Money();
+        b.Property(a => a.Notes).HasMaxLength(1000);
+
+        // Each step fires once per missed due date.
+        b.HasIndex(a => new { a.LoanId, a.DelinquencyStepId, a.DelinquencyDueDate }).IsUnique();
+        b.HasIndex(a => new { a.Status, a.ActionCode }); // call queue
+    }
+}

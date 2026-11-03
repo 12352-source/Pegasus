@@ -1,0 +1,164 @@
+@using Sls.Application.Editing
+@using Sls.Application.Servicing
+@inject PaymentTermService Terms
+@inject IFieldPermissionService Permissions
+
+@* A loan's payment terms, with adding a term and choosing which one is current. Used on the
+   Loans page and the Payment Terms page. *@
+
+@if (_terms is null)
+{
+    <p class="hint">Loading…</p>
+}
+else
+{
+    <Feedback Error="@_error" Message="@_message" Problems="@_problems" />
+    <p class="hint">
+        The current term sets the scheduled payment the due date rules use. Program limits: at least @_terms.MinimumPayment.ToString("C"),
+        at most @_terms.MaximumTermMonths payments.
+    </p>
+    <table class="grid steps">
+        <thead>
+            <tr>
+                <th scope="col">Current<HelpTip Entity="@nameof(Loan)" Field="@nameof(Loan.CurrentPaymentTermId)" /></th>
+                <th scope="col">Expected payment ($)<HelpTip Entity="@nameof(PaymentTerm)" Field="@nameof(PaymentTerm.ExpectedPaymentAmount)" /></th>
+                <th scope="col">Payments<HelpTip Entity="@nameof(PaymentTerm)" Field="@nameof(PaymentTerm.NumberOfPayments)" /></th>
+                <th scope="col">Effective<HelpTip Entity="@nameof(PaymentTerm)" Field="@nameof(PaymentTerm.EffectiveDate)" /></th>
+                <th scope="col">First due<HelpTip Entity="@nameof(PaymentTerm)" Field="@nameof(PaymentTerm.FirstPaymentDueDate)" /></th><th scope="col"><span class="visually-hidden">Buttons</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var t in _rows)
+            {
+                var a = _access.For(nameof(PaymentTerm), t.PaymentTermId == 0);
+                var current = t.PaymentTermId != 0 && t.PaymentTermId == _terms.CurrentPaymentTermId;
+                <tr class="@(current ? "selected" : null)">
+                    <td>
+                        @if (current)
+                        {
+                            <strong>Current</strong>
+                        }
+                        else if (t.PaymentTermId != 0 && _perms.CanUpdate(nameof(Loan), nameof(Loan.CurrentPaymentTermId)))
+                        {
+                            <button type="button" class="small" @onclick="() => MakeCurrentAsync(t)">Make current</button>
+                        }
+                        else if (t.PaymentTermId == 0 && _perms.CanUpdate(nameof(Loan), nameof(Loan.CurrentPaymentTermId)))
+                        {
+                            <label class="check"><input type="checkbox" @bind="_makeNewCurrent" /> Make current</label>
+                        }
+                    </td>
+                    <td>
+                        @if (a.Visible(nameof(PaymentTerm.ExpectedPaymentAmount)))
+                        {
+                            <input type="number" step="0.01" min="0" class="short" @bind="t.ExpectedPaymentAmount" aria-label="Expected payment"
+                                   readonly="@(!a.Editable(nameof(PaymentTerm.ExpectedPaymentAmount)))" />
+                        }
+                    </td>
+                    <td>
+                        @if (a.Visible(nameof(PaymentTerm.NumberOfPayments)))
+                        {
+                            <input type="number" step="1" min="1" class="short" @bind="t.NumberOfPayments" aria-label="Number of payments"
+                                   readonly="@(!a.Editable(nameof(PaymentTerm.NumberOfPayments)))" />
+                        }
+                    </td>
+                    <td>
+                        @if (a.Visible(nameof(PaymentTerm.EffectiveDate)))
+                        {
+                            <input type="date" @bind="t.EffectiveDate" aria-label="Effective date" readonly="@(!a.Editable(nameof(PaymentTerm.EffectiveDate)))" />
+                        }
+                    </td>
+                    <td>
+                        @if (a.Visible(nameof(PaymentTerm.FirstPaymentDueDate)))
+                        {
+                            <input type="date" @bind="t.FirstPaymentDueDate" aria-label="First payment due" readonly="@(!a.Editable(nameof(PaymentTerm.FirstPaymentDueDate)))" />
+                        }
+                    </td>
+                    <td class="nowrap">
+                        @if (a.CanSave)
+                        {
+                            <button type="button" class="small" @onclick="() => SaveAsync(t)">@(a.IsNew ? "Add" : "Save")</button>
+                        }
+                        @if (a.IsNew)
+                        {
+                            <button type="button" class="small" @onclick="() => _rows.Remove(t)">Cancel</button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    @if (_perms.CanCreate(nameof(PaymentTerm)) && _rows.All(r => r.PaymentTermId != 0))
+    {
+        <button type="button" @onclick="Add">Add a payment term</button>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public int LoanId { get; set; }
+    /// <summary>Raised after the current term changes, so the page can reload the loan.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private LoanTerms? _terms;
+    private List<PaymentTerm> _rows = [];
+    private PermissionSet _perms = PermissionSet.NoAccess(0);
+    private EditAccess _access = null!;
+    private bool _makeNewCurrent = true;
+    private string? _error, _message;
+    private IReadOnlyList<string> _problems = [];
+    private int _loadedFor;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (LoanId != _loadedFor) await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _perms = await Permissions.GetForCurrentUserAsync();
+        _access = new EditAccess(_perms, nameof(PaymentTerm), false);
+        _terms = await Terms.GetAsync(LoanId);
+        _rows = [.. _terms?.Terms ?? []];
+        _loadedFor = LoanId;
+    }
+
+    private void Add()
+    {
+        _error = _message = null;
+        var latest = _rows.FirstOrDefault();
+        _rows.Insert(0, new PaymentTerm
+        {
+            LoanId = LoanId,
+            ExpectedPaymentAmount = latest?.ExpectedPaymentAmount ?? _terms!.MinimumPayment,
+            NumberOfPayments = latest?.NumberOfPayments ?? 1,
+            EffectiveDate = DateOnly.FromDateTime(DateTime.Today),
+            FirstPaymentDueDate = latest?.FirstPaymentDueDate ?? DateOnly.FromDateTime(DateTime.Today),
+        });
+        _makeNewCurrent = true;
+    }
+
+    private Task SaveAsync(PaymentTerm t) => RunAsync(async () =>
+    {
+        var makeCurrent = t.PaymentTermId == 0 && _makeNewCurrent && _perms.CanUpdate(nameof(Loan), nameof(Loan.CurrentPaymentTermId));
+        await Terms.SaveAsync(t, makeCurrent, _terms!.LoanRowVersion);
+        await LoadAsync();
+        _message = makeCurrent ? "Payment term added and made current." : "Payment term saved.";
+        if (makeCurrent) await Changed.InvokeAsync();
+    });
+
+    private Task MakeCurrentAsync(PaymentTerm t) => RunAsync(async () =>
+    {
+        await Terms.SetCurrentAsync(LoanId, t.PaymentTermId, _terms!.LoanRowVersion);
+        await LoadAsync();
+        _message = "Current payment term changed.";
+        await Changed.InvokeAsync();
+    });
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        _error = _message = null;
+        _problems = [];
+        try { await action(); }
+        catch (ValidationException ex) when (ex.Problems.Count > 1) { _error = "Not saved. Please fix the following:"; _problems = ex.Problems; }
+        catch (Exception ex) when (ex is ValidationException or FieldPermissionException) { _error = ex.Message; }
+    }
+}

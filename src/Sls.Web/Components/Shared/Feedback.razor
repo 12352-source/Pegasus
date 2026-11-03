@@ -1,0 +1,25 @@
+@if (Error is not null)
+{
+    <div class="feedback error" role="alert">
+        @Error
+        @if (Problems.Count > 0)
+        {
+            <ul>
+                @foreach (var problem in Problems)
+                {
+                    <li>@problem</li>
+                }
+            </ul>
+        }
+    </div>
+}
+else if (Message is not null)
+{
+    <p class="feedback success" role="status">@Message</p>
+}
+
+@code {
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public IReadOnlyList<string> Problems { get; set; } = [];
+}

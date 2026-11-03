@@ -1,0 +1,627 @@
+@page "/people"
+@page "/people/{PersonId:int}"
+@inherits MaintenancePage
+@using Sls.Application.Editing
+@using Sls.Application.Servicing
+@inject PersonService PersonData
+@inject RevealService Reveal
+@inject AuditHistoryService History
+@inject PersonNoteService NoteData
+@inject BusinessClock Business
+
+<PageTitle>People · Scholarship Loan Servicing</PageTitle>
+
+<h1>People</h1>
+
+@if (!Loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!CanViewPage)
+{
+    <p class="notice">You don't have access to any people fields. Ask an administrator if you need it.</p>
+}
+else
+{
+    <Feedback Error="@Error" Message="@Message" Problems="@Problems" />
+
+    <div class="split">
+        <section class="panel">
+            <h2>Find a person</h2>
+            <form class="form fields" @onsubmit="SearchAsync" @onsubmit:preventDefault>
+                <label>Account number <input @bind="_find.AccountNumber" inputmode="numeric" maxlength="10" class="short" /></label>
+                <label>Last name <input @bind="_find.LastName" maxlength="50" /></label>
+                <label>First name <input @bind="_find.FirstName" maxlength="50" /></label>
+                @if (Perms.CanView(nameof(Person), nameof(Person.Ssn)))
+                {
+                    <label>SSN <input @bind="_find.Ssn" inputmode="numeric" maxlength="11" autocomplete="off" class="short" />
+                        <span class="field-hint">Last 4 digits, or all 9</span></label>
+                }
+                @if (Perms.CanView(nameof(Person), nameof(Person.DateOfBirth)))
+                {
+                    <label>Date of birth <input type="date" @bind="_find.DateOfBirth" /></label>
+                }
+                <button type="submit" class="primary">Search</button>
+            </form>
+
+            @if (_rows is not null)
+            {
+                <table class="grid selectable">
+                    <thead>
+                        <tr>
+                            <th scope="col">Account</th><th scope="col">Name</th>
+                            @if (Perms.CanView(nameof(Person), nameof(Person.DateOfBirth)))
+                            {
+                                <th scope="col">Born</th>
+                            }
+                            @if (Perms.CanView(nameof(Person), nameof(Person.Ssn)))
+                            {
+                                <th scope="col">SSN</th>
+                            }
+                            <th scope="col">Loans</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in Pager.Slice(_rows, _page))
+                        {
+                            <tr class="@(row.PersonId == _person?.PersonId ? "selected" : null)">
+                                <td><a href="people/@row.PersonId">@row.AccountNumber</a></td>
+                                <td>@row.LastName, @row.FirstName</td>
+                                @if (Perms.CanView(nameof(Person), nameof(Person.DateOfBirth)))
+                                {
+                                    <td class="nowrap">@row.DateOfBirth?.ToString("yyyy-MM-dd")</td>
+                                }
+                                @if (Perms.CanView(nameof(Person), nameof(Person.Ssn)))
+                                {
+                                    <td class="masked">@(row.SsnLast4 is null ? "" : "***-**-" + row.SsnLast4)</td>
+                                }
+                                <td>@row.LoanCount</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                @if (_rows.Count == 0)
+                {
+                    <p class="hint">Nobody matches.</p>
+                }
+                else if (_rows.Count == PersonService.MaxResults)
+                {
+                    <p class="hint">Showing the first @PersonService.MaxResults. Search more narrowly to see others.</p>
+                }
+                <Pager Total="_rows.Count" @bind-Page="_page" />
+            }
+        </section>
+
+        @if (_person is not null)
+        {
+            <section class="panel wide">
+                <h2>@_person.FirstName @_person.LastName <span class="hint">· account @_person.AccountNumber</span>
+                    @if (_access.Visible(nameof(Person.IdentityTheftStatus)) && IdentityTheftStatuses.IsActive(_savedTheftStatus))
+                    {
+                        <span class="warn">Identity theft @IdentityTheftName(_savedTheftStatus).ToLowerInvariant()</span>
+                    }
+                </h2>
+                <TabStrip Tabs="Tabs" Selected="@_tab" SelectedChanged="SelectTabAsync" Id="person" Label="Person">
+
+                @if (_tab == DetailsTab)
+                {
+                    <CascadingValue Value="_access">
+                        <div class="form fields">
+                            <FieldBox Field="@nameof(Person.AccountNumber)" Label="Account number">
+                                <input value="@_person.AccountNumber" readonly class="short" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Person.FirstName)" Label="First name" Required="true">
+                                <input @bind="_person.FirstName" readonly="@context" maxlength="50" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Person.MiddleInitial)" Label="Middle initial">
+                                <input @bind="_person.MiddleInitial" readonly="@context" maxlength="1" class="short" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Person.LastName)" Label="Last name" Required="true">
+                                <input @bind="_person.LastName" readonly="@context" maxlength="50" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Person.GenerationCode)" Label="Generation" Hint="J Jr, S Sr, 2–9 II–IX">
+                                <input @bind="_person.GenerationCode" readonly="@context" maxlength="1" class="short" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Person.DateOfBirth)" Label="Date of birth">
+                                <input type="date" @bind="_person.DateOfBirth" readonly="@context" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Person.Email)">
+                                <input type="email" @bind="_person.Email" readonly="@context" maxlength="254" class="long" />
+                            </FieldBox>
+                        </div>
+
+                        <h3>Identification</h3>
+                        <div class="form fields">
+                            @if (_access.Visible(nameof(Person.Ssn)))
+                            {
+                                <SensitiveField @key="@($"ssn{_person.PersonId}")" Label="SSN" Masked="@PersonService.MaskedSsn(_person)"
+                                                HelpEntity="@nameof(Person)" HelpField="@nameof(Person.Ssn)"
+                                                OnReveal="RevealSsn" Editable="@_access.Editable(nameof(Person.Ssn))" MaxLength="11"
+                                                @bind-NewValue="_newSsn" @bind-Clear="_clearSsn" />
+                            }
+                            @if (_access.Visible(nameof(Person.DriverLicenseNumber)))
+                            {
+                                <SensitiveField @key="@($"dl{_person.PersonId}")" Label="Driver license" Masked="@_maskedLicense"
+                                                HelpEntity="@nameof(Person)" HelpField="@nameof(Person.DriverLicenseNumber)"
+                                                OnReveal="RevealLicense" Editable="@_access.Editable(nameof(Person.DriverLicenseNumber))"
+                                                @bind-NewValue="_newLicense" @bind-Clear="_clearLicense" />
+                            }
+                            <FieldBox Field="@nameof(Person.DriverLicenseState)" Label="License state">
+                                <input @bind="_person.DriverLicenseState" readonly="@context" maxlength="2" class="short" />
+                            </FieldBox>
+                        </div>
+
+                        @if (_access.Visible(nameof(Person.IdentityTheftStatus)))
+                        {
+                            <h3>Identity theft</h3>
+                            <div class="form fields">
+                                <FieldBox Field="@nameof(Person.IdentityTheftStatus)" Label="Status" Required="true">
+                                    <select @bind="_person.IdentityTheftStatus" @bind:after="IdentityTheftStatusChanged" disabled="@context">
+                                        @foreach (var s in IdentityTheftStatuses.All)
+                                        {
+                                            <option value="@s">@IdentityTheftName(s)</option>
+                                        }
+                                    </select>
+                                </FieldBox>
+                                @if (_person.IdentityTheftStatus != IdentityTheftStatuses.None)
+                                {
+                                    <FieldBox Field="@nameof(Person.IdentityTheftClaimedDate)" Label="Claimed on" Required="true">
+                                        <input type="date" @bind="_person.IdentityTheftClaimedDate" readonly="@context" />
+                                    </FieldBox>
+                                }
+                                @if (IdentityTheftStatuses.IsDecided(_person.IdentityTheftStatus))
+                                {
+                                    <FieldBox Field="@nameof(Person.IdentityTheftDecidedDate)" Label="Decided on" Required="true">
+                                        <input type="date" @bind="_person.IdentityTheftDecidedDate" readonly="@context" />
+                                    </FieldBox>
+                                    <FieldBox Field="@nameof(Person.IdentityTheftDecidedByUserId)" Label="Decided by">
+                                        <input value="@(_deciderName ?? "Set when you save")" readonly />
+                                    </FieldBox>
+                                }
+                            </div>
+                            @if (_person.IdentityTheftStatus != IdentityTheftStatuses.None)
+                            {
+                                <p class="hint">Tick the loans it affects on the Loans tab. Put the details in a note.</p>
+                            }
+                        }
+                    </CascadingValue>
+
+                    <div class="actions">
+                        @if (_access.CanSave)
+                        {
+                            <button type="button" class="primary" @onclick="SaveAsync">Save</button>
+                        }
+                        <button type="button" @onclick="() => SelectAsync(_person.PersonId)">Undo changes</button>
+                    </div>
+                }
+                else if (_tab == AddressesTab)
+                {
+                    @foreach (var a in _person.Addresses)
+                    {
+                        var access = _addressAccess.For(nameof(PersonAddress), a.PersonAddressId == 0);
+                        <div class="card">
+                            <CascadingValue Value="access">
+                                <div class="form fields">
+                                    <FieldBox Field="@nameof(PersonAddress.AddressType)" Label="Type">
+                                        <select @bind="a.AddressType" disabled="@context">
+                                            @foreach (var t in AddressTypes.All)
+                                            {
+                                                <option value="@t">@Title(t)</option>
+                                            }
+                                        </select>
+                                    </FieldBox>
+                                    <FieldBox Field="@nameof(PersonAddress.AddressLine1)" Label="Line 1" Required="true">
+                                        <input @bind="a.AddressLine1" readonly="@context" maxlength="100" />
+                                    </FieldBox>
+                                    <FieldBox Field="@nameof(PersonAddress.AddressLine2)" Label="Line 2">
+                                        <input @bind="a.AddressLine2" readonly="@context" maxlength="100" />
+                                    </FieldBox>
+                                    <FieldBox Field="@nameof(PersonAddress.AddressLine3)" Label="Line 3">
+                                        <input @bind="a.AddressLine3" readonly="@context" maxlength="100" />
+                                    </FieldBox>
+                                    <FieldBox Field="@nameof(PersonAddress.City)" Required="true">
+                                        <input @bind="a.City" readonly="@context" maxlength="60" />
+                                    </FieldBox>
+                                    <FieldBox Field="@nameof(PersonAddress.StateProvince)" Label="State / province">
+                                        <input @bind="a.StateProvince" readonly="@context" maxlength="60" class="short" />
+                                    </FieldBox>
+                                    <FieldBox Field="@nameof(PersonAddress.PostalCode)" Label="ZIP / postal code">
+                                        <input @bind="a.PostalCode" readonly="@context" maxlength="20" class="short" />
+                                    </FieldBox>
+                                    <FieldBox Field="@nameof(PersonAddress.CountryCode)" Label="Country">
+                                        <input @bind="a.CountryCode" readonly="@context" maxlength="2" class="short" />
+                                    </FieldBox>
+                                    <FieldBox Field="@nameof(PersonAddress.ReturnedMailCode)" Label="Returned mail">
+                                        <select @bind="a.ReturnedMailCode" disabled="@context">
+                                            @foreach (var r in ReturnedMailCodes.All)
+                                            {
+                                                <option value="@r">@Title(r)</option>
+                                            }
+                                        </select>
+                                    </FieldBox>
+                                    <FieldBox Field="@nameof(PersonAddress.ReturnedMailDate)" Label="Returned on">
+                                        <input type="date" @bind="a.ReturnedMailDate" readonly="@context" />
+                                    </FieldBox>
+                                    <FieldBox Field="@nameof(PersonAddress.IsPrimary)" Label="Primary" Check="true">
+                                        <input type="checkbox" @bind="a.IsPrimary" disabled="@context" />
+                                    </FieldBox>
+                                </div>
+                            </CascadingValue>
+                            <div class="row-actions">
+                                @if (access.CanSave)
+                                {
+                                    <button type="button" class="small" @onclick="() => SaveAddressAsync(a)">@(access.IsNew ? "Add" : "Save")</button>
+                                }
+                                @if (access.IsNew)
+                                {
+                                    <button type="button" class="small" @onclick="() => _person.Addresses.Remove(a)">Cancel</button>
+                                }
+                                else if (Perms.CanDelete(nameof(PersonAddress)))
+                                {
+                                    <button type="button" class="small danger" @onclick="() => DeleteAddressAsync(a)">Delete</button>
+                                }
+                            </div>
+                        </div>
+                    }
+                    @if (_person.Addresses.Count == 0)
+                    {
+                        <p class="hint">No addresses. Letters can't be sent until there's one.</p>
+                    }
+                    @if (Perms.CanCreate(nameof(PersonAddress)) && _person.Addresses.All(a => a.PersonAddressId != 0))
+                    {
+                        <button type="button" @onclick="AddAddress">Add an address</button>
+                    }
+                }
+                else if (_tab == PhonesTab)
+                {
+                    <table class="grid steps">
+                        <thead>
+                            <tr>
+                                <th scope="col">Number<HelpTip Entity="@nameof(PersonPhone)" Field="@nameof(PersonPhone.PhoneNumber)" /></th>
+                                <th scope="col">Type<HelpTip Entity="@nameof(PersonPhone)" Field="@nameof(PersonPhone.PhoneType)" /></th>
+                                <th scope="col">Primary<HelpTip Entity="@nameof(PersonPhone)" Field="@nameof(PersonPhone.IsPrimary)" /></th>
+                                <th scope="col"><span class="visually-hidden">Buttons</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var ph in _person.Phones)
+                            {
+                                var access = _phoneAccess.For(nameof(PersonPhone), ph.PersonPhoneId == 0);
+                                <tr>
+                                    <td>
+                                        @if (access.Visible(nameof(PersonPhone.PhoneNumber)))
+                                        {
+                                            <input type="tel" @bind="ph.PhoneNumber" maxlength="20" aria-label="Phone number" placeholder="+15125550100"
+                                                   readonly="@(!access.Editable(nameof(PersonPhone.PhoneNumber)))" />
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (access.Visible(nameof(PersonPhone.PhoneType)))
+                                        {
+                                            <select @bind="ph.PhoneType" aria-label="Type" disabled="@(!access.Editable(nameof(PersonPhone.PhoneType)))">
+                                                <option value="@PhoneTypes.Mobile">Mobile</option>
+                                                <option value="@PhoneTypes.Home">Home</option>
+                                                <option value="@PhoneTypes.Work">Work</option>
+                                            </select>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (access.Visible(nameof(PersonPhone.IsPrimary)))
+                                        {
+                                            <input type="checkbox" @bind="ph.IsPrimary" aria-label="Primary" disabled="@(!access.Editable(nameof(PersonPhone.IsPrimary)))" />
+                                        }
+                                    </td>
+                                    <td class="nowrap">
+                                        @if (access.CanSave)
+                                        {
+                                            <button type="button" class="small" @onclick="() => SavePhoneAsync(ph)">@(access.IsNew ? "Add" : "Save")</button>
+                                        }
+                                        @if (access.IsNew)
+                                        {
+                                            <button type="button" class="small" @onclick="() => _person.Phones.Remove(ph)">Cancel</button>
+                                        }
+                                        else if (Perms.CanDelete(nameof(PersonPhone)))
+                                        {
+                                            <button type="button" class="small danger" @onclick="() => DeletePhoneAsync(ph)">Delete</button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    @if (_person.Phones.Count == 0)
+                    {
+                        <p class="hint">No phones.</p>
+                    }
+                    @if (Perms.CanCreate(nameof(PersonPhone)) && _person.Phones.All(p => p.PersonPhoneId != 0))
+                    {
+                        <button type="button" @onclick="AddPhone">Add a phone</button>
+                    }
+                }
+                else if (_tab == LoansTab)
+                {
+                    var showTheft = Perms.CanView(nameof(LoanParty), nameof(LoanParty.IdentityTheftAffected));
+                    var editTheft = Perms.CanUpdate(nameof(LoanParty), nameof(LoanParty.IdentityTheftAffected));
+                    <table class="grid steps">
+                        <thead>
+                            <tr>
+                                <th scope="col">Loan</th><th scope="col">Role</th><th scope="col">Program</th><th scope="col">Status</th>
+                                @if (showTheft)
+                                {
+                                    <th scope="col">Identity theft affects it<HelpTip Entity="@nameof(LoanParty)" Field="@nameof(LoanParty.IdentityTheftAffected)" /></th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var l in _loans ?? [])
+                            {
+                                <tr>
+                                    <td><a href="loans/@l.LoanId">@l.LoanNumber</a></td>
+                                    <td>@RoleName(l.Role) (@l.Role)</td>
+                                    <td>@l.LoanTypeCode</td>
+                                    <td>@l.LoanStatus</td>
+                                    @if (showTheft)
+                                    {
+                                        <td><input type="checkbox" checked="@_affected.GetValueOrDefault(l.LoanPartyId)" disabled="@(!editTheft)"
+                                                   aria-label="@($"Identity theft affects loan {l.LoanNumber}")"
+                                                   @onchange="e => _affected[l.LoanPartyId] = (bool)(e.Value ?? false)" /></td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    @if (_loans is { Count: 0 })
+                    {
+                        <p class="hint">Not on any loan.</p>
+                    }
+                    else if (showTheft && editTheft)
+                    {
+                        <div class="actions">
+                            <button type="button" class="primary" @onclick="SaveIdentityTheftLoansAsync">Save identity theft loans</button>
+                        </div>
+                    }
+                }
+                else if (_tab == NotesTab)
+                {
+                    var canView = Perms.CanView(nameof(PersonNote), nameof(PersonNote.NoteText));
+                    @if (Perms.CanCreate(nameof(PersonNote)))
+                    {
+                        <div class="card">
+                            <form class="form note-form" @onsubmit="AddNoteAsync" @onsubmit:preventDefault>
+                                <label class="note"><span>New note<HelpTip Entity="@nameof(PersonNote)" Field="@nameof(PersonNote.NoteText)" /></span>
+                                    <textarea @bind="_newNote" @bind:event="oninput" rows="4" maxlength="@PersonNote.MaxLength"></textarea>
+                                    <span class="field-hint">@((_newNote?.Length ?? 0).ToString("N0")) of @PersonNote.MaxLength.ToString("N0") characters</span>
+                                </label>
+                                <label><span>About a loan<HelpTip Entity="@nameof(PersonNote)" Field="@nameof(PersonNote.LoanId)" /></span>
+                                    <select @bind="_noteLoanId">
+                                        <option value="">No particular loan</option>
+                                        @foreach (var l in _loans ?? [])
+                                        {
+                                            <option value="@l.LoanId">@l.LoanNumber (@RoleName(l.Role))</option>
+                                        }
+                                    </select>
+                                </label>
+                                <button type="submit" class="primary">Add note</button>
+                            </form>
+                            <p class="hint">Notes are permanent: they can't be changed or deleted. To correct one, add a new note.
+                                Don't type full SSNs, license or bank account numbers into a note.</p>
+                        </div>
+                    }
+                    @if (canView)
+                    {
+                        <NotesList Lines="_notes" ShowLoan="true" ZoneId="@Business.ZoneId" />
+                    }
+                    else
+                    {
+                        <p class="notice">You don't have access to read notes. Ask an administrator if you need it.</p>
+                    }
+                }
+                else
+                {
+                    <HistoryTable Lines="_history" />
+                }
+                </TabStrip>
+            </section>
+        }
+    </div>
+}
+
+@code {
+    private const string DetailsTab = "Details", AddressesTab = "Addresses", PhonesTab = "Phones", LoansTab = "Loans", NotesTab = "Notes",
+        HistoryTab = "History";
+    private static readonly string[] Tabs = [DetailsTab, AddressesTab, PhonesTab, LoansTab, NotesTab, HistoryTab];
+
+    [Parameter] public int? PersonId { get; set; }
+
+    protected override string PageName => "People";
+
+    private sealed class Find
+    {
+        public string? AccountNumber { get; set; }
+        public string? LastName { get; set; }
+        public string? FirstName { get; set; }
+        public string? Ssn { get; set; }
+        public DateOnly? DateOfBirth { get; set; }
+    }
+
+    private readonly Find _find = new();
+    private List<PersonSummary>? _rows;
+    private int _page;
+
+    private Person? _person;
+    private EditAccess _access = null!, _addressAccess = null!, _phoneAccess = null!;
+    private string _tab = DetailsTab;
+    private string? _maskedLicense, _newSsn, _newLicense;
+    private bool _clearSsn, _clearLicense;
+    private List<PersonLoan>? _loans;
+    private Dictionary<int, bool> _affected = []; // identity theft, by LoanPartyId
+    private string _savedTheftStatus = IdentityTheftStatuses.None;
+    private string? _deciderName;
+    private List<NoteLine>? _notes;
+    private string? _newNote;
+    private int? _noteLoanId;
+    private List<HistoryLine>? _history;
+    private int? _shownId;
+
+    protected override Task LoadAsync() => Task.CompletedTask;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Loaded || !CanViewPage) return;
+        if (PersonId is { } id && id != _shownId) await SelectAsync(id);
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        if (CanViewPage && PersonId is { } id) await SelectAsync(id);
+    }
+
+    private Task SearchAsync() => Run(async () =>
+    {
+        _rows = await PersonData.SearchAsync(new PersonSearch(_find.AccountNumber, _find.LastName, _find.FirstName, _find.Ssn, _find.DateOfBirth));
+        _page = 0;
+        if (_rows.Count == 1) await SelectAsync(_rows[0].PersonId);
+    });
+
+    private async Task SelectAsync(int personId)
+    {
+        ClearFeedback();
+        _shownId = personId;
+        _person = await PersonData.GetAsync(personId);
+        if (_person is null)
+        {
+            Error = "That person isn't on file.";
+            return;
+        }
+        _access = new EditAccess(Perms, nameof(Person), false);
+        _addressAccess = new EditAccess(Perms, nameof(PersonAddress), false);
+        _phoneAccess = new EditAccess(Perms, nameof(PersonPhone), false);
+        _maskedLicense = Perms.CanView(nameof(Person), nameof(Person.DriverLicenseNumber)) ? PersonData.MaskedLicense(_person) : null;
+        _newSsn = _newLicense = null;
+        _clearSsn = _clearLicense = false;
+        _savedTheftStatus = _person.IdentityTheftStatus;
+        _deciderName = _person.IdentityTheftDecidedByUserId is { } decider ? await PersonData.UserNameAsync(decider) : null;
+        _loans = null;
+        _notes = null;
+        _newNote = null;
+        _noteLoanId = null;
+        _history = null;
+        if (_tab is LoansTab or NotesTab or HistoryTab) await SelectTabAsync(_tab);
+    }
+
+    private async Task SelectTabAsync(string tab)
+    {
+        _tab = tab;
+        if (_person is null) return;
+        if (tab is LoansTab or NotesTab)
+        {
+            _loans = await PersonData.LoansAsync(_person.PersonId);
+            _affected = _loans.ToDictionary(l => l.LoanPartyId, l => l.IdentityTheftAffected);
+        }
+        if (tab == NotesTab && Perms.CanView(nameof(PersonNote), nameof(PersonNote.NoteText)))
+            _notes = await NoteData.ForPersonAsync(_person.PersonId);
+        if (tab == HistoryTab)
+            _history = await History.GetAsync(typeof(Person), _person.PersonId.ToString(), "Person",
+            [
+                new HistoryChild(typeof(PersonAddress), nameof(PersonAddress.PersonId), "Address"),
+                new HistoryChild(typeof(PersonPhone), nameof(PersonPhone.PersonId), "Phone"),
+            ]);
+    }
+
+    private async Task<string?> RevealSsn()
+    {
+        string? ssn = null;
+        await Run(async () => ssn = await Reveal.RevealAsync<Person>(_person!.PersonId, nameof(Person.Ssn)));
+        return ssn is { Length: 9 } ? $"{ssn[..3]}-{ssn[3..5]}-{ssn[5..]}" : ssn;
+    }
+
+    private async Task<string?> RevealLicense()
+    {
+        string? value = null;
+        await Run(async () => value = await Reveal.RevealAsync<Person>(_person!.PersonId, nameof(Person.DriverLicenseNumber)));
+        return value;
+    }
+
+    private async Task SaveAsync()
+    {
+        var id = _person!.PersonId;
+        if (await Run(() => PersonData.SaveAsync(_person, new SecretChange(_clearSsn, _newSsn), new SecretChange(_clearLicense, _newLicense))))
+        {
+            await SelectAsync(id);
+            Message = "Saved.";
+        }
+    }
+
+    /// <summary>Keeps the dates in step with the status: a new claim defaults to today; undecided claims have no decided date.</summary>
+    private void IdentityTheftStatusChanged()
+    {
+        var p = _person!;
+        if (p.IdentityTheftStatus == IdentityTheftStatuses.None) p.IdentityTheftClaimedDate = p.IdentityTheftDecidedDate = null;
+        else p.IdentityTheftClaimedDate ??= Business.Today;
+        if (p.IdentityTheftStatus == IdentityTheftStatuses.Claimed) p.IdentityTheftDecidedDate = null;
+        else if (IdentityTheftStatuses.IsDecided(p.IdentityTheftStatus)) p.IdentityTheftDecidedDate ??= Business.Today;
+    }
+
+    private async Task SaveIdentityTheftLoansAsync()
+    {
+        var id = _person!.PersonId;
+        if (await Run(() => PersonData.SaveIdentityTheftLoansAsync(id, _affected)))
+        {
+            await SelectAsync(id);
+            Message = "Identity theft loans saved.";
+        }
+    }
+
+    public static string IdentityTheftName(string status) => status switch
+    {
+        IdentityTheftStatuses.Claimed => "Claimed",
+        IdentityTheftStatuses.Confirmed => "Confirmed",
+        IdentityTheftStatuses.NotUpheld => "Not upheld",
+        _ => "None",
+    };
+
+    private async Task AddNoteAsync()
+    {
+        var id = _person!.PersonId;
+        if (await Run(() => NoteData.AddAsync(id, _noteLoanId, _newNote)))
+        {
+            await SelectAsync(id);
+            Message = "Note added.";
+        }
+    }
+
+    private void AddAddress()
+    {
+        ClearFeedback();
+        _person!.Addresses.Add(new PersonAddress { PersonId = _person.PersonId, IsPrimary = _person.Addresses.Count == 0 });
+    }
+
+    private void AddPhone()
+    {
+        ClearFeedback();
+        _person!.Phones.Add(new PersonPhone { PersonId = _person.PersonId, IsPrimary = _person.Phones.Count == 0 });
+    }
+
+    private async Task SaveAddressAsync(PersonAddress a) => await AfterChild(Run(() => PersonData.SaveAddressAsync(a)), "Address saved.");
+    private async Task DeleteAddressAsync(PersonAddress a) => await AfterChild(Run(() => PersonData.DeleteAddressAsync(a.PersonAddressId, a.RowVersion)), "Address deleted.");
+    private async Task SavePhoneAsync(PersonPhone p) => await AfterChild(Run(() => PersonData.SavePhoneAsync(p)), "Phone saved.");
+    private async Task DeletePhoneAsync(PersonPhone p) => await AfterChild(Run(() => PersonData.DeletePhoneAsync(p.PersonPhoneId, p.RowVersion)), "Phone deleted.");
+
+    /// <summary>Reloads the person after a sub-grid change, keeping the tab.</summary>
+    private async Task AfterChild(Task<bool> saved, string message)
+    {
+        if (!await saved) return;
+        await SelectAsync(_person!.PersonId);
+        Message = message;
+    }
+
+    private static string Title(string code) => code[..1] + code[1..].ToLowerInvariant();
+
+    public static string RoleName(string role) => role switch
+    {
+        PartyRoles.Borrower => "Borrower",
+        PartyRoles.Cosigner => "Cosigner",
+        _ => "Reference",
+    };
+}

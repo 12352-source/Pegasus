@@ -1,0 +1,60 @@
+@using Sls.Application.Servicing
+@* Person notes, newest first (Q-66). Used by the Notes tabs on the People and Loans pages. *@
+
+@if (Lines is null)
+{
+    <p class="hint">Loading…</p>
+}
+else if (Lines.Count == 0)
+{
+    <p class="hint">@Empty</p>
+}
+else
+{
+    <table class="grid notes">
+        <thead>
+            <tr>
+                <th scope="col">When</th><th scope="col">Who</th>
+                @if (ShowPerson)
+                {
+                    <th scope="col">About</th>
+                }
+                @if (ShowLoan)
+                {
+                    <th scope="col">Loan</th>
+                }
+                <th scope="col">Note</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var n in Lines)
+            {
+                <tr>
+                    <td class="nowrap">@n.WrittenAt.ToString("yyyy-MM-dd h:mm tt")</td>
+                    <td>@n.Author</td>
+                    @if (ShowPerson)
+                    {
+                        <td><a href="people/@n.PersonId">@n.PersonName</a><br /><span class="hint">@n.AccountNumber</span></td>
+                    }
+                    @if (ShowLoan)
+                    {
+                        <td>@if (n.LoanId is { } loanId)
+                            {
+                                <a href="loans/@loanId">@n.LoanNumber</a>
+                            }</td>
+                    }
+                    <td class="note-text">@n.NoteText</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <p class="hint">Times are @ZoneId.</p>
+}
+
+@code {
+    [Parameter] public List<NoteLine>? Lines { get; set; }
+    [Parameter] public bool ShowPerson { get; set; }
+    [Parameter] public bool ShowLoan { get; set; }
+    [Parameter] public string Empty { get; set; } = "No notes yet.";
+    [Parameter, EditorRequired] public string ZoneId { get; set; } = "";
+}

@@ -1,0 +1,52 @@
+@* Tabs above a detail form, with the selected tab's content inside (ChildContent). Follows the WAI-ARIA tabs
+   pattern: one Tab stop for the strip (the selected tab), Left / Right arrows move between tabs, and the
+   content is a tabpanel named by its tab. *@
+
+<div class="tabs" role="tablist" aria-label="@Label">
+    @for (var i = 0; i < Tabs.Count; i++)
+    {
+        var index = i;
+        var tab = Tabs[i];
+        var selected = tab == Selected;
+        <button type="button" role="tab" id="@TabId(index)" aria-controls="@PanelId" aria-selected="@(selected ? "true" : "false")"
+                tabindex="@(selected ? 0 : -1)" class="@(selected ? "tab selected" : "tab")"
+                @ref="_buttons[index]" @onclick="() => SelectedChanged.InvokeAsync(tab)" @onkeydown="e => KeyAsync(e, index)">@tab</button>
+    }
+</div>
+<div role="tabpanel" id="@PanelId" aria-labelledby="@TabId(Math.Max(0, Tabs.ToList().IndexOf(Selected)))">
+    @ChildContent
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<string> Tabs { get; set; } = [];
+    [Parameter] public string Selected { get; set; } = "";
+    [Parameter] public EventCallback<string> SelectedChanged { get; set; }
+    /// <summary>Unique on the page; the tab and panel ids are built from it.</summary>
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    /// <summary>What the tabs are about, for screen readers, e.g. "Person".</summary>
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private ElementReference[] _buttons = [];
+
+    private string PanelId => $"{Id}-panel";
+    private string TabId(int index) => $"{Id}-tab-{index}";
+
+    protected override void OnParametersSet()
+    {
+        if (_buttons.Length != Tabs.Count) _buttons = new ElementReference[Tabs.Count];
+    }
+
+    private async Task KeyAsync(KeyboardEventArgs e, int index)
+    {
+        var next = e.Key switch
+        {
+            "ArrowRight" => (index + 1) % Tabs.Count,
+            "ArrowLeft" => (index - 1 + Tabs.Count) % Tabs.Count,
+            _ => -1,
+        };
+        if (next < 0) return;
+        await SelectedChanged.InvokeAsync(Tabs[next]);
+        await _buttons[next].FocusAsync();
+    }
+}

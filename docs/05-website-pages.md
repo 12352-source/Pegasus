@@ -1,0 +1,51 @@
+# 05 — Website Pages
+
+There is one page per table, as requested. Each page has the same layout:
+
+- **Search / list view:** a grid with filters, paging and sorting. Columns the user has `N` on are not shown.
+- **Detail view:** a form. `U` fields can be edited, `I` fields are read-only and `N` fields are hidden.
+- **Save** sends only the fields that changed. The server checks permissions again (see 03).
+- **History** tab: the audit trail for the record.
+
+| Page | Search by | Notes |
+|------|-----------|-------|
+| People | Account number, last name, first name, SSN (last 4 or all 9 digits), DOB | Addresses and phones are sub-grids on the person detail. A full SSN is matched by its one-way fingerprint, so no SSN is decrypted to search. A Loans tab lists the loans the person is on and their role, with an "identity theft affects this loan" tick box per loan (Q-78). The Details tab has an Identity theft section, and an open or confirmed claim shows as a warning next to the person's name and on the Loans page People tab. A Notes tab lists the person's notes, newest first, with a box to add one, optionally tied to one of their loans (Q-66). Viewing needs `I` on Person Note › Note Text; adding needs Person Note `_Create` |
+| Lenders | Code, name | Metro 2 reporting fields on their own tab |
+| Loan Programs | Loan type code, name | Late fee rule, credit reporting flag. The late schedule (days late → action) is a sub-grid |
+| Loans | Loan number, source loan ID, borrower account number / name, status | Detail shows lender, status, borrower, cosigner and reference links, current payment term, most recent payments, days past due. Balances and due dates are view only (Q-59). An ACH tab signs the borrower up for ACH or takes them off it (Q-13). A Notes tab shows the person notes tied to this loan (read-only; they're added on the People page) |
+| Delinquency Actions | Loan number, action, status, date range | Also a tab on the Loan page. Read-only, except staff record call outcomes |
+| Call Queue | — | Pending `CALL` actions, oldest first. Staff open the loan, call, and record the outcome |
+| Credit Report History | Loan number, reporting month | Also a tab on the Loan page. Read-only: shows the 24-month payment history profile |
+| Metro 2 Files | Lender, reporting month | List of built files and their status |
+| Correspondence Templates | Code, channel | Email: subject and body with `{merge fields}`. Letter: upload a hot-fielded PDF. The page lists the fields it found and flags unknown ones. "Preview with a sample loan" button |
+| Generated Letters | Loan number, account number, date, print status | Also a tab on the Loan page. Open or download the filled PDF |
+| Email Server Settings *(admin only)* | — | One record. Password box can only be typed into, never displayed. "Send test email" button |
+| Payment Terms | Loan ID | Also reachable from the Loan page. Can mark which term is current |
+| Variable Rates | Label | Entries are a sub-grid. The page warns if date ranges overlap |
+| Payments | Loan ID, date range | Payments are reversed, never edited or deleted |
+| Users *(admin only)* | AD login, name | Permission grid: rows = fields grouped by page, columns = N / I / U. "Apply template" button |
+
+## Navigation
+
+Left-hand menu with the pages above. A page the user has no visible fields on is left out of the menu.
+The top bar shows the signed-in user.
+
+## Look and feel
+
+Plain internal business app: readable, keyboard friendly, works with screen readers (WCAG 2.1 AA).
+
+**Accessibility check (2026-11-03).** Every page and tab (28 screens) was scanned in Chrome with axe-core 4.10
+against WCAG 2.1 A and AA: no failures. A keyboard walk-through found a visible focus outline on every stop.
+Fixed at the same time: tabs follow the WAI-ARIA tabs pattern (one Tab stop, Left / Right arrows, a named
+tab panel); required fields are announced as "required", not just shown with *; Esc closes a help bubble.
+Automated tools find only part of the problems, so before go-live: test with a screen reader (NVDA or
+JAWS), at 200% zoom, and with Windows high-contrast mode. Re-run the scan after page changes.
+
+**Help bubbles (Q-67).** Every input field shows a **?** next to its label, explaining what it is, what's
+allowed and what it's checked against. It shows on hover, and while the field has keyboard focus; screen
+readers read it with the label. The text comes from the FieldHelp table, loaded by
+`db/field-help.sql`, so it can change without a release. A field without text shows no **?**.
+
+**Loan Programs: rate shown.** The list's Rate column shows the rate with the type ("Fixed 5.125%",
+"Variable 5.125%": today's rate from the schedule). Under a variable program's schedule box, the page
+shows the rate a loan loaded today would start at, or warns that no entry covers today.

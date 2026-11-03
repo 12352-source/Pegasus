@@ -1,0 +1,63 @@
+@* An SSN, driver license or bank account number (docs/03-security-and-permissions.md, rule 3).
+   Shown masked; Reveal shows the full value and is written to the audit log. With Update, a new
+   value can be typed in or the value removed. The value is never put back in an input box. *@
+
+<fieldset class="inline sensitive">
+    <legend>@Label@if (HelpEntity is not null && HelpField is not null)
+        {
+            <HelpTip Entity="@HelpEntity" Field="@HelpField" />
+        }</legend>
+    <span class="masked">@(_revealed ?? Masked ?? "None on file")</span>
+    @if (Masked is not null && OnReveal is not null)
+    {
+        @if (_revealed is null)
+        {
+            <button type="button" class="small" @onclick="RevealAsync" title="Shows the full value. This is recorded in the history.">Reveal</button>
+        }
+        else
+        {
+            <button type="button" class="small" @onclick="() => _revealed = null">Hide</button>
+        }
+    }
+    @if (Editable)
+    {
+        <label>
+            <span class="visually-hidden">New @Label</span>
+            <input value="@NewValue" @onchange="e => NewValueChanged.InvokeAsync(e.Value?.ToString())" disabled="@Clear"
+                   placeholder="@(Masked is null ? "Enter it" : "Type a new one to replace it")" autocomplete="off" maxlength="@MaxLength" />
+        </label>
+        @if (Masked is not null && AllowClear)
+        {
+            <label class="check"><input type="checkbox" checked="@Clear" @onchange="e => ClearChanged.InvokeAsync((bool)(e.Value ?? false))" /> Remove it</label>
+        }
+    }
+</fieldset>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    /// <summary>The entity and field whose help bubble (Q-67) goes by the label, if any.</summary>
+    [Parameter] public string? HelpEntity { get; set; }
+    [Parameter] public string? HelpField { get; set; }
+    [Parameter] public string? Masked { get; set; }
+    /// <summary>Null when the user can't reveal it.</summary>
+    [Parameter] public Func<Task<string?>>? OnReveal { get; set; }
+    [Parameter] public bool Editable { get; set; }
+    [Parameter] public bool AllowClear { get; set; } = true;
+    [Parameter] public int MaxLength { get; set; } = 30;
+    [Parameter] public string? NewValue { get; set; }
+    [Parameter] public EventCallback<string?> NewValueChanged { get; set; }
+    [Parameter] public bool Clear { get; set; }
+    [Parameter] public EventCallback<bool> ClearChanged { get; set; }
+
+    private string? _revealed;
+
+    protected override void OnParametersSet()
+    {
+        if (Masked is null) _revealed = null;
+    }
+
+    /// <summary>Forget a revealed value, e.g. when a different record is shown.</summary>
+    public void Hide() => _revealed = null;
+
+    private async Task RevealAsync() => _revealed = await OnReveal!();
+}

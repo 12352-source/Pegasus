@@ -1,0 +1,24 @@
+@* Previous / next paging for a search list. *@
+
+@if (PageCount > 1)
+{
+    <nav class="pager" aria-label="Pages">
+        <button type="button" class="small" disabled="@(Page == 0)" @onclick="() => Go(Page - 1)">Previous</button>
+        <span>Page @(Page + 1) of @PageCount</span>
+        <button type="button" class="small" disabled="@(Page >= PageCount - 1)" @onclick="() => Go(Page + 1)">Next</button>
+    </nav>
+}
+
+@code {
+    public const int PageSize = 25;
+
+    [Parameter] public int Total { get; set; }
+    [Parameter] public int Page { get; set; }
+    [Parameter] public EventCallback<int> PageChanged { get; set; }
+
+    private int PageCount => (Total + PageSize - 1) / PageSize;
+
+    private Task Go(int page) => PageChanged.InvokeAsync(page);
+
+    public static IEnumerable<T> Slice<T>(IEnumerable<T> rows, int page) => rows.Skip(page * PageSize).Take(PageSize);
+}

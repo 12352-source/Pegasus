@@ -1,0 +1,63 @@
+using Microsoft.EntityFrameworkCore;
+using Sls.Domain;
+
+namespace Sls.Infrastructure;
+
+public class SlsDbContext(DbContextOptions<SlsDbContext> options) : DbContext(options)
+{
+    public const string AccountNumberSequence = "PersonAccountNumberSeq";
+    public const string LoanNumberSequence = "LoanNumberSeq";
+
+    public DbSet<Person> People => Set<Person>();
+    public DbSet<PersonAddress> PersonAddresses => Set<PersonAddress>();
+    public DbSet<PersonPhone> PersonPhones => Set<PersonPhone>();
+    public DbSet<PersonNote> PersonNotes => Set<PersonNote>();
+    public DbSet<Lender> Lenders => Set<Lender>();
+    public DbSet<LoanProgram> LoanPrograms => Set<LoanProgram>();
+    public DbSet<LoanProgramDelinquencyStep> LoanProgramDelinquencySteps => Set<LoanProgramDelinquencyStep>();
+    public DbSet<VariableRateSchedule> VariableRateSchedules => Set<VariableRateSchedule>();
+    public DbSet<VariableRateEntry> VariableRateEntries => Set<VariableRateEntry>();
+    public DbSet<Loan> Loans => Set<Loan>();
+    public DbSet<LoanParty> LoanParties => Set<LoanParty>();
+    public DbSet<PaymentTerm> PaymentTerms => Set<PaymentTerm>();
+    public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<LoanDelinquencyAction> LoanDelinquencyActions => Set<LoanDelinquencyAction>();
+    public DbSet<LoanCreditReportHistory> LoanCreditReportHistory => Set<LoanCreditReportHistory>();
+    public DbSet<Metro2File> Metro2Files => Set<Metro2File>();
+    public DbSet<EmailServerSetting> EmailServerSettings => Set<EmailServerSetting>();
+    public DbSet<CorrespondenceTemplate> CorrespondenceTemplates => Set<CorrespondenceTemplate>();
+    public DbSet<GeneratedLetter> GeneratedLetters => Set<GeneratedLetter>();
+    public DbSet<AppUser> AppUsers => Set<AppUser>();
+    public DbSet<UserFieldPermission> UserFieldPermissions => Set<UserFieldPermission>();
+    public DbSet<PermissionTemplate> PermissionTemplates => Set<PermissionTemplate>();
+    public DbSet<PermissionTemplateField> PermissionTemplateFields => Set<PermissionTemplateField>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<ApiClient> ApiClients => Set<ApiClient>();
+    public DbSet<LoanLoadBatch> LoanLoadBatches => Set<LoanLoadBatch>();
+    public DbSet<LoanLoadResult> LoanLoadResults => Set<LoanLoadResult>();
+    public DbSet<LoanDailyInterest> LoanDailyInterest => Set<LoanDailyInterest>();
+    public DbSet<AccrualRun> AccrualRuns => Set<AccrualRun>();
+    public DbSet<FieldHelp> FieldHelp => Set<FieldHelp>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.HasSequence<long>(AccountNumberSequence).StartsAt(1).HasMax(AccountNumbers.MaxCounter);
+        modelBuilder.HasSequence<long>(LoanNumberSequence).StartsAt(1).HasMax(LoanNumbers.MaxCounter);
+
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(SlsDbContext).Assembly);
+
+        // Standard columns on every table: rowversion, plus created-by / updated-by pointing at AppUser.
+        foreach (var type in modelBuilder.Model.GetEntityTypes().Select(e => e.ClrType).ToList())
+        {
+            if (!typeof(AuditableEntity).IsAssignableFrom(type)) continue;
+            var entity = modelBuilder.Entity(type);
+            entity.Property(nameof(AuditableEntity.RowVersion)).IsRowVersion();
+            entity.HasOne(typeof(AppUser)).WithMany().HasForeignKey(nameof(AuditableEntity.CreatedByUserId));
+            entity.HasOne(typeof(AppUser)).WithMany().HasForeignKey(nameof(AuditableEntity.UpdatedByUserId));
+        }
+
+        // Financial records are never cascade-deleted.
+        foreach (var fk in modelBuilder.Model.GetEntityTypes().SelectMany(e => e.GetForeignKeys()))
+            fk.DeleteBehavior = DeleteBehavior.Restrict;
+    }
+}

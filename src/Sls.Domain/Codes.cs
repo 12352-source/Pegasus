@@ -1,0 +1,120 @@
+namespace Sls.Domain;
+
+// Code values stored in the database. Each class's All list becomes a CHECK constraint,
+// so a bad code can't be saved even by a direct SQL update.
+
+public static class RateTypes
+{
+    public const string Fixed = "F", Variable = "V";
+    public static readonly string[] All = [Fixed, Variable];
+}
+
+public static class LateFeeTypes
+{
+    public const string Fixed = "F", Percent = "P", None = "N";
+    public static readonly string[] All = [Fixed, Percent, None];
+}
+
+public static class LoanStatuses
+{
+    public const string Active = "ACTIVE", PaidOff = "PAIDOFF", Closed = "CLOSED";
+    public static readonly string[] All = [Active, PaidOff, Closed];
+}
+
+public static class PaymentMethods
+{
+    public const string Ach = "A", PaperBill = "P";
+    public static readonly string[] All = [Ach, PaperBill];
+}
+
+public static class PartyRoles
+{
+    public const string Borrower = "B", Cosigner = "C", Reference = "R";
+    public static readonly string[] All = [Borrower, Cosigner, Reference];
+}
+
+public static class PhoneTypes
+{
+    public const string Mobile = "M", Home = "H", Work = "W";
+    public static readonly string[] All = [Mobile, Home, Work];
+}
+
+public static class AddressTypes
+{
+    public const string Mailing = "MAILING", Permanent = "PERMANENT", Other = "OTHER";
+    public static readonly string[] All = [Mailing, Permanent, Other];
+}
+
+public static class ReturnedMailCodes
+{
+    public const string None = "NONE", Returned = "RETURNED", Bad = "BAD";
+    public static readonly string[] All = [None, Returned, Bad];
+}
+
+public static class DelinquencyActionCodes
+{
+    public const string Email = "EMAIL", Call = "CALL", Letter = "LETTER", LateFee = "LATEFEE";
+    public static readonly string[] All = [Email, Call, Letter, LateFee];
+}
+
+public static class DelinquencyActionStatuses
+{
+    public const string Pending = "PENDING", Done = "DONE", Failed = "FAILED", Cancelled = "CANCELLED";
+    public static readonly string[] All = [Pending, Done, Failed, Cancelled];
+}
+
+public static class PaymentSources
+{
+    public const string Ach = "A", Check = "C", Other = "O";
+    public static readonly string[] All = [Ach, Check, Other];
+}
+
+public static class CorrespondenceChannels
+{
+    public const string Email = "E", Letter = "L";
+    public static readonly string[] All = [Email, Letter];
+}
+
+/// <summary>Field permission levels: N none, I inquiry (view only), U update.</summary>
+public static class AccessLevels
+{
+    public const string None = "N", Inquiry = "I", Update = "U";
+    public static readonly string[] All = [None, Inquiry, Update];
+}
+
+public static class Metro2FileStatuses
+{
+    public const string Built = "BUILT", Sent = "SENT", Accepted = "ACCEPTED", Rejected = "REJECTED";
+    public static readonly string[] All = [Built, Sent, Accepted, Rejected];
+}
+
+public static class PrintStatuses
+{
+    public const string Ready = "READY", Printed = "PRINTED", Mailed = "MAILED";
+    public static readonly string[] All = [Ready, Printed, Mailed];
+}
+
+public static class LoanLoadStatuses
+{
+    public const string Loaded = "LOADED", Duplicate = "DUPLICATE", Rejected = "REJECTED";
+    public static readonly string[] All = [Loaded, Duplicate, Rejected];
+}
+
+public static class AuditActions
+{
+    /// <summary>Reveal: someone viewed a sensitive value in full. No value is recorded.</summary>
+    public const string Insert = "I", Update = "U", Delete = "D", Reveal = "V";
+    public static readonly string[] All = [Insert, Update, Delete, Reveal];
+}
+
+/// <summary>A person's identity theft claim (Q-78).</summary>
+public static class IdentityTheftStatuses
+{
+    public const string None = "NONE", Claimed = "CLAIMED", Confirmed = "CONFIRMED", NotUpheld = "NOTUPHELD";
+    public static readonly string[] All = [None, Claimed, Confirmed, NotUpheld];
+
+    /// <summary>While claimed or confirmed, affected loans aren't collected on and are reported differently.</summary>
+    public static bool IsActive(string status) => status is Claimed or Confirmed;
+
+    public static bool IsDecided(string status) => status is Confirmed or NotUpheld;
+}

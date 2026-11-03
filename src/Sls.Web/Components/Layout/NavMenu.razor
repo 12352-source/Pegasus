@@ -1,0 +1,38 @@
+@inject IFieldPermissionService Permissions
+
+<nav class="sidebar" aria-label="Main">
+    <NavLink href="" Match="NavLinkMatch.All">Home</NavLink>
+
+    @* Each page is shown only when the user can see at least one of its fields. *@
+    @if (_permissions is not null)
+    {
+        @foreach (var (title, href) in Pages.Where(p => _permissions.CanViewPage(p.Page)))
+        {
+            <NavLink href="@href">@title</NavLink>
+        }
+    }
+
+    <AuthorizeView Policy="@SlsPolicies.Admin">
+        <div class="nav-section">Administration</div>
+        <NavLink href="users">Users</NavLink>
+        <NavLink href="permission-templates">Permission templates</NavLink>
+    </AuthorizeView>
+</nav>
+
+@code {
+    // Pages built so far, by their FieldCatalog page name. Later phases add to this list.
+    private static readonly (string Page, string Href)[] Pages =
+    [
+        ("People", "people"),
+        ("Loans", "loans"),
+        ("Payment Terms", "payment-terms"),
+        ("Payments", "payments"),
+        ("Lenders", "lenders"),
+        ("Loan Programs", "loan-programs"),
+        ("Variable Rates", "variable-rates"),
+    ];
+
+    private PermissionSet? _permissions;
+
+    protected override async Task OnInitializedAsync() => _permissions = await Permissions.GetForCurrentUserAsync();
+}

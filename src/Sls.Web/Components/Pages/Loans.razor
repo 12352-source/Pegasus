@@ -1,0 +1,499 @@
+@page "/loans"
+@page "/loans/{LoanId:int}"
+@inherits MaintenancePage
+@using Sls.Application.Editing
+@using Sls.Application.Reference
+@using Sls.Application.Servicing
+@inject LoanService LoanData
+@inject LoanProgramService Programs
+@inject RevealService Reveal
+@inject AuditHistoryService History
+@inject PaymentService PaymentData
+@inject PersonNoteService NoteData
+@inject BusinessClock Business
+
+<PageTitle>Loans · Scholarship Loan Servicing</PageTitle>
+
+<h1>Loans</h1>
+
+@if (!Loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!CanViewPage)
+{
+    <p class="notice">You don't have access to any loan fields. Ask an administrator if you need it.</p>
+}
+else
+{
+    <Feedback Error="@Error" Message="@Message" Problems="@Problems" />
+
+    <div class="split">
+        <section class="panel">
+            <h2>Find a loan</h2>
+            <form class="form fields" @onsubmit="SearchAsync" @onsubmit:preventDefault>
+                <label>Loan number <input @bind="_find.LoanNumber" inputmode="numeric" maxlength="8" class="short" /></label>
+                <label>Source loan ID <input @bind="_find.SourceLoanId" maxlength="50" /></label>
+                <label>Borrower account <input @bind="_find.BorrowerAccountNumber" inputmode="numeric" maxlength="10" class="short" /></label>
+                <label>Borrower name <input @bind="_find.BorrowerName" maxlength="50" /><span class="field-hint">Start of first or last name</span></label>
+                <label>Status
+                    <select @bind="_find.Status">
+                        <option value="">Any</option>
+                        @foreach (var s in LoanStatuses.All)
+                        {
+                            <option value="@s">@s</option>
+                        }
+                    </select>
+                </label>
+                <button type="submit" class="primary">Search</button>
+            </form>
+
+            @if (_rows is not null)
+            {
+                <table class="grid selectable">
+                    <thead>
+                        <tr>
+                            <th scope="col">Loan</th><th scope="col">Borrower</th><th scope="col">Program</th><th scope="col">Status</th>
+                            @if (Can(nameof(Loan.PrincipalBalance)))
+                            {
+                                <th scope="col" class="num">Principal</th>
+                            }
+                            @if (Can(nameof(Loan.DaysPastDue)))
+                            {
+                                <th scope="col" class="num">Days late</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in Pager.Slice(_rows, _page))
+                        {
+                            <tr class="@(row.LoanId == _detail?.Loan.LoanId ? "selected" : null)">
+                                <td><a href="loans/@row.LoanId">@row.LoanNumber</a></td>
+                                <td>@row.BorrowerName <span class="hint">@row.BorrowerAccountNumber</span></td>
+                                <td>@row.LoanTypeCode</td>
+                                <td>@row.LoanStatus</td>
+                                @if (Can(nameof(Loan.PrincipalBalance)))
+                                {
+                                    <td class="num">@row.PrincipalBalance.ToString("C")</td>
+                                }
+                                @if (Can(nameof(Loan.DaysPastDue)))
+                                {
+                                    <td class="num">@row.DaysPastDue</td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                @if (_rows.Count == 0)
+                {
+                    <p class="hint">No loans match.</p>
+                }
+                <Pager Total="_rows.Count" @bind-Page="_page" />
+            }
+        </section>
+
+        @if (_detail is { } d)
+        {
+            var loan = d.Loan;
+            <section class="panel wide">
+                <h2>Loan @loan.LoanNumber <span class="hint">· @loan.LoanStatus · @d.ProgramName</span></h2>
+                <TabStrip Tabs="Tabs" Selected="@_tab" SelectedChanged="SelectTabAsync" Id="loan" Label="Loan">
+
+                @if (_tab == DetailsTab)
+                {
+                    <CascadingValue Value="_access">
+                        <div class="form fields">
+                            <FieldBox Field="@nameof(Loan.LoanNumber)" Label="Loan number"><input value="@loan.LoanNumber" readonly class="short" /></FieldBox>
+                            <FieldBox Field="@nameof(Loan.SourceAgencyCode)" Label="Source agency"><input value="@loan.SourceAgencyCode" readonly class="short" /></FieldBox>
+                            <FieldBox Field="@nameof(Loan.SourceLoanId)" Label="Source loan ID"><input value="@loan.SourceLoanId" readonly /></FieldBox>
+                            <FieldBox Field="@nameof(Loan.LenderId)" Label="Lender"><input value="@($"{d.LenderCode} — {d.LenderName}")" readonly class="long" /></FieldBox>
+                            <FieldBox Field="@nameof(Loan.LoanTypeCode)" Label="Program"><input value="@($"{loan.LoanTypeCode} — {d.ProgramName}")" readonly class="long" /></FieldBox>
+                        </div>
+                        <h3>Status</h3>
+                        <div class="form fields">
+                            <FieldBox Field="@nameof(Loan.LoanStatus)" Label="Status">
+                                <select @bind="loan.LoanStatus" disabled="@context">
+                                    @foreach (var s in LoanStatuses.All)
+                                    {
+                                        <option value="@s">@s</option>
+                                    }
+                                </select>
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Loan.LoanStatusDate)" Label="Status since"><input type="date" value="@Iso(loan.LoanStatusDate)" readonly /></FieldBox>
+                            <FieldBox Field="@nameof(Loan.LoanOpenDate)" Label="Opened">
+                                <input type="date" @bind="loan.LoanOpenDate" readonly="@context" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Loan.LoanClosedDate)" Label="Closed">
+                                <input type="date" @bind="loan.LoanClosedDate" readonly="@context" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Loan.InterestStartDate)" Label="Interest starts">
+                                <input type="date" @bind="loan.InterestStartDate" readonly="@context" />
+                            </FieldBox>
+                        </div>
+                        <h3>Interest rate</h3>
+                        <p class="hint">Copied from the program when the loan was loaded. Changing it here changes only this loan.</p>
+                        <div class="form fields">
+                            <FieldBox Field="@nameof(Loan.RateType)" Label="Rate type">
+                                <select @bind="loan.RateType" @bind:after="() => RateTypeChanged(loan)" disabled="@context">
+                                    <option value="@RateTypes.Fixed">Fixed</option>
+                                    <option value="@RateTypes.Variable">Variable</option>
+                                </select>
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Loan.CurrentInterestRate)" Label="Current rate (% a year)"
+                                      Hint="@(loan.AchRateDiscountApplied > 0 ? $"Includes the {loan.AchRateDiscountApplied:0.######}% ACH discount" : null)">
+                                <input type="number" step="any" min="0" @bind="loan.CurrentInterestRate" readonly="@context" class="short" />
+                            </FieldBox>
+                            @if (loan.RateType == RateTypes.Variable)
+                            {
+                                <FieldBox Field="@nameof(Loan.VariableRateScheduleId)" Label="Rate schedule">
+                                    <select @bind="loan.VariableRateScheduleId" disabled="@context">
+                                        <option value="">Choose…</option>
+                                        @foreach (var s in _schedules)
+                                        {
+                                            <option value="@s.VariableRateScheduleId">@s.Label</option>
+                                        }
+                                    </select>
+                                </FieldBox>
+                            }
+                        </div>
+                    </CascadingValue>
+                    <div class="actions">
+                        @if (_access.CanSave)
+                        {
+                            <button type="button" class="primary" @onclick="SaveAsync">Save</button>
+                        }
+                        <button type="button" @onclick="() => SelectAsync(loan.LoanId)">Undo changes</button>
+                    </div>
+                }
+                else if (_tab == BalancesTab)
+                {
+                    <p class="hint">View only. These change through payments, reversals and the nightly jobs (Q-59).</p>
+                    <dl class="facts">
+                        @Fact(nameof(Loan.OriginalPrincipalAmount), "Original amount", loan.OriginalPrincipalAmount.ToString("C"))
+                        @Fact(nameof(Loan.PrincipalBalance), "Principal balance", loan.PrincipalBalance.ToString("C"))
+                        @Fact(nameof(Loan.InterestAccrued), "Interest accrued (unpaid)", loan.InterestAccrued.ToString("0.000000"))
+                        @Fact(nameof(Loan.InterestPaid), "Interest paid", loan.InterestPaid.ToString("C"))
+                        @Fact(nameof(Loan.LastAccrualDate), "Interest accrued through", Iso(loan.LastAccrualDate) ?? "not yet")
+                        @Fact(nameof(Loan.LateFeeAssessed), "Late fees charged", loan.LateFeeAssessed.ToString("C"))
+                        @Fact(nameof(Loan.LateFeePaid), "Late fees paid", loan.LateFeePaid.ToString("C"))
+                        @Fact(nameof(Loan.DateLastPaid), "Last paid", Iso(loan.DateLastPaid) ?? "never")
+                        @Fact(nameof(Loan.NextPaymentDueDate), "Next payment due", Iso(loan.NextPaymentDueDate))
+                        @Fact(nameof(Loan.PaymentDueDay), "Due day of the month", loan.PaymentDueDay.ToString())
+                        @Fact(nameof(Loan.PartialPaymentAmount), "Paid toward next month", loan.PartialPaymentAmount.ToString("C"))
+                        @Fact(nameof(Loan.DaysPastDue), "Days past due", loan.DaysPastDue.ToString())
+                        @Fact(nameof(Loan.AmountPastDue), "Amount past due", loan.AmountPastDue.ToString("C"))
+                        @Fact(nameof(Loan.DateOfFirstDelinquency), "Late since", Iso(loan.DateOfFirstDelinquency) ?? "—")
+                        @if (Perms.CanView(nameof(Loan), nameof(Loan.CurrentPaymentTermId)) && loan.CurrentPaymentTerm is { } term)
+                        {
+                            <dt>Scheduled payment</dt>
+                            <dd>@term.ExpectedPaymentAmount.ToString("C") × @term.NumberOfPayments</dd>
+                        }
+                    </dl>
+                }
+                else if (_tab == PeopleTab)
+                {
+                    <table class="grid">
+                        <thead><tr><th scope="col">Role</th><th scope="col">Name</th><th scope="col">Account</th></tr></thead>
+                        <tbody>
+                            @foreach (var p in d.Parties)
+                            {
+                                <tr>
+                                    <td>@People.RoleName(p.Role) (@p.Role@(p.Role == PartyRoles.Reference ? p.Sequence.ToString() : ""))</td>
+                                    <td><a href="people/@p.PersonId">@p.Name</a>
+                                        @if (p.IdentityTheft is { } theft && Perms.CanView(nameof(Person), nameof(Person.IdentityTheftStatus)))
+                                        {
+                                            <span class="@(IdentityTheftStatuses.IsActive(theft) ? "warn" : "hint")">Identity theft @People.IdentityTheftName(theft).ToLowerInvariant()</span>
+                                        }
+                                    </td>
+                                    <td>@p.AccountNumber</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+                else if (_tab == TermsTab)
+                {
+                    <PaymentTermsPanel LoanId="loan.LoanId" Changed="() => SelectAsync(loan.LoanId)" />
+                }
+                else if (_tab == AchTab)
+                {
+                    @if (loan.PaymentMethod == PaymentMethods.Ach)
+                    {
+                        <p>This loan pays by <strong>ACH</strong>.
+                            @if (loan.AchRateDiscountApplied > 0)
+                            {
+                                <span>Its rate includes a @loan.AchRateDiscountApplied.ToString("0.######")% ACH discount, which is put back if it leaves ACH.</span>
+                            }
+                        </p>
+                        <div class="form fields">
+                            @if (Can(nameof(Loan.AchRoutingNumber)))
+                            {
+                                <label><span>Routing number</span><input value="@loan.AchRoutingNumber" readonly class="short" /></label>
+                            }
+                            @if (Can(nameof(Loan.AchAccountNumber)))
+                            {
+                                <SensitiveField @key="@($"ach{loan.LoanId}")" Label="Account number" Masked="@_maskedAch" OnReveal="RevealAchAsync" />
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <p>This loan is on <strong>paper billing</strong>.
+                            @if (d.LenderAchDiscount > 0)
+                            {
+                                <span>Signing up for ACH takes @d.LenderAchDiscount.ToString("0.######")% off the rate
+                                    (@loan.CurrentInterestRate.ToString("0.######")% → @Math.Max(0, loan.CurrentInterestRate - d.LenderAchDiscount).ToString("0.######")%).</span>
+                            }
+                        </p>
+                    }
+
+                    @if (CanChangeAch)
+                    {
+                        <h3>@(loan.PaymentMethod == PaymentMethods.Ach ? "Change bank details" : "Sign up for ACH")</h3>
+                        <div class="form fields">
+                            <label><span>Routing number<HelpTip Entity="@nameof(Loan)" Field="@nameof(Loan.AchRoutingNumber)" /></span><input @bind="_achRouting" maxlength="9" inputmode="numeric" autocomplete="off" class="short" /></label>
+                            <label><span>Account number<HelpTip Entity="@nameof(Loan)" Field="@nameof(Loan.AchAccountNumber)" /></span><input @bind="_achAccount" maxlength="17" inputmode="numeric" autocomplete="off" /></label>
+                        </div>
+                        <div class="actions">
+                            <button type="button" class="primary" @onclick="SignUpAchAsync">@(loan.PaymentMethod == PaymentMethods.Ach ? "Save bank details" : "Sign up for ACH")</button>
+                            @if (loan.PaymentMethod == PaymentMethods.Ach)
+                            {
+                                @if (_confirmLeave)
+                                {
+                                    <span class="confirm">Take this loan off ACH? The rate goes back up by the discount.</span>
+                                    <button type="button" class="danger" @onclick="LeaveAchAsync">Yes, take off ACH</button>
+                                    <button type="button" @onclick="() => _confirmLeave = false">No</button>
+                                }
+                                else
+                                {
+                                    <button type="button" class="danger" @onclick="() => _confirmLeave = true">Take off ACH</button>
+                                }
+                            }
+                        </div>
+                    }
+                }
+                else if (_tab == PaymentsTab)
+                {
+                    @if (d.RecentPayments.Count == 0)
+                    {
+                        <p class="hint">No payments yet. <a href="payments/@loan.LoanId">Post one on the Payments page</a>.</p>
+                    }
+                    else
+                    {
+                        <table class="grid">
+                            <thead><tr><th scope="col">Effective</th><th scope="col" class="num">Interest</th><th scope="col" class="num">Late fee</th><th scope="col" class="num">Principal</th><th scope="col" class="num">Total</th><th scope="col">Reversed</th></tr></thead>
+                            <tbody>
+                                @foreach (var p in d.RecentPayments)
+                                {
+                                    <tr>
+                                        <td>@Iso(p.EffectiveDate)</td>
+                                        <td class="num">@p.InterestAmount.ToString("C")</td>
+                                        <td class="num">@p.LateFeeAmount.ToString("C")</td>
+                                        <td class="num">@p.PrincipalAmount.ToString("C")</td>
+                                        <td class="num">@p.TotalAmount.ToString("C")</td>
+                                        <td>@(p.IsReversed ? "Yes" : "")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                        <p class="hint">The @LoanService.RecentPaymentCount most recent. <a href="payments/@loan.LoanId">All payments, posting and reversals</a>.</p>
+                    }
+                }
+                else if (_tab == NotesTab)
+                {
+                    @if (Perms.CanView(nameof(PersonNote), nameof(PersonNote.NoteText)))
+                    {
+                        <NotesList Lines="_notes" ShowPerson="true" ZoneId="@Business.ZoneId" Empty="No notes about this loan." />
+                        <p class="hint">Notes are added on the person's Notes tab (People page).</p>
+                    }
+                    else
+                    {
+                        <p class="notice">You don't have access to read notes.</p>
+                    }
+                }
+                else if (_tab == InterestTab)
+                {
+                    @if (!Perms.CanView(nameof(LoanDailyInterest), nameof(LoanDailyInterest.InterestAmount)))
+                    {
+                        <p class="notice">You don't have access to the daily interest record.</p>
+                    }
+                    else if (_days is { Count: 0 })
+                    {
+                        <p class="hint">No interest charged yet. Interest starts @loan.InterestStartDate.ToString("yyyy-MM-dd").</p>
+                    }
+                    else if (_days is not null)
+                    {
+                        <p class="hint">How each day's interest was worked out: balance × annual rate ÷ days in the year. The latest @PaymentService.DailyInterestShown days.</p>
+                        <table class="grid">
+                            <thead><tr><th scope="col">Day</th><th scope="col" class="num">Balance</th><th scope="col" class="num">Rate</th><th scope="col" class="num">Days in year</th><th scope="col" class="num">Interest</th></tr></thead>
+                            <tbody>
+                                @foreach (var day in _days)
+                                {
+                                    <tr>
+                                        <td class="nowrap">@day.InterestDate.ToString("yyyy-MM-dd")</td>
+                                        <td class="num">@day.PrincipalBalance.ToString("C")</td>
+                                        <td class="num">@day.AnnualRate.ToString("0.000###")%</td>
+                                        <td class="num">@day.DaysInYear</td>
+                                        <td class="num">@day.InterestAmount.ToString("0.000000")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+                }
+                else
+                {
+                    <HistoryTable Lines="_history" />
+                }
+                </TabStrip>
+            </section>
+        }
+    </div>
+}
+
+@code {
+    private const string DetailsTab = "Details", BalancesTab = "Balances", PeopleTab = "People", TermsTab = "Payment terms",
+        AchTab = "ACH", PaymentsTab = "Payments", NotesTab = "Notes", InterestTab = "Interest", HistoryTab = "History";
+    private static readonly string[] Tabs = [DetailsTab, BalancesTab, PeopleTab, TermsTab, AchTab, PaymentsTab, NotesTab, InterestTab, HistoryTab];
+
+    [Parameter] public int? LoanId { get; set; }
+
+    protected override string PageName => "Loans";
+
+    private sealed class Find
+    {
+        public string? LoanNumber { get; set; }
+        public string? SourceLoanId { get; set; }
+        public string? BorrowerAccountNumber { get; set; }
+        public string? BorrowerName { get; set; }
+        public string? Status { get; set; }
+    }
+
+    private readonly Find _find = new();
+    private List<LoanSummary>? _rows;
+    private int _page;
+    private List<RateScheduleOption> _schedules = [];
+
+    private LoanDetail? _detail;
+    private EditAccess _access = null!;
+    private string _tab = DetailsTab;
+    private string? _maskedAch, _achRouting, _achAccount;
+    private bool _confirmLeave;
+    private List<HistoryLine>? _history;
+    private List<LoanDailyInterest>? _days;
+    private List<NoteLine>? _notes;
+    private int? _shownId;
+
+    private bool Can(string field) => Perms.CanView(nameof(Loan), field);
+
+    private bool CanChangeAch => new[] { nameof(Loan.PaymentMethod), nameof(Loan.AchRoutingNumber), nameof(Loan.AchAccountNumber) }
+        .All(f => Perms.CanUpdate(nameof(Loan), f));
+
+    protected override async Task LoadAsync() => _schedules = await Programs.ListRateSchedulesAsync();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        if (CanViewPage && LoanId is { } id) await SelectAsync(id);
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Loaded || !CanViewPage) return;
+        if (LoanId is { } id && id != _shownId) await SelectAsync(id);
+    }
+
+    private Task SearchAsync() => Run(async () =>
+    {
+        _rows = await LoanData.SearchAsync(new LoanSearch(_find.LoanNumber, _find.SourceLoanId, _find.BorrowerAccountNumber, _find.BorrowerName, _find.Status));
+        _page = 0;
+        if (_rows.Count == 1) await SelectAsync(_rows[0].LoanId);
+    });
+
+    private async Task SelectAsync(int loanId)
+    {
+        ClearFeedback();
+        _shownId = loanId;
+        _detail = await LoanData.GetAsync(loanId);
+        if (_detail is null)
+        {
+            Error = "That loan isn't on file.";
+            return;
+        }
+        _access = new EditAccess(Perms, nameof(Loan), false);
+        _maskedAch = Can(nameof(Loan.AchAccountNumber)) ? LoanData.MaskedAchAccountNumber(_detail.Loan) : null;
+        _achRouting = _achAccount = null;
+        _confirmLeave = false;
+        _history = null;
+        _notes = null;
+        if (_tab is HistoryTab or NotesTab) await SelectTabAsync(_tab);
+    }
+
+    private async Task SelectTabAsync(string tab)
+    {
+        _tab = tab;
+        if (tab == NotesTab && _detail is not null && Perms.CanView(nameof(PersonNote), nameof(PersonNote.NoteText)))
+            _notes = await NoteData.ForLoanAsync(_detail.Loan.LoanId);
+        if (tab == InterestTab && _detail is not null) _days = await PaymentData.DailyInterestAsync(_detail.Loan.LoanId);
+        if (tab == HistoryTab && _detail is not null)
+            _history = await History.GetAsync(typeof(Loan), _detail.Loan.LoanId.ToString(), "Loan",
+            [
+                new HistoryChild(typeof(LoanParty), nameof(LoanParty.LoanId), "Party"),
+                new HistoryChild(typeof(PaymentTerm), nameof(PaymentTerm.LoanId), "Payment term"),
+            ]);
+    }
+
+    private static void RateTypeChanged(Loan loan)
+    {
+        if (loan.RateType == RateTypes.Fixed) loan.VariableRateScheduleId = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        var id = _detail!.Loan.LoanId;
+        if (await Run(() => LoanData.SaveAsync(_detail.Loan)))
+        {
+            await SelectAsync(id);
+            Message = "Loan saved.";
+        }
+    }
+
+    private async Task SignUpAchAsync()
+    {
+        var loan = _detail!.Loan;
+        var wasAch = loan.PaymentMethod == PaymentMethods.Ach;
+        if (await Run(() => LoanData.SignUpAchAsync(loan.LoanId, loan.RowVersion, _achRouting ?? "", _achAccount ?? "")))
+        {
+            await SelectAsync(loan.LoanId);
+            _tab = AchTab;
+            Message = wasAch ? "Bank details saved." : "Signed up for ACH. The ACH discount has been taken off the rate.";
+        }
+    }
+
+    private async Task LeaveAchAsync()
+    {
+        var loan = _detail!.Loan;
+        if (await Run(() => LoanData.LeaveAchAsync(loan.LoanId, loan.RowVersion)))
+        {
+            await SelectAsync(loan.LoanId);
+            _tab = AchTab;
+            Message = "Taken off ACH. The loan is on paper billing and the discount has been put back.";
+        }
+    }
+
+    private async Task<string?> RevealAchAsync()
+    {
+        string? value = null;
+        await Run(async () => value = await Reveal.RevealAsync<Loan>(_detail!.Loan.LoanId, nameof(Loan.AchAccountNumber)));
+        return value;
+    }
+
+    private RenderFragment Fact(string field, string label, string? value) => __builder =>
+    {
+        if (!Can(field)) return;
+        <dt>@label</dt>
+        <dd>@value</dd>
+    };
+
+    private static string? Iso(DateOnly? date) => date?.ToString("yyyy-MM-dd");
+}

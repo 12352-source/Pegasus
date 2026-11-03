@@ -1,0 +1,115 @@
+namespace Sls.Domain;
+
+public class Loan : AuditableEntity
+{
+    public int LoanId { get; set; }
+
+    /// <summary>8 digits: 7-digit counter + Luhn check digit. Assigned by this system.</summary>
+    public string LoanNumber { get; set; } = "";
+    /// <summary>The agency that sent the loan (R-29): its API key's agency code.</summary>
+    public string SourceAgencyCode { get; set; } = "";
+    public string SourceLoanId { get; set; } = "";    // the agency's ID for it; stops double loads
+
+    public int LenderId { get; set; }                 // always the program's lender (composite FK)
+    public Lender Lender { get; set; } = null!;
+    public string LoanTypeCode { get; set; } = "";
+    public LoanProgram Program { get; set; } = null!;
+
+    public string LoanStatus { get; set; } = LoanStatuses.Active;
+    public DateOnly LoanStatusDate { get; set; }
+    public decimal OriginalPrincipalAmount { get; set; }
+    public DateOnly LoanOpenDate { get; set; }
+    public DateOnly? LoanClosedDate { get; set; }
+
+    public decimal PrincipalBalance { get; set; }
+    public DateOnly InterestStartDate { get; set; }
+    public string RateType { get; set; } = RateTypes.Fixed;
+    public decimal CurrentInterestRate { get; set; }  // after any ACH discount
+    public Guid? VariableRateScheduleId { get; set; }
+    public VariableRateSchedule? VariableRateSchedule { get; set; }
+
+    [NotAudited] public decimal InterestAccrued { get; set; }   // 6 decimals; explained by LoanDailyInterest rows (Q-60)
+    public decimal InterestPaid { get; set; }
+    [NotAudited] public DateOnly? LastAccrualDate { get; set; }
+    public DateOnly? DateLastPaid { get; set; }
+    public decimal LateFeeAssessed { get; set; }
+    public decimal LateFeePaid { get; set; }
+
+    // Due date tracking (docs/02-data-model.md, "Due date rules").
+    public DateOnly NextPaymentDueDate { get; set; }
+    public byte PaymentDueDay { get; set; }           // 1-28 only
+    public decimal PartialPaymentAmount { get; set; } // only for advancing the due date; money is never held
+    public int DaysPastDue { get; set; }
+    public decimal AmountPastDue { get; set; }
+    public DateOnly? DateOfFirstDelinquency { get; set; }
+
+    public int? CurrentPaymentTermId { get; set; }
+    public PaymentTerm? CurrentPaymentTerm { get; set; }
+
+    public string PaymentMethod { get; set; } = PaymentMethods.PaperBill;
+    public string? AchRoutingNumber { get; set; }
+    [Sensitive] public byte[]? AchAccountNumber { get; set; } // encrypted
+    /// <summary>The discount taken off CurrentInterestRate at ACH sign-up; put back when they leave (Q-13).</summary>
+    public decimal AchRateDiscountApplied { get; set; }
+
+    public List<LoanParty> Parties { get; set; } = [];
+    public List<PaymentTerm> PaymentTerms { get; set; } = [];
+    public List<Payment> Payments { get; set; } = [];
+    public List<LoanDelinquencyAction> DelinquencyActions { get; set; } = [];
+    public List<LoanCreditReportHistory> CreditReportHistory { get; set; } = [];
+}
+
+/// <summary>Links a loan to its borrower (1), cosigner (0-1) and references (0-3).</summary>
+public class LoanParty : AuditableEntity
+{
+    public int LoanPartyId { get; set; }
+    public int LoanId { get; set; }
+    public Loan Loan { get; set; } = null!;
+    public int PersonId { get; set; }
+    public Person Person { get; set; } = null!;
+
+    public string Role { get; set; } = PartyRoles.Borrower;   // printed on letters
+    public byte Sequence { get; set; } = 1;                    // 1 for B/C, 1-3 for R
+    public string? Metro2EcoaCode { get; set; }
+
+    /// <summary>The person's identity theft claim covers this loan (Q-78). Matters only while it's claimed or confirmed.</summary>
+    public bool IdentityTheftAffected { get; set; }
+}
+
+public class PaymentTerm : AuditableEntity
+{
+    public int PaymentTermId { get; set; }
+    public int LoanId { get; set; }
+    public Loan Loan { get; set; } = null!;
+
+    public decimal ExpectedPaymentAmount { get; set; }
+    public int NumberOfPayments { get; set; }
+    public DateOnly EffectiveDate { get; set; }
+    public DateOnly FirstPaymentDueDate { get; set; }
+}
+
+/// <summary>A posted payment. Reversed, never deleted.</summary>
+public class Payment : AuditableEntity
+{
+    public int PaymentId { get; set; }
+    public int LoanId { get; set; }
+    public Loan Loan { get; set; } = null!;
+
+    // Applied in this order: interest, late fee, principal.
+    public decimal InterestAmount { get; set; }
+    public decimal LateFeeAmount { get; set; }
+    public decimal PrincipalAmount { get; set; }
+    public decimal TotalAmount { get; private set; }  // computed by the database
+
+    public DateOnly EffectiveDate { get; set; }
+    public DateOnly ProcessedDate { get; set; }
+    public string PaymentSource { get; set; } = PaymentSources.Check;
+    public bool IsReversed { get; set; }
+
+    // What this payment did to the due date, so a reversal can undo it exactly.
+    public int MonthsAdvanced { get; set; }
+    public DateOnly DueDateBefore { get; set; }
+    public DateOnly DueDateAfter { get; set; }
+    public decimal PartialBefore { get; set; }
+    public decimal PartialAfter { get; set; }
+}

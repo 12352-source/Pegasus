@@ -1,0 +1,56 @@
+namespace Sls.Domain;
+
+/// <summary>A loan type. Each program belongs to exactly one lender.</summary>
+public class LoanProgram : AuditableEntity
+{
+    public string LoanTypeCode { get; set; } = "";
+    public string LoanProgramName { get; set; } = "";
+    public int LenderId { get; set; }
+    public Lender Lender { get; set; } = null!;
+
+    public decimal MinimumPaymentAmount { get; set; }
+    public int MaximumRepaymentTermMonths { get; set; }
+    public string RateType { get; set; } = RateTypes.Fixed;
+
+    // The rate loans get when they're loaded (Q-58): a fixed rate, or a variable rate schedule.
+    // Each loan copies it, so changing these later affects new loans only.
+    /// <summary>Annual percent (5.125 = 5.125%). Fixed programs only.</summary>
+    public decimal? FixedInterestRate { get; set; }
+    /// <summary>Variable programs only.</summary>
+    public Guid? VariableRateScheduleId { get; set; }
+    public VariableRateSchedule? VariableRateSchedule { get; set; }
+
+    public bool ZeroRateAllowed { get; set; }
+    public int DaysToFirstPayment { get; set; }
+
+    public string LateFeeType { get; set; } = LateFeeTypes.None;
+    /// <summary>Dollars when LateFeeType is F; percent of the scheduled payment when P.</summary>
+    public decimal LateFeeValue { get; set; }
+    public decimal? LateFeeMinimum { get; set; }
+    public decimal? LateFeeMaximum { get; set; }
+
+    /// <summary>Percent of the scheduled payment that counts as paying a month (90 = 90%).</summary>
+    public decimal OnTimePaymentPercent { get; set; } = 100m;
+
+    /// <summary>When ACH borrowers are debited (R-25): 0 = on the due date, else this many days before it.</summary>
+    public byte AchDebitDaysBeforeDue { get; set; }
+
+    public bool ReportToCreditBureaus { get; set; }
+    public string? Metro2PortfolioType { get; set; }
+    public string? Metro2AccountType { get; set; }
+
+    public List<LoanProgramDelinquencyStep> DelinquencySteps { get; set; } = [];
+}
+
+/// <summary>One line of a program's late schedule: at N days late, take an action.</summary>
+public class LoanProgramDelinquencyStep : AuditableEntity
+{
+    public int DelinquencyStepId { get; set; }
+    public string LoanTypeCode { get; set; } = "";
+    public LoanProgram Program { get; set; } = null!;
+
+    public int DaysLate { get; set; }
+    public string ActionCode { get; set; } = "";
+    public string? TemplateCode { get; set; }         // for EMAIL / LETTER
+    public bool IsActive { get; set; } = true;
+}

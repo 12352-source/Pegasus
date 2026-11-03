@@ -1,0 +1,401 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Sls.Application.Editing;
+using Sls.Application.LoanLoad;
+using Sls.Application.Security;
+using Sls.Application.Servicing;
+using Sls.Domain;
+
+namespace Sls.Integration.Tests;
+
+[Collection(DatabaseCollection.Name)]
+public class ServicingTests(DatabaseFixture fixture)
+{
+    private const int System = AppUser.SystemUserId;
+    private static string NewCode() => Guid.NewGuid().ToString("N")[..10].ToUpperInvariant();
+    private static string NewSsn() => Random.Shared.NextInt64(100_000_000, 999_999_999).ToString();
+
+    private sealed record Loaded(int LoanId, int BorrowerId, string Ssn, string LoanTypeCode);
+
+    /// <summary>Loads one loan (5% fixed program, lender ACH discount 0.25%) through the real loan load.</summary>
+    private async Task<Loaded> LoadLoanAsync(decimal rate = 5m)
+    {
+        var lenderCode = NewCode();
+        var typeCode = NewCode();
+        await fixture.AsUser(System, async db =>
+        {
+            var lender = new Lender { LenderCode = lenderCode, LenderName = "Servicing test", AchRateDiscount = 0.25m };
+            db.AddRange(lender, new LoanProgram
+            {
+                LoanTypeCode = typeCode, LoanProgramName = "Servicing test", Lender = lender, MinimumPaymentAmount = 50m,
+                MaximumRepaymentTermMonths = 120, RateType = RateTypes.Fixed, FixedInterestRate = rate, ZeroRateAllowed = true,
+                DaysToFirstPayment = 30, LateFeeType = LateFeeTypes.None, OnTimePaymentPercent = 90m,
+            });
+            await db.SaveChangesAsync();
+        });
+        var ssn = NewSsn();
+        var sourceId = "SVC-" + NewCode();
+        var result = await fixture.AsUser(System, async (sp, _) =>
+        {
+            var key = await sp.GetRequiredService<ApiClientService>().CreateAsync("Servicing " + NewCode(), "SVC");
+            var client = await sp.GetRequiredService<ApiClientService>().AuthenticateAsync(key);
+            return await sp.GetRequiredService<LoanLoadService>().LoadAsync(new LoanLoadRequest
+            {
+                BatchId = "SVC",
+                Loans =
+                [
+                    new()
+                    {
+                        SourceLoanId = sourceId, LenderCode = lenderCode, LoanTypeCode = typeCode, LoanOpenDate = new(2026, 10, 1),
+                        OriginalPrincipalAmount = 1000m, PrincipalBalance = 1000m, InterestStartDate = new(2026, 10, 1),
+                        PaymentTerm = new() { ExpectedPaymentAmount = 100m, NumberOfPayments = 12 },
+                        Borrower = new()
+                        {
+                            FirstName = "Pat", LastName = "Servicing" + NewCode()[..5], DateOfBirth = new(1999, 5, 6), Ssn = ssn,
+                            Addresses = [new() { Line1 = "1 First St", City = "Austin", StateProvince = "TX", PostalCode = "78701" }],
+                        },
+                    },
+                ],
+            }, client!.ApiClientId);
+        });
+        Assert.Equal(LoanLoadStatuses.Loaded, result.Results[0].Status);
+        return await fixture.AsUser(System, async (_, db) =>
+        {
+            var loan = await db.Loans.AsNoTracking().Include(l => l.Parties).SingleAsync(l => l.SourceLoanId == sourceId);
+            return new Loaded(loan.LoanId, loan.Parties.Single(p => p.Role == PartyRoles.Borrower).PersonId, ssn, typeCode);
+        });
+    }
+
+    private Task<int> AddUserAsync(params (string Entity, string Field, string Access)[] grants) => fixture.AsUser(System, async (_, db) =>
+    {
+        var login = $"svc-{Guid.NewGuid():N}@example.test";
+        var user = new AppUser { AdLogin = login, DisplayName = login };
+        user.FieldPermissions.AddRange(grants.Select(g => new UserFieldPermission { EntityName = g.Entity, FieldName = g.Field, Access = g.Access }));
+        db.AppUsers.Add(user);
+        await db.SaveChangesAsync();
+        return user.UserId;
+    });
+
+    /// <summary>A user with the most allowed on every field of these entities.</summary>
+    private Task<int> AddFullUserAsync(params Type[] entities) => AddUserAsync(entities
+        .SelectMany(t => FieldCatalog.Find(t.Name)!.Fields).Select(f => (f.Entity, f.Field, f.MaxAccess)).ToArray());
+
+    private Task<T> As<T>(int userId, Func<IServiceProvider, Task<T>> action) => fixture.AsUser(userId, (sp, _) => action(sp));
+
+    private Task<Loan> GetLoanAsync(int loanId) => fixture.AsUser(System, (_, db) => db.Loans.AsNoTracking().SingleAsync(l => l.LoanId == loanId));
+
+    [Fact]
+    public async Task People_are_found_by_full_ssn_last_4_name_and_birth_date()
+    {
+        var loaded = await LoadLoanAsync();
+        var user = await AddFullUserAsync(typeof(Person));
+        var person = await fixture.AsUser(System, (_, db) => db.People.AsNoTracking().SingleAsync(p => p.PersonId == loaded.BorrowerId));
+
+        async Task<List<PersonSummary>> Find(PersonSearch s) => await As(user, sp => sp.GetRequiredService<PersonService>().SearchAsync(s));
+
+        Assert.Single(await Find(new(null, null, null, loaded.Ssn, null)), p => p.PersonId == loaded.BorrowerId);
+        Assert.Single(await Find(new(null, null, null, $"{loaded.Ssn[..3]}-{loaded.Ssn[3..5]}-{loaded.Ssn[5..]}", null)), p => p.PersonId == loaded.BorrowerId);
+        Assert.Contains(await Find(new(null, null, null, loaded.Ssn[^4..], null)), p => p.PersonId == loaded.BorrowerId);
+        Assert.Single(await Find(new(null, person.LastName, "Pa", null, new DateOnly(1999, 5, 6))), p => p.PersonId == loaded.BorrowerId);
+        Assert.Single(await Find(new(person.AccountNumber, null, null, null, null)));
+
+        // Without access to the SSN field, searching by it is refused.
+        var nameOnly = await AddUserAsync((nameof(Person), nameof(Person.LastName), AccessLevels.Inquiry));
+        await Assert.ThrowsAsync<ValidationException>(() => As(nameOnly, sp => sp.GetRequiredService<PersonService>().SearchAsync(new(null, null, null, loaded.Ssn, null))));
+    }
+
+    [Fact]
+    public async Task Revealing_an_ssn_needs_view_access_and_is_recorded()
+    {
+        var loaded = await LoadLoanAsync();
+        var viewer = await AddUserAsync((nameof(Person), nameof(Person.Ssn), AccessLevels.Inquiry));
+        var outsider = await AddUserAsync((nameof(Person), nameof(Person.LastName), AccessLevels.Inquiry));
+
+        var ssn = await As(viewer, sp => sp.GetRequiredService<RevealService>().RevealAsync<Person>(loaded.BorrowerId, nameof(Person.Ssn)));
+        Assert.Equal(loaded.Ssn, ssn);
+        await Assert.ThrowsAsync<FieldPermissionException>(() =>
+            As(outsider, sp => sp.GetRequiredService<RevealService>().RevealAsync<Person>(loaded.BorrowerId, nameof(Person.Ssn))));
+
+        var audit = await fixture.AsUser(System, (_, db) => db.AuditLogs.AsNoTracking()
+            .Where(a => a.TableName == "People" && a.RecordKey == loaded.BorrowerId.ToString() && a.Action == AuditActions.Reveal).ToListAsync());
+        var row = Assert.Single(audit);
+        Assert.Equal((viewer, nameof(Person.Ssn), (string?)null, (string?)null), (row.UserId, row.FieldName, row.OldValue, row.NewValue));
+    }
+
+    [Fact]
+    public async Task Changing_an_ssn_updates_its_fingerprint_and_refuses_one_already_on_file()
+    {
+        var first = await LoadLoanAsync();
+        var second = await LoadLoanAsync();
+        // Update on the SSN only: the fingerprint and last 4 change with it.
+        var user = await AddUserAsync((nameof(Person), nameof(Person.Ssn), AccessLevels.Update), (nameof(Person), nameof(Person.FirstName), AccessLevels.Inquiry));
+        var newSsn = NewSsn();
+
+        await As(user, async sp =>
+        {
+            var people = sp.GetRequiredService<PersonService>();
+            var person = (await people.GetAsync(first.BorrowerId))!;
+            await people.SaveAsync(person, new SecretChange(false, newSsn), SecretChange.None);
+            return 0;
+        });
+        var found = await As(user, sp => sp.GetRequiredService<PersonService>().SearchAsync(new(null, null, null, newSsn, null)));
+        Assert.Single(found, p => p.PersonId == first.BorrowerId && p.SsnLast4 == newSsn[^4..]);
+
+        var ex = await Assert.ThrowsAsync<ValidationException>(() => As(user, async sp =>
+        {
+            var people = sp.GetRequiredService<PersonService>();
+            await people.SaveAsync((await people.GetAsync(second.BorrowerId))!, new SecretChange(false, newSsn), SecretChange.None);
+            return 0;
+        }));
+        Assert.Contains("already has this SSN", ex.Message);
+    }
+
+    [Fact]
+    public async Task Marking_an_address_primary_unmarks_the_old_one()
+    {
+        var loaded = await LoadLoanAsync();
+        var user = await AddFullUserAsync(typeof(PersonAddress));
+        await As(user, async sp =>
+        {
+            await sp.GetRequiredService<PersonService>().SaveAddressAsync(new PersonAddress
+            {
+                PersonId = loaded.BorrowerId, AddressLine1 = "2 Second St", City = "Dallas", StateProvince = "TX", PostalCode = "75201", IsPrimary = true,
+            });
+            return 0;
+        });
+        var addresses = await fixture.AsUser(System, (_, db) => db.PersonAddresses.AsNoTracking().Where(a => a.PersonId == loaded.BorrowerId).ToListAsync());
+        Assert.Equal(2, addresses.Count);
+        Assert.Equal("2 Second St", Assert.Single(addresses, a => a.IsPrimary).AddressLine1);
+    }
+
+    [Fact]
+    public async Task Balances_and_due_dates_cannot_be_typed_over()
+    {
+        var loaded = await LoadLoanAsync();
+        var user = await AddUserAsync(
+            (nameof(Loan), nameof(Loan.PrincipalBalance), AccessLevels.Update), // capped to view only (Q-59)
+            (nameof(Loan), nameof(Loan.NextPaymentDueDate), AccessLevels.Update),
+            (nameof(Loan), nameof(Loan.LoanClosedDate), AccessLevels.Update));
+        Assert.Equal(AccessLevels.Inquiry, FieldCatalog.MaxAccess(nameof(Loan), nameof(Loan.PrincipalBalance)));
+
+        await As(user, async sp =>
+        {
+            var loans = sp.GetRequiredService<LoanService>();
+            var loan = (await loans.GetAsync(loaded.LoanId))!.Loan;
+            loan.PrincipalBalance = 1m;                         // ignored: view only
+            loan.NextPaymentDueDate = new DateOnly(2030, 1, 1); // ignored: view only
+            loan.LoanClosedDate = new DateOnly(2027, 1, 1);     // saved
+            await loans.SaveAsync(loan);
+            return 0;
+        });
+        var saved = await GetLoanAsync(loaded.LoanId);
+        Assert.Equal((1000m, new DateOnly(2026, 11, 1), (DateOnly?)new DateOnly(2027, 1, 1)), (saved.PrincipalBalance, saved.NextPaymentDueDate, saved.LoanClosedDate));
+
+        // And going around the page doesn't work either: the save-time check refuses it.
+        await Assert.ThrowsAsync<FieldPermissionException>(() => fixture.AsUser(user, async db =>
+        {
+            (await db.Loans.SingleAsync(l => l.LoanId == loaded.LoanId)).PrincipalBalance = 1m;
+            await db.SaveChangesAsync();
+        }));
+    }
+
+    [Fact]
+    public async Task A_status_change_records_its_date()
+    {
+        var loaded = await LoadLoanAsync();
+        var user = await AddUserAsync((nameof(Loan), nameof(Loan.LoanStatus), AccessLevels.Update));
+        await As(user, async sp =>
+        {
+            var loans = sp.GetRequiredService<LoanService>();
+            var loan = (await loans.GetAsync(loaded.LoanId))!.Loan;
+            loan.LoanStatus = LoanStatuses.Closed;
+            await loans.SaveAsync(loan);
+            return 0;
+        });
+        var saved = await GetLoanAsync(loaded.LoanId);
+        Assert.Equal((LoanStatuses.Closed, DateOnly.FromDateTime(DateTime.UtcNow)), (saved.LoanStatus, saved.LoanStatusDate));
+    }
+
+    [Fact]
+    public async Task Ach_sign_up_takes_the_discount_off_and_leaving_puts_it_back()
+    {
+        var loaded = await LoadLoanAsync(rate: 5m);
+        var user = await AddUserAsync(
+            (nameof(Loan), nameof(Loan.PaymentMethod), AccessLevels.Update),
+            (nameof(Loan), nameof(Loan.AchRoutingNumber), AccessLevels.Update),
+            (nameof(Loan), nameof(Loan.AchAccountNumber), AccessLevels.Update));
+
+        async Task Do(Func<LoanService, Loan, Task> action) => await As(user, async sp =>
+        {
+            var loans = sp.GetRequiredService<LoanService>();
+            await action(loans, (await loans.GetAsync(loaded.LoanId))!.Loan);
+            return 0;
+        });
+
+        await Do((s, l) => s.SignUpAchAsync(l.LoanId, l.RowVersion, "021000021", "123456789012"));
+        var onAch = await GetLoanAsync(loaded.LoanId);
+        Assert.Equal((PaymentMethods.Ach, 4.75m, 0.25m, "021000021"), (onAch.PaymentMethod, onAch.CurrentInterestRate, onAch.AchRateDiscountApplied, onAch.AchRoutingNumber));
+
+        // New bank details don't take the discount off twice.
+        await Do((s, l) => s.SignUpAchAsync(l.LoanId, l.RowVersion, "011000015", "999988887777"));
+        Assert.Equal(4.75m, (await GetLoanAsync(loaded.LoanId)).CurrentInterestRate);
+
+        await Do((s, l) => s.LeaveAchAsync(l.LoanId, l.RowVersion));
+        var offAch = await GetLoanAsync(loaded.LoanId);
+        Assert.Equal((PaymentMethods.PaperBill, 5m, 0m, (string?)null, (byte[]?)null),
+            (offAch.PaymentMethod, offAch.CurrentInterestRate, offAch.AchRateDiscountApplied, offAch.AchRoutingNumber, offAch.AchAccountNumber));
+
+        // Without Update on the bank details, sign-up is refused.
+        var viewer = await AddUserAsync((nameof(Loan), nameof(Loan.PaymentMethod), AccessLevels.Update));
+        await Assert.ThrowsAsync<FieldPermissionException>(() => As(viewer, async sp =>
+        {
+            var loans = sp.GetRequiredService<LoanService>();
+            var l = (await loans.GetAsync(loaded.LoanId))!.Loan;
+            await loans.SignUpAchAsync(l.LoanId, l.RowVersion, "021000021", "123456789012");
+            return 0;
+        }));
+    }
+
+    [Fact]
+    public async Task The_discount_never_takes_the_rate_below_zero()
+    {
+        var loaded = await LoadLoanAsync(rate: 0.1m);
+        var user = await AddFullUserAsync(typeof(Loan));
+        await As(user, async sp =>
+        {
+            var loans = sp.GetRequiredService<LoanService>();
+            var l = (await loans.GetAsync(loaded.LoanId))!.Loan;
+            await loans.SignUpAchAsync(l.LoanId, l.RowVersion, "021000021", "123456789012");
+            return 0;
+        });
+        var loan = await GetLoanAsync(loaded.LoanId);
+        Assert.Equal((0m, 0.1m), (loan.CurrentInterestRate, loan.AchRateDiscountApplied)); // only 0.1% could come off, so only 0.1% goes back
+    }
+
+    [Fact]
+    public async Task A_new_payment_term_follows_program_limits_and_can_be_made_current()
+    {
+        var loaded = await LoadLoanAsync();
+        var user = await AddFullUserAsync(typeof(PaymentTerm), typeof(Loan));
+
+        var tooSmall = await Assert.ThrowsAsync<ValidationException>(() => As(user, async sp =>
+        {
+            var terms = sp.GetRequiredService<PaymentTermService>();
+            var loan = (await terms.GetAsync(loaded.LoanId))!;
+            return await terms.SaveAsync(new PaymentTerm
+            {
+                LoanId = loaded.LoanId, ExpectedPaymentAmount = 10m, NumberOfPayments = 200,
+                EffectiveDate = new(2027, 1, 1), FirstPaymentDueDate = new(2027, 1, 30),
+            }, makeCurrent: true, loan.LoanRowVersion);
+        }));
+        Assert.Equal(3, tooSmall.Problems.Count); // minimum payment, maximum term, day 1-28
+
+        var newId = await As(user, async sp =>
+        {
+            var terms = sp.GetRequiredService<PaymentTermService>();
+            var loan = (await terms.GetAsync(loaded.LoanId))!;
+            return await terms.SaveAsync(new PaymentTerm
+            {
+                LoanId = loaded.LoanId, ExpectedPaymentAmount = 75m, NumberOfPayments = 18,
+                EffectiveDate = new(2027, 1, 1), FirstPaymentDueDate = new(2027, 2, 1),
+            }, makeCurrent: true, loan.LoanRowVersion);
+        });
+        Assert.Equal(newId, (await GetLoanAsync(loaded.LoanId)).CurrentPaymentTermId);
+    }
+
+    [Fact]
+    public async Task Identity_theft_status_and_dates_agree_and_the_decider_is_recorded()
+    {
+        var loaded = await LoadLoanAsync();
+        var user = await AddFullUserAsync(typeof(Person), typeof(LoanParty));
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        async Task Save(string status, DateOnly? claimed, DateOnly? decided) => await As(user, async sp =>
+        {
+            var people = sp.GetRequiredService<PersonService>();
+            var p = (await people.GetAsync(loaded.BorrowerId))!;
+            (p.IdentityTheftStatus, p.IdentityTheftClaimedDate, p.IdentityTheftDecidedDate) = (status, claimed, decided);
+            await people.SaveAsync(p, SecretChange.None, SecretChange.None);
+            return 0;
+        });
+        Task<Person> Get() => fixture.AsUser(System, (_, db) => db.People.AsNoTracking().SingleAsync(p => p.PersonId == loaded.BorrowerId));
+
+        await Assert.ThrowsAsync<ValidationException>(() => Save(IdentityTheftStatuses.Claimed, null, null));             // no claimed date
+        await Assert.ThrowsAsync<ValidationException>(() => Save(IdentityTheftStatuses.Claimed, today, today));          // undecided, yet a decided date
+        await Assert.ThrowsAsync<ValidationException>(() => Save(IdentityTheftStatuses.Confirmed, today, today.AddDays(-1))); // decided before claimed
+        await Assert.ThrowsAsync<ValidationException>(() => Save(IdentityTheftStatuses.None, today, null));              // no claim, yet a date
+
+        await Save(IdentityTheftStatuses.Claimed, today.AddDays(-5), null);
+        Assert.Null((await Get()).IdentityTheftDecidedByUserId);
+        await Save(IdentityTheftStatuses.Confirmed, today.AddDays(-5), today);
+        Assert.Equal((IdentityTheftStatuses.Confirmed, (int?)user), ((await Get()).IdentityTheftStatus, (await Get()).IdentityTheftDecidedByUserId));
+
+        // Which loans it covers is ticked per loan, and shows on the loan's people.
+        var party = Assert.Single(await As(user, sp => sp.GetRequiredService<PersonService>().LoansAsync(loaded.BorrowerId)));
+        await As(user, async sp => { await sp.GetRequiredService<PersonService>().SaveIdentityTheftLoansAsync(loaded.BorrowerId, new Dictionary<int, bool> { [party.LoanPartyId] = true }); return 0; });
+        var detail = await fixture.AsUser(System, (sp, _) => sp.GetRequiredService<LoanService>().GetAsync(loaded.LoanId));
+        Assert.Equal(IdentityTheftStatuses.Confirmed, detail!.Parties.Single(p => p.PersonId == loaded.BorrowerId).IdentityTheft);
+
+        // Only someone who may update the status can set it; the decider field itself can't be edited.
+        Assert.Equal(AccessLevels.Inquiry, FieldCatalog.MaxAccess(nameof(Person), nameof(Person.IdentityTheftDecidedByUserId)));
+    }
+
+    [Fact]
+    public async Task Notes_are_added_to_a_person_and_optionally_a_loan()
+    {
+        var loaded = await LoadLoanAsync();
+        var writer = await AddUserAsync(
+            (nameof(PersonNote), FieldCatalog.CreateField, AccessLevels.Update),
+            (nameof(PersonNote), nameof(PersonNote.NoteText), AccessLevels.Inquiry));
+        static PersonNoteService Notes(IServiceProvider sp) => sp.GetRequiredService<PersonNoteService>();
+
+        await As(writer, sp => Notes(sp).AddAsync(loaded.BorrowerId, null, "  Called borrower.\nLeft a voicemail.  "));
+        await As(writer, sp => Notes(sp).AddAsync(loaded.BorrowerId, loaded.LoanId, "Asked about the payoff."));
+
+        // Newest first, trimmed, line breaks kept, written by the signed-in user.
+        var forPerson = await As(writer, sp => Notes(sp).ForPersonAsync(loaded.BorrowerId));
+        Assert.Equal(["Asked about the payoff.", "Called borrower.\nLeft a voicemail."], forPerson.Select(n => n.NoteText));
+        Assert.All(forPerson, n => Assert.StartsWith("svc-", n.Author));
+        Assert.Null(forPerson[1].LoanNumber);
+
+        // Only the note tied to the loan shows on the loan.
+        var forLoan = Assert.Single(await As(writer, sp => Notes(sp).ForLoanAsync(loaded.LoanId)));
+        Assert.Equal("Asked about the payoff.", forLoan.NoteText);
+        Assert.Equal(loaded.BorrowerId, forLoan.PersonId);
+        Assert.NotNull(forLoan.LoanNumber);
+    }
+
+    [Fact]
+    public async Task Notes_are_checked_and_can_never_be_changed_or_deleted()
+    {
+        var loaded = await LoadLoanAsync();
+        var someoneElses = await LoadLoanAsync();
+        var writer = await AddFullUserAsync(typeof(PersonNote));
+        var reader = await AddUserAsync((nameof(PersonNote), nameof(PersonNote.NoteText), AccessLevels.Inquiry));
+        var outsider = await AddUserAsync((nameof(Person), nameof(Person.LastName), AccessLevels.Inquiry));
+        static PersonNoteService Notes(IServiceProvider sp) => sp.GetRequiredService<PersonNoteService>();
+
+        await Assert.ThrowsAsync<ValidationException>(() => As(writer, sp => Notes(sp).AddAsync(loaded.BorrowerId, null, "   ")));
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            As(writer, sp => Notes(sp).AddAsync(loaded.BorrowerId, null, new string('x', PersonNote.MaxLength + 1))));
+        await Assert.ThrowsAsync<ValidationException>(() => As(writer, sp => Notes(sp).AddAsync(loaded.BorrowerId, someoneElses.LoanId, "Wrong loan")));
+        await Assert.ThrowsAsync<FieldPermissionException>(() => As(reader, sp => Notes(sp).AddAsync(loaded.BorrowerId, null, "Not allowed")));
+        await Assert.ThrowsAsync<FieldPermissionException>(() => As(outsider, sp => Notes(sp).ForPersonAsync(loaded.BorrowerId)));
+
+        var noteId = await As(writer, sp => Notes(sp).AddAsync(loaded.BorrowerId, null, new string('x', PersonNote.MaxLength)));
+
+        // Even the user with the most access allowed can't edit or delete a note (Q-66).
+        await Assert.ThrowsAsync<FieldPermissionException>(() => fixture.AsUser(writer, async db =>
+        {
+            (await db.PersonNotes.SingleAsync(n => n.PersonNoteId == noteId)).NoteText = "Changed";
+            await db.SaveChangesAsync();
+        }));
+        await Assert.ThrowsAsync<FieldPermissionException>(() => fixture.AsUser(writer, async db =>
+        {
+            db.PersonNotes.Remove(await db.PersonNotes.SingleAsync(n => n.PersonNoteId == noteId));
+            await db.SaveChangesAsync();
+        }));
+        var kept = Assert.Single(await As(reader, sp => Notes(sp).ForPersonAsync(loaded.BorrowerId)));
+        Assert.Equal(PersonNote.MaxLength, kept.NoteText.Length);
+    }
+}

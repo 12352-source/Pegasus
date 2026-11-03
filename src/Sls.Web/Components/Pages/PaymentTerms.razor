@@ -1,0 +1,63 @@
+@page "/payment-terms"
+@page "/payment-terms/{LoanId:int}"
+@inherits MaintenancePage
+@using Sls.Application.Servicing
+@inject PaymentTermService Terms
+
+<PageTitle>Payment terms · Scholarship Loan Servicing</PageTitle>
+
+<h1>Payment terms</h1>
+
+@if (!Loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!CanViewPage)
+{
+    <p class="notice">You don't have access to any payment term fields. Ask an administrator if you need it.</p>
+}
+else
+{
+    <Feedback Error="@Error" Message="@Message" Problems="@Problems" />
+    <section class="panel">
+        <form class="toolbar" @onsubmit="FindAsync" @onsubmit:preventDefault>
+            <label>Loan number <input @bind="_loanNumber" inputmode="numeric" maxlength="8" class="short" /></label>
+            <button type="submit" class="primary">Show terms</button>
+        </form>
+        @if (_shownId is { } id)
+        {
+            <h2>Loan <a href="loans/@id">@_shownNumber</a></h2>
+            <PaymentTermsPanel LoanId="id" />
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public int? LoanId { get; set; }
+
+    protected override string PageName => "Payment Terms";
+
+    private string? _loanNumber, _shownNumber;
+    private int? _shownId;
+
+    protected override async Task LoadAsync()
+    {
+        if (LoanId is { } id) await ShowAsync(id);
+    }
+
+    private async Task FindAsync()
+    {
+        ClearFeedback();
+        if (string.IsNullOrWhiteSpace(_loanNumber)) return;
+        if (await Terms.FindLoanIdAsync(_loanNumber) is { } id) await ShowAsync(id);
+        else Error = $"There's no loan {_loanNumber.Trim()}.";
+    }
+
+    private async Task ShowAsync(int loanId)
+    {
+        var terms = await Terms.GetAsync(loanId);
+        _shownId = terms?.LoanId;
+        _shownNumber = terms?.LoanNumber;
+        if (terms is null) Error = "That loan isn't on file.";
+    }
+}

@@ -1,0 +1,63 @@
+{
+  "batchId": "SAMPLE-0001",
+  "loans": [
+    {
+      "sourceLoanId": "SAMPLE-LOAN-0001",
+      "lenderCode": "DEMO",
+      "loanTypeCode": "DEMOFIX",
+      "loanOpenDate": "2026-10-15",
+      "originalPrincipalAmount": 12500.00,
+      "principalBalance": 12500.00,
+      "interestStartDate": "2026-11-01",
+      "paymentTerm": { "expectedPaymentAmount": 132.50, "numberOfPayments": 120 },
+      "borrower": {
+        "firstName": "Maria", "middleInitial": "L", "lastName": "Garcia",
+        "dateOfBirth": "2001-04-17",
+        "ssn": "900000001",
+        "driverLicense": { "number": "G1234567", "state": "TX" },
+        "email": "maria@example.com",
+        "addresses": [
+          { "type": "MAILING", "countryCode": "US", "line1": "100 Main St", "line2": "Apt 4",
+            "city": "Austin", "stateProvince": "TX", "postalCode": "78701" }
+        ],
+        "phones": [ { "number": "+15125550100", "type": "M" } ]
+      },
+      "cosigner": null,
+      "references": [
+        { "firstName": "Ana", "lastName": "Lopez",
+          "addresses": [ { "type": "MAILING", "countryCode": "US", "line1": "9 Oak Ave", "city": "Dallas",
+                           "stateProvince": "TX", "postalCode": "75201" } ],
+          "phones": [ { "number": "+12145550123", "type": "H" } ] }
+      ]
+    },
+    {
+      "sourceLoanId": "SAMPLE-LOAN-0002",
+      "lenderCode": "DEMO",
+      "loanTypeCode": "DEMOVAR",
+      "loanOpenDate": "2026-10-20",
+      "originalPrincipalAmount": 8000.00,
+      "principalBalance": 8000.00,
+      "interestStartDate": "2026-10-31",
+      "paymentTerm": { "expectedPaymentAmount": 90.00, "numberOfPayments": 100 },
+      "borrower": {
+        "firstName": "James", "lastName": "Nguyen", "generationCode": "J",
+        "dateOfBirth": "2000-09-02",
+        "ssn": "900000002",
+        "addresses": [
+          { "type": "MAILING", "countryCode": "US", "line1": "22 Elm St", "city": "Houston",
+            "stateProvince": "TX", "postalCode": "77002-1234" }
+        ],
+        "phones": [ { "number": "+17135550188", "type": "M" } ]
+      },
+      "cosigner": {
+        "firstName": "Linh", "lastName": "Nguyen",
+        "ssn": "900000003",
+        "addresses": [
+          { "type": "MAILING", "countryCode": "US", "line1": "22 Elm St", "city": "Houston",
+            "stateProvince": "TX", "postalCode": "77002-1234" }
+        ]
+      },
+      "references": []
+    }
+  ]
+}

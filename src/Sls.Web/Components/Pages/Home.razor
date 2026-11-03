@@ -1,0 +1,29 @@
+@page "/"
+@inject IFieldPermissionService Permissions
+
+<PageTitle>Home · Scholarship Loan Servicing</PageTitle>
+
+<h1>Welcome</h1>
+
+@if (_permissions is not null)
+{
+    <p>These are the pages your permissions give you access to. Pages are built in Phase 3 onward.</p>
+    <ul class="page-list">
+        @foreach (var pageName in FieldCatalog.Entities.Select(e => e.Page).Distinct())
+        {
+            var visible = _permissions.CanViewPage(pageName);
+            <li class="@(visible ? null : "muted")">@pageName @(visible ? "" : "— no access")</li>
+        }
+    </ul>
+    @if (_permissions.IsAdmin)
+    {
+        <p>You are an administrator: use <a href="users">Users</a> to give people access.</p>
+    }
+}
+
+@code {
+    private PermissionSet? _permissions;
+
+    protected override async Task OnInitializedAsync() =>
+        _permissions = await Permissions.GetForCurrentUserAsync();
+}

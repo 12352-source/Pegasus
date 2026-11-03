@@ -1,0 +1,37 @@
+using Microsoft.Extensions.DependencyInjection;
+using Sls.Application.Editing;
+using Sls.Application.LoanLoad;
+using Sls.Application.Reference;
+using Sls.Application.Security;
+using Sls.Application.Servicing;
+using Sls.Infrastructure;
+
+namespace Sls.Application;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddSlsApplication(this IServiceCollection services)
+    {
+        services.AddScoped<IFieldPermissionService, FieldPermissionService>();
+        services.AddScoped<SaveAllowances>();
+        services.AddScoped<ISaveChangesGuard, PermissionGuard>();
+        services.AddScoped<UserAdminService>();
+        services.AddScoped<AuditHistoryService>();
+        services.AddScoped<LenderService>();
+        services.AddScoped<LoanProgramService>();
+        services.AddSingleton<FieldHelpCache>();
+        services.AddScoped<FieldHelpService>();
+        services.AddScoped<VariableRateService>();
+        services.AddScoped<LoanLoadService>();
+        services.AddScoped<ApiClientService>();
+        services.AddScoped<RevealService>();
+        services.AddScoped<PersonService>();
+        services.AddScoped<PersonNoteService>();
+        services.AddScoped<LoanService>();
+        services.AddScoped<PaymentTermService>();
+        services.AddSingleton<BusinessClock>();
+        services.AddScoped<PaymentService>();
+        services.AddScoped<AccrualService>();
+        return services;
+    }
+}

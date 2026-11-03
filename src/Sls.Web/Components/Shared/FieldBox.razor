@@ -1,0 +1,38 @@
+@* One labelled field on a detail form. Hidden when the user has N on it; the input is told it's
+   read-only (context = true) when they have I. Use readonly on text inputs, disabled on selects
+   and checkboxes. *@
+
+@if (Access.Visible(Field))
+{
+    <label class="@(Check ? "check" : null)">
+        @if (Check)
+        {
+            @ChildContent(!Access.Editable(Field))
+            @(Label ?? FieldCatalog.Humanize(Field))
+            <HelpTip Entity="@Access.Entity" Field="@Field" />
+        }
+        else
+        {
+            <span>@(Label ?? FieldCatalog.Humanize(Field))@if (Required && Access.Editable(Field))
+                {
+                    <span aria-hidden="true"> *</span><span class="visually-hidden"> (required)</span>
+                }<HelpTip Entity="@Access.Entity" Field="@Field" /></span>
+            @ChildContent(!Access.Editable(Field))
+        }
+        @if (Hint is not null)
+        {
+            <span class="field-hint">@Hint</span>
+        }
+    </label>
+}
+
+@code {
+    [CascadingParameter] public EditAccess Access { get; set; } = null!;
+    [Parameter, EditorRequired] public string Field { get; set; } = "";
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public string? Hint { get; set; }
+    [Parameter] public bool Required { get; set; }
+    /// <summary>Checkbox layout: box first, then the label.</summary>
+    [Parameter] public bool Check { get; set; }
+    [Parameter, EditorRequired] public RenderFragment<bool> ChildContent { get; set; } = null!;
+}

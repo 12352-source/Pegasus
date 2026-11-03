@@ -1,0 +1,200 @@
+@page "/payments"
+@page "/payments/{LoanId:int}"
+@inherits MaintenancePage
+@using Sls.Application.Servicing
+@inject PaymentService PaymentData
+@inject PaymentTermService Terms
+@inject LoanService LoanData
+@inject BusinessClock Business
+
+<PageTitle>Payments · Scholarship Loan Servicing</PageTitle>
+
+<h1>Payments</h1>
+
+@if (!Loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!CanViewPage)
+{
+    <p class="notice">You don't have access to any payment fields. Ask an administrator if you need it.</p>
+}
+else
+{
+    <Feedback Error="@Error" Message="@Message" Problems="@Problems" />
+    <section class="panel">
+        <form class="toolbar" @onsubmit="FindAsync" @onsubmit:preventDefault>
+            <label>Loan number <input @bind="_loanNumber" inputmode="numeric" maxlength="8" class="short" /></label>
+            <button type="submit" class="primary">Show payments</button>
+        </form>
+
+        @if (_loan is { } loan)
+        {
+            <h2>Loan <a href="loans/@loan.LoanId">@loan.LoanNumber</a> <span class="hint">· @loan.LoanStatus</span></h2>
+            <dl class="facts">
+                <dt>Principal balance</dt><dd>@loan.PrincipalBalance.ToString("C")</dd>
+                <dt>Interest accrued</dt><dd>@loan.InterestAccrued.ToString("0.000000") <span class="hint">through @(loan.LastAccrualDate?.ToString("yyyy-MM-dd") ?? "— (not started)")</span></dd>
+                <dt>Late fees owed</dt><dd>@((loan.LateFeeAssessed - loan.LateFeePaid).ToString("C"))</dd>
+                <dt>Next payment due</dt><dd>@loan.NextPaymentDueDate.ToString("yyyy-MM-dd") <span class="hint">@(loan.PartialPaymentAmount > 0 ? $"({loan.PartialPaymentAmount:C} paid toward it)" : "")</span></dd>
+            </dl>
+
+            @if (Perms.CanCreate(nameof(Payment)) && loan.LoanStatus == LoanStatuses.Active)
+            {
+                <h3>Post a payment</h3>
+                <div class="form fields">
+                    <label><span>Amount ($)<HelpTip Entity="@nameof(Payment)" Field="@nameof(Payment.TotalAmount)" /></span><input type="number" step="0.01" min="0.01" @bind="_amount" class="short" /></label>
+                    <label><span>Effective date<HelpTip Entity="@nameof(Payment)" Field="@nameof(Payment.EffectiveDate)" /></span><input type="date" @bind="_effective" @bind:after="QuoteAsync" max="@Business.Today.ToString("yyyy-MM-dd")" />
+                        <span class="field-hint">The day it counts for interest. It pays interest through the day before.</span></label>
+                    <label><span>Source<HelpTip Entity="@nameof(Payment)" Field="@nameof(Payment.PaymentSource)" /></span>
+                        <select @bind="_source">
+                            <option value="@PaymentSources.Check">Check</option>
+                            <option value="@PaymentSources.Ach">ACH</option>
+                            <option value="@PaymentSources.Other">Other</option>
+                        </select>
+                    </label>
+                    <button type="button" class="primary" @onclick="PostAsync">Post payment</button>
+                </div>
+                @if (_payoff is { } payoff)
+                {
+                    <p class="hint">Payoff on @_effective.ToString("yyyy-MM-dd"): <strong>@payoff.ToString("C")</strong>. A payment can't be more than this.
+                        <button type="button" class="link" @onclick="() => _amount = payoff">Use payoff amount</button></p>
+                }
+                @if (_effective <= loan.LastAccrualDate)
+                {
+                    <p class="notice">This date is in the past: interest from @_effective.ToString("yyyy-MM-dd") on, and any later payments, will be recalculated.</p>
+                }
+            }
+
+            <h3>Payments</h3>
+            @if (_payments.Count == 0)
+            {
+                <p class="hint">No payments yet.</p>
+            }
+            else
+            {
+                <table class="grid">
+                    <thead>
+                        <tr>
+                            <th scope="col">Effective</th><th scope="col">Posted</th><th scope="col">Source</th>
+                            <th scope="col" class="num">Interest</th><th scope="col" class="num">Late fee</th><th scope="col" class="num">Principal</th>
+                            <th scope="col" class="num">Total</th><th scope="col">Due date moved</th><th scope="col"><span class="visually-hidden">Reverse</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var p in _payments)
+                        {
+                            <tr class="@(p.IsReversed ? "reversed" : null)">
+                                <td class="nowrap">@p.EffectiveDate.ToString("yyyy-MM-dd")</td>
+                                <td class="nowrap">@p.ProcessedDate.ToString("yyyy-MM-dd")</td>
+                                <td>@SourceName(p.PaymentSource)</td>
+                                <td class="num">@p.InterestAmount.ToString("C")</td>
+                                <td class="num">@p.LateFeeAmount.ToString("C")</td>
+                                <td class="num">@p.PrincipalAmount.ToString("C")</td>
+                                <td class="num">@p.TotalAmount.ToString("C")</td>
+                                <td class="nowrap">@(p.MonthsAdvanced == 0 ? "—" : $"{p.DueDateBefore:yyyy-MM-dd} → {p.DueDateAfter:yyyy-MM-dd}")</td>
+                                <td class="nowrap">
+                                    @if (p.IsReversed)
+                                    {
+                                        <span class="warn">Reversed</span>
+                                    }
+                                    else if (Perms.CanUpdate(nameof(Payment), nameof(Payment.IsReversed)))
+                                    {
+                                        @if (_confirmReverse == p.PaymentId)
+                                        {
+                                            <button type="button" class="small danger" @onclick="() => ReverseAsync(p)">Yes, reverse</button>
+                                            <button type="button" class="small" @onclick="() => _confirmReverse = null">No</button>
+                                        }
+                                        else
+                                        {
+                                            <button type="button" class="small" @onclick="() => _confirmReverse = p.PaymentId">Reverse</button>
+                                        }
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <p class="hint">Payments are never edited or deleted. A reversed one stays here for the record; later payments are recalculated.</p>
+            }
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public int? LoanId { get; set; }
+
+    protected override string PageName => "Payments";
+
+    private string? _loanNumber;
+    private Loan? _loan;
+    private List<Payment> _payments = [];
+    private decimal _amount;
+    private DateOnly _effective;
+    private string _source = PaymentSources.Check;
+    private decimal? _payoff;
+    private int? _confirmReverse;
+
+    protected override async Task LoadAsync()
+    {
+        _effective = Business.Today;
+        if (LoanId is { } id) await ShowAsync(id);
+    }
+
+    private async Task FindAsync()
+    {
+        ClearFeedback();
+        if (string.IsNullOrWhiteSpace(_loanNumber)) return;
+        if (await Terms.FindLoanIdAsync(_loanNumber) is { } id) await ShowAsync(id);
+        else Error = $"There's no loan {_loanNumber.Trim()}.";
+    }
+
+    private async Task ShowAsync(int loanId)
+    {
+        _loan = (await LoanData.GetAsync(loanId))?.Loan;
+        if (_loan is null)
+        {
+            Error = "That loan isn't on file.";
+            return;
+        }
+        _loanNumber = _loan.LoanNumber;
+        _payments = await PaymentData.ListAsync(loanId);
+        _confirmReverse = null;
+        await QuoteAsync();
+    }
+
+    private async Task QuoteAsync()
+    {
+        _payoff = null;
+        if (_loan is not { LoanStatus: LoanStatuses.Active } || _effective > Business.Today || _effective < _loan.LoanOpenDate) return;
+        try { _payoff = await PaymentData.PayoffAsync(_loan.LoanId, _effective); }
+        catch (Sls.Application.Editing.ValidationException ex) { Error = ex.Message; }
+    }
+
+    private async Task PostAsync()
+    {
+        var loan = _loan!;
+        if (await Run(() => PaymentData.PostAsync(loan.LoanId, loan.RowVersion, _amount, _effective, _source)))
+        {
+            var amount = _amount;
+            _amount = 0;
+            await ShowAsync(loan.LoanId);
+            Message = $"Payment of {amount:C} posted.";
+        }
+    }
+
+    private async Task ReverseAsync(Payment p)
+    {
+        if (await Run(() => PaymentData.ReverseAsync(p.PaymentId, p.RowVersion)))
+        {
+            await ShowAsync(p.LoanId);
+            Message = "Payment reversed. The loan's balances and any later payments have been recalculated.";
+        }
+    }
+
+    private static string SourceName(string source) => source switch
+    {
+        PaymentSources.Ach => "ACH",
+        PaymentSources.Check => "Check",
+        _ => "Other",
+    };
+}

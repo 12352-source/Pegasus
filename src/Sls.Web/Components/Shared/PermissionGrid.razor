@@ -1,0 +1,91 @@
+@* N / I / U for every field, grouped by entity. Edits Values in place. Options above a field's
+   maximum (e.g. U on a system-calculated field) are disabled. *@
+
+<div class="perm-grid">
+    @foreach (var group in FieldCatalog.Entities.GroupBy(e => e.Page))
+    {
+        <h4>@group.Key page</h4>
+        @foreach (var entity in group)
+        {
+            <details>
+                <summary>
+                    <span class="entity">@entity.Label</span>
+                    <span class="counts">@Summary(entity)</span>
+                </summary>
+                <table class="grid perm">
+                    <thead>
+                        <tr>
+                            <th scope="col">Field</th>
+                            @foreach (var level in Levels)
+                            {
+                                <th scope="col" title="@LevelNames[level]">@level</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!ReadOnly)
+                        {
+                            <tr class="set-all">
+                                <td>Set every field to</td>
+                                @foreach (var level in Levels)
+                                {
+                                    <td><button type="button" class="small" @onclick="() => SetAll(entity, level)"
+                                                aria-label="@($"Set every {entity.Label} field to {LevelNames[level]}")">@level</button></td>
+                                }
+                            </tr>
+                        }
+                        @foreach (var field in entity.Fields)
+                        {
+                            var key = new FieldKey(field.Entity, field.Field);
+                            var current = Get(key);
+                            <tr>
+                                <th scope="row" class="field">@field.Label</th>
+                                @foreach (var level in Levels)
+                                {
+                                    var allowed = PermissionSet.Rank(level) <= PermissionSet.Rank(field.MaxAccess);
+                                    <td>
+                                        <input type="radio" name="@($"{field.Entity}.{field.Field}")"
+                                               checked="@(current == level)" disabled="@(ReadOnly || !allowed)"
+                                               title="@(allowed ? LevelNames[level] : "Not available for this field")"
+                                               aria-label="@($"{field.Label}: {LevelNames[level]}")"
+                                               @onchange="() => Values[key] = level" />
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </details>
+        }
+    }
+</div>
+
+@code {
+    private static readonly string[] Levels = [AccessLevels.None, AccessLevels.Inquiry, AccessLevels.Update];
+
+    private static readonly Dictionary<string, string> LevelNames = new()
+    {
+        [AccessLevels.None] = "No access",
+        [AccessLevels.Inquiry] = "Inquiry (view only)",
+        [AccessLevels.Update] = "Update",
+    };
+
+    [Parameter, EditorRequired] public Dictionary<FieldKey, string> Values { get; set; } = [];
+    [Parameter] public bool ReadOnly { get; set; }
+
+    private string Get(FieldKey key) => Values.GetValueOrDefault(key, AccessLevels.None);
+
+    private void SetAll(CatalogEntity entity, string level)
+    {
+        // Each field gets the requested level, or its maximum if that is lower.
+        foreach (var field in entity.Fields)
+            Values[new FieldKey(field.Entity, field.Field)] =
+                PermissionSet.Rank(level) <= PermissionSet.Rank(field.MaxAccess) ? level : field.MaxAccess;
+    }
+
+    private string Summary(CatalogEntity entity)
+    {
+        var counts = entity.Fields.GroupBy(f => Get(new FieldKey(f.Entity, f.Field))).ToDictionary(g => g.Key, g => g.Count());
+        return $"U {counts.GetValueOrDefault(AccessLevels.Update)} · I {counts.GetValueOrDefault(AccessLevels.Inquiry)} · N {counts.GetValueOrDefault(AccessLevels.None)}";
+    }
+}

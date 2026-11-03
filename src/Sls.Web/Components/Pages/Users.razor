@@ -1,0 +1,147 @@
+@page "/users"
+@attribute [Authorize(Policy = SlsPolicies.Admin)]
+@inject UserAdminService Admin
+@inject Sls.Infrastructure.ICurrentUser CurrentUser
+
+<PageTitle>Users · Scholarship Loan Servicing</PageTitle>
+
+<h1>Users</h1>
+<Feedback Error="@_error" Message="@_message" />
+
+<div class="split">
+    <section class="panel">
+        <h2>People with access</h2>
+        <table class="grid selectable">
+            <thead><tr><th scope="col">Name</th><th scope="col">Sign-in name</th><th scope="col">Active</th><th scope="col">Admin</th></tr></thead>
+            <tbody>
+                @foreach (var user in _users)
+                {
+                    <tr class="@(user.UserId == _selected?.UserId ? "selected" : null)">
+                        <td><button type="button" class="link" @onclick="() => SelectAsync(user)">@user.DisplayName</button></td>
+                        <td>@user.AdLogin</td>
+                        <td>@(user.IsActive ? "Yes" : "No")</td>
+                        <td>@(user.IsAdmin ? "Yes" : "")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <h2>Add a user</h2>
+        <div class="form">
+            <label><span>Sign-in name<HelpTip Entity="@nameof(AppUser)" Field="@nameof(AppUser.AdLogin)" /></span> <input @bind="_newLogin" placeholder="name@nelnet.net" /></label>
+            <label><span>Display name<HelpTip Entity="@nameof(AppUser)" Field="@nameof(AppUser.DisplayName)" /></span> <input @bind="_newName" /></label>
+            <label class="check"><input type="checkbox" @bind="_newIsAdmin" /> Administrator<HelpTip Entity="@nameof(AppUser)" Field="@nameof(AppUser.IsAdmin)" /></label>
+            <button type="button" class="primary" @onclick="AddAsync">Add user</button>
+        </div>
+        <p class="hint">New users start with no access to any field. Apply a template or set fields, then save.</p>
+    </section>
+
+    @if (_selected is not null)
+    {
+        <section class="panel wide">
+            <h2>@_selected.DisplayName</h2>
+            <p class="hint">@_selected.AdLogin</p>
+            <div class="form">
+                <label><span>Display name<HelpTip Entity="@nameof(AppUser)" Field="@nameof(AppUser.DisplayName)" /></span> <input @bind="_editName" /></label>
+                <label class="check"><input type="checkbox" @bind="_editActive" disabled="@IsSelf" /> Active<HelpTip Entity="@nameof(AppUser)" Field="@nameof(AppUser.IsActive)" /></label>
+                <label class="check"><input type="checkbox" @bind="_editAdmin" disabled="@IsSelf" /> Administrator<HelpTip Entity="@nameof(AppUser)" Field="@nameof(AppUser.IsAdmin)" /></label>
+                <button type="button" @onclick="SaveUserAsync">Save user</button>
+            </div>
+
+            <h3>Field permissions</h3>
+            @if (IsSelf)
+            {
+                <p class="notice">You can't change your own permissions. Another administrator has to.</p>
+            }
+            else
+            {
+                <div class="toolbar">
+                    <label>
+                        Template
+                        <select @bind="_templateId">
+                            <option value="0">Choose a template…</option>
+                            @foreach (var t in _templates)
+                            {
+                                <option value="@t.PermissionTemplateId">@t.Name</option>
+                            }
+                        </select>
+                    </label>
+                    <button type="button" @onclick="ApplyTemplateAsync" disabled="@(_templateId == 0)">Apply template</button>
+                    <button type="button" class="primary" @onclick="SavePermissionsAsync">Save permissions</button>
+                </div>
+                <p class="hint">Applying a template replaces the grid below. Nothing changes until you save.</p>
+            }
+            <PermissionGrid Values="_permissions" ReadOnly="IsSelf" />
+        </section>
+    }
+</div>
+
+@code {
+    private List<UserSummary> _users = [];
+    private List<TemplateSummary> _templates = [];
+    private UserSummary? _selected;
+    private Dictionary<FieldKey, string> _permissions = [];
+    private string? _error, _message;
+
+    private string _newLogin = "", _newName = "";
+    private bool _newIsAdmin;
+    private string _editName = "";
+    private bool _editActive, _editAdmin;
+    private int _templateId;
+
+    private bool IsSelf => _selected?.UserId == CurrentUser.UserId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _users = await Admin.ListUsersAsync();
+        _templates = await Admin.ListTemplatesAsync();
+    }
+
+    private async Task SelectAsync(UserSummary user)
+    {
+        _selected = user;
+        _editName = user.DisplayName;
+        _editActive = user.IsActive;
+        _editAdmin = user.IsAdmin;
+        _templateId = 0;
+        _permissions = await Admin.GetUserPermissionsAsync(user.UserId);
+        _error = _message = null;
+    }
+
+    private Task AddAsync() => Run(async () =>
+    {
+        var id = await Admin.AddUserAsync(_newLogin, _newName, _newIsAdmin);
+        _users = await Admin.ListUsersAsync();
+        await SelectAsync(_users.Single(u => u.UserId == id));
+        _message = $"Added {_selected!.DisplayName}.";
+        _newLogin = _newName = "";
+        _newIsAdmin = false;
+    });
+
+    private Task SaveUserAsync() => Run(async () =>
+    {
+        await Admin.UpdateUserAsync(_selected!.UserId, _editName, _editActive, _editAdmin);
+        _users = await Admin.ListUsersAsync();
+        _selected = _users.Single(u => u.UserId == _selected.UserId);
+        _message = "User saved.";
+    });
+
+    private Task ApplyTemplateAsync() => Run(async () =>
+    {
+        _permissions = await Admin.GetTemplatePermissionsAsync(_templateId);
+        _message = $"Template applied to the grid. Select Save permissions to keep it.";
+    });
+
+    private Task SavePermissionsAsync() => Run(async () =>
+    {
+        await Admin.SaveUserPermissionsAsync(_selected!.UserId, _permissions);
+        _message = "Permissions saved. They take effect within a minute.";
+    });
+
+    private async Task Run(Func<Task> action)
+    {
+        _error = _message = null;
+        try { await action(); }
+        catch (Exception ex) when (ex is ArgumentException or FieldPermissionException) { _error = ex.Message; }
+    }
+}

@@ -1,0 +1,41 @@
+@inherits LayoutComponentBase
+@using Sls.Application.Reference
+@inject IConfiguration Configuration
+@inject FieldHelpService FieldHelp
+
+<div class="shell">
+    <header class="topbar">
+        <a class="brand" href="">Scholarship Loan Servicing</a>
+        <AuthorizeView>
+            <span class="who">
+                @context.User.FindFirst(SlsClaims.DisplayName)?.Value
+                @if (Configuration.UsesEntraId())
+                {
+                    <a href="MicrosoftIdentity/Account/SignOut">Sign out</a>
+                }
+                else if (Configuration.UsesDevelopmentSignIn())
+                {
+                    <span class="dev-badge" title="Development sign-in: you are signed in as your Windows account">dev sign-in</span>
+                }
+                @* Windows sign-in: the browser signs in with the Windows account; there's nothing to sign out of. *@
+            </span>
+        </AuthorizeView>
+    </header>
+    <NavMenu />
+    <main class="content">
+        <CascadingValue Value="_help">
+            @Body
+        </CascadingValue>
+    </main>
+</div>
+
+<div id="blazor-error-ui" data-nosnippet>
+    Something went wrong. <a href="." class="reload">Reload</a>
+</div>
+
+@code {
+    // Help bubble text for every page's fields (Q-67). Pages show no bubbles until it has loaded.
+    private FieldHelpTexts _help = FieldHelpTexts.None;
+
+    protected override async Task OnInitializedAsync() => _help = await FieldHelp.GetAsync();
+}

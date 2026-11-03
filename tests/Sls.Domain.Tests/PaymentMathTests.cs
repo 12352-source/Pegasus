@@ -1,0 +1,63 @@
+using Sls.Domain;
+
+namespace Sls.Domain.Tests;
+
+public class PaymentMathTests
+{
+    [Fact]
+    public void Daily_interest_uses_365_or_366_days()
+    {
+        // $10,000 at 3.65%: exactly $1.00 a day in a 365-day year.
+        Assert.Equal(1.000000m, InterestMath.DailyInterest(10_000m, 3.65m, new DateOnly(2026, 3, 1)));
+        // The same loan in a leap year: 365 / 366 dollars a day.
+        Assert.Equal(0.997268m, InterestMath.DailyInterest(10_000m, 3.65m, new DateOnly(2028, 3, 1)));
+        // 31 Dec 2027 (365-day year) and 1 Jan 2028 (366) straddle the boundary.
+        Assert.Equal(365, InterestMath.DaysInYear(new DateOnly(2027, 12, 31)));
+        Assert.Equal(366, InterestMath.DaysInYear(new DateOnly(2028, 1, 1)));
+    }
+
+    [Fact]
+    public void Daily_interest_is_kept_to_6_decimals()
+    {
+        // 12,500 × 5.125% ÷ 365 = 1.755136986…
+        Assert.Equal(1.755137m, InterestMath.DailyInterest(12_500m, 5.125m, new DateOnly(2026, 11, 1)));
+    }
+
+    [Theory]
+    [InlineData("12.345", "12.35")] // half up (Q-62)
+    [InlineData("12.344999", "12.34")]
+    [InlineData("12.335", "12.34")]
+    public void Cents_round_half_up(string value, string expected) =>
+        Assert.Equal(decimal.Parse(expected), InterestMath.ToCents(decimal.Parse(value)));
+
+    [Fact]
+    public void A_payment_pays_interest_then_late_fees_then_principal()
+    {
+        Assert.Equal(new PaymentSplit(12.35m, 15m, 72.65m), PaymentSplit.Apply(100m, 12.345m, 15m, 1000m));
+        Assert.Equal(new PaymentSplit(10m, 0m, 0m), PaymentSplit.Apply(10m, 12.345m, 15m, 1000m));   // not even all the interest
+        Assert.Equal(new PaymentSplit(12.35m, 7.65m, 0m), PaymentSplit.Apply(20m, 12.345m, 15m, 1000m)); // part of the fee
+    }
+
+    [Fact]
+    public void A_payment_can_be_the_payoff_but_not_more()
+    {
+        Assert.Equal(1027.35m, PaymentSplit.Payoff(12.345m, 15m, 1000m));
+        Assert.Equal(new PaymentSplit(12.35m, 15m, 1000m), PaymentSplit.Apply(1027.35m, 12.345m, 15m, 1000m));
+        var ex = Assert.Throws<PaymentTooLargeException>(() => PaymentSplit.Apply(1027.36m, 12.345m, 15m, 1000m));
+        Assert.Equal(1027.35m, ex.Payoff);
+    }
+
+    /// <summary>The worked example in docs/02-data-model.md: scheduled $100, on-time 90%, so the threshold is $90.</summary>
+    [Theory]
+    [InlineData("2026-03-01", "0", "150", "2026-04-01", "50", 1)]
+    [InlineData("2026-04-01", "50", "45", "2026-05-01", "0", 1)]
+    [InlineData("2026-05-01", "0", "50", "2026-05-01", "50", 0)]
+    [InlineData("2026-05-01", "50", "50", "2026-06-01", "0", 1)]
+    [InlineData("2026-06-01", "0", "190", "2026-08-01", "0", 2)]
+    [InlineData("2026-08-01", "0", "300", "2026-11-01", "0", 3)]
+    public void Due_dates_follow_the_worked_example(string due, string partial, string payment, string newDue, string newPartial, int months)
+    {
+        var result = DueDateRules.Advance(DateOnly.Parse(due), decimal.Parse(partial), decimal.Parse(payment), 100m, 90m);
+        Assert.Equal((DateOnly.Parse(newDue), decimal.Parse(newPartial), months), (result.NextDueDate, result.PartialAfter, result.MonthsAdvanced));
+    }
+}

@@ -1,0 +1,289 @@
+@page "/variable-rates"
+@inherits MaintenancePage
+@using Sls.Application.Editing
+@using Sls.Application.Reference
+@inject VariableRateService Rates
+@inject AuditHistoryService History
+
+<PageTitle>Variable rates · Scholarship Loan Servicing</PageTitle>
+
+<h1>Variable rates</h1>
+
+@if (!Loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!CanViewPage)
+{
+    <p class="notice">You don't have access to any variable rate fields. Ask an administrator if you need it.</p>
+}
+else
+{
+    <Feedback Error="@Error" Message="@Message" Problems="@Problems" />
+
+    <div class="split">
+        <section class="panel">
+            <h2>Find a rate schedule</h2>
+            <div class="toolbar">
+                <label>Label <input type="search" @bind="_search" @bind:after="SearchAsync" /></label>
+                <button type="button" @onclick="SearchAsync">Search</button>
+                @if (Perms.CanCreate(nameof(VariableRateSchedule)))
+                {
+                    <button type="button" @onclick="New">New schedule</button>
+                }
+            </div>
+            <table class="grid selectable">
+                <thead>
+                    <tr>
+                        <th scope="col">Label</th>
+                        @if (Perms.CanView(nameof(VariableRateEntry), nameof(VariableRateEntry.Rate)))
+                        {
+                            <th scope="col">Current rate</th>
+                        }
+                        <th scope="col">Entries</th>
+                        <th scope="col">Loans</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Pager.Slice(_rows, _page))
+                    {
+                        <tr class="@(row.VariableRateScheduleId == _schedule?.VariableRateScheduleId && !_access.IsNew ? "selected" : null)">
+                            <td><button type="button" class="link" @onclick="() => SelectAsync(row.VariableRateScheduleId)">@row.Label</button></td>
+                            @if (Perms.CanView(nameof(VariableRateEntry), nameof(VariableRateEntry.Rate)))
+                            {
+                                <td>@(row.OpenEndedRate is { } rate ? $"{rate:0.000###}%" : "—")</td>
+                            }
+                            <td>@row.EntryCount</td>
+                            <td>@row.LoanCount</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (_rows.Count == 0)
+            {
+                <p class="hint">No rate schedules found.</p>
+            }
+            <Pager Total="_rows.Count" @bind-Page="_page" />
+        </section>
+
+        @if (_schedule is not null)
+        {
+            <section class="panel wide">
+                <h2>@(_access.IsNew ? "New rate schedule" : _schedule.Label)</h2>
+                <TabStrip Tabs="@(_access.IsNew ? NewTabs : AllTabs)" Selected="@_tab" SelectedChanged="SelectTabAsync" Id="schedule" Label="Rate schedule">
+
+                @if (_tab == DetailsTab)
+                {
+                    <CascadingValue Value="_access">
+                        <div class="form fields">
+                            <FieldBox Field="@nameof(VariableRateSchedule.Label)" Required="true" Hint="e.g. SOFR 30-day + 2%">
+                                <input @bind="_schedule.Label" readonly="@context" maxlength="50" class="long" />
+                            </FieldBox>
+                            @if (!_access.IsNew && Perms.CanView(nameof(VariableRateSchedule), nameof(VariableRateSchedule.VariableRateScheduleId)))
+                            {
+                                <label>
+                                    <span>Schedule ID</span>
+                                    <input value="@_schedule.VariableRateScheduleId" readonly class="long" />
+                                    <span class="field-hint">The ID variable-rate loans in the loan file refer to</span>
+                                </label>
+                            }
+                        </div>
+                    </CascadingValue>
+
+                    <h3>Rates</h3>
+                    <p class="hint">
+                        Entries run back to back, with no gaps or overlaps. The last one can be left without an end date.
+                        To change the rate going forward, give the current entry an end date, add an entry starting the next day, then save.
+                    </p>
+                    <table class="grid entries">
+                        <thead>
+                            <tr>
+                                <th scope="col">Start date<HelpTip Entity="@nameof(VariableRateEntry)" Field="@nameof(VariableRateEntry.StartDate)" /></th>
+                                <th scope="col">End date<HelpTip Entity="@nameof(VariableRateEntry)" Field="@nameof(VariableRateEntry.EndDate)" /></th>
+                                <th scope="col">Annual rate (%)<HelpTip Entity="@nameof(VariableRateEntry)" Field="@nameof(VariableRateEntry.Rate)" /></th>
+                                <th scope="col"><span class="visually-hidden">Buttons</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var entry in _schedule.Entries)
+                            {
+                                var a = _entryAccess.For(nameof(VariableRateEntry), entry.VariableRateEntryId == 0);
+                                <tr>
+                                    <td>
+                                        @if (a.Visible(nameof(VariableRateEntry.StartDate)))
+                                        {
+                                            <input type="date" @bind="entry.StartDate" aria-label="Start date"
+                                                   readonly="@(!a.Editable(nameof(VariableRateEntry.StartDate)))" />
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (a.Visible(nameof(VariableRateEntry.EndDate)))
+                                        {
+                                            <input type="date" @bind="entry.EndDate" aria-label="End date (blank = no end)"
+                                                   readonly="@(!a.Editable(nameof(VariableRateEntry.EndDate)))" />
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (a.Visible(nameof(VariableRateEntry.Rate)))
+                                        {
+                                            <input type="number" step="any" min="0" @bind="entry.Rate" class="short" aria-label="Annual rate (%)"
+                                                   readonly="@(!a.Editable(nameof(VariableRateEntry.Rate)))" />
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (a.IsNew || Perms.CanDelete(nameof(VariableRateEntry)))
+                                        {
+                                            <button type="button" class="small" @onclick="() => _schedule.Entries.Remove(entry)">Remove</button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    @if (_schedule.Entries.Count == 0)
+                    {
+                        <p class="hint">No rates yet.</p>
+                    }
+                    @if (Perms.CanCreate(nameof(VariableRateEntry)) || _access.IsNew)
+                    {
+                        <button type="button" @onclick="AddEntry">Add an entry</button>
+                    }
+
+                    @if (VariableRateRules.FindProblems(_schedule.Entries) is { Count: > 0 } warnings)
+                    {
+                        <div class="notice" role="status">
+                            These dates need fixing before you can save:
+                            <ul>
+                                @foreach (var w in warnings)
+                                {
+                                    <li>@w</li>
+                                }
+                            </ul>
+                        </div>
+                    }
+
+                    <div class="actions">
+                        @if (_access.CanSave || _entryAccess.CanSave || Perms.CanCreate(nameof(VariableRateEntry)) || Perms.CanDelete(nameof(VariableRateEntry)))
+                        {
+                            <button type="button" class="primary" @onclick="SaveAsync">@(_access.IsNew ? "Add schedule" : "Save")</button>
+                        }
+                        <button type="button" @onclick="CancelAsync">@(_access.IsNew ? "Cancel" : "Undo changes")</button>
+                        @if (!_access.IsNew && Perms.CanDelete(nameof(VariableRateSchedule)))
+                        {
+                            @if (_confirmDelete)
+                            {
+                                <span class="confirm">Delete @_schedule.Label and all its rates?</span>
+                                <button type="button" class="danger" @onclick="DeleteAsync">Yes, delete</button>
+                                <button type="button" @onclick="() => _confirmDelete = false">No</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="danger" @onclick="() => _confirmDelete = true">Delete</button>
+                            }
+                        }
+                    </div>
+                }
+                else
+                {
+                    <HistoryTable Lines="_history" />
+                }
+                </TabStrip>
+            </section>
+        }
+    </div>
+}
+
+@code {
+    private const string DetailsTab = "Details", HistoryTab = "History";
+    private static readonly string[] AllTabs = [DetailsTab, HistoryTab];
+    private static readonly string[] NewTabs = [DetailsTab];
+
+    protected override string PageName => "Variable Rates";
+
+    private string? _search;
+    private List<RateScheduleSummary> _rows = [];
+    private int _page;
+
+    private VariableRateSchedule? _schedule;
+    private EditAccess _access = null!, _entryAccess = null!;
+    private string _tab = DetailsTab;
+    private bool _confirmDelete;
+    private List<HistoryLine>? _history;
+
+    protected override Task LoadAsync() => SearchAsync();
+
+    private async Task SearchAsync()
+    {
+        _rows = await Rates.SearchAsync(_search);
+        _page = 0;
+    }
+
+    private void New()
+    {
+        ClearFeedback();
+        _schedule = new VariableRateSchedule();
+        Show(isNew: true);
+    }
+
+    private async Task SelectAsync(Guid id)
+    {
+        ClearFeedback();
+        _schedule = await Rates.GetAsync(id);
+        if (_schedule is null)
+        {
+            Error = "That rate schedule has been deleted.";
+            await SearchAsync();
+            return;
+        }
+        Show(isNew: false);
+    }
+
+    private void Show(bool isNew)
+    {
+        _access = new EditAccess(Perms, nameof(VariableRateSchedule), isNew);
+        _entryAccess = new EditAccess(Perms, nameof(VariableRateEntry), false);
+        _tab = DetailsTab;
+        _confirmDelete = false;
+        _history = null;
+    }
+
+    private async Task SelectTabAsync(string tab)
+    {
+        _tab = tab;
+        if (tab == HistoryTab && _schedule is not null)
+            _history = await History.GetAsync(typeof(VariableRateSchedule), AuditHistoryService.FormatKey(_schedule.VariableRateScheduleId), "Schedule",
+                [new HistoryChild(typeof(VariableRateEntry), nameof(VariableRateEntry.VariableRateScheduleId), "Rate entry")]);
+    }
+
+    /// <summary>Starts the new entry the day after the last one ends, when it has an end date.</summary>
+    private void AddEntry()
+    {
+        var last = _schedule!.Entries.OrderBy(e => e.StartDate).LastOrDefault();
+        var start = last?.EndDate?.AddDays(1) ?? (last is null ? DateOnly.FromDateTime(DateTime.Today) : last.StartDate.AddMonths(1));
+        _schedule.Entries.Add(new VariableRateEntry { StartDate = start, Rate = last?.Rate ?? 0 });
+    }
+
+    private Task SaveAsync() => Run(async () =>
+    {
+        var added = _access.IsNew;
+        var id = await Rates.SaveAsync(_schedule!);
+        await SearchAsync();
+        await SelectAsync(id);
+        Message = added ? "Rate schedule added." : "Rate schedule saved.";
+    });
+
+    private async Task CancelAsync()
+    {
+        if (_access.IsNew) _schedule = null;
+        else await SelectAsync(_schedule!.VariableRateScheduleId);
+        ClearFeedback();
+    }
+
+    private Task DeleteAsync() => Run(async () =>
+    {
+        await Rates.DeleteAsync(_schedule!.VariableRateScheduleId, _schedule.RowVersion);
+        Message = $"Rate schedule {_schedule.Label} deleted.";
+        _schedule = null;
+        await SearchAsync();
+    });
+}

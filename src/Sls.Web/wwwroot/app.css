@@ -1,0 +1,164 @@
+:root {
+    --bg: #f6f7f9;
+    --surface: #ffffff;
+    --text: #1d2330;
+    --muted: #5d6675;
+    --border: #d8dce3;
+    --accent: #1f5fa8;
+    --accent-text: #ffffff;
+    --selected: #e8f0fa;
+    --error-bg: #fdecec;
+    --error-text: #8a1c1c;
+    --success-bg: #e9f6ee;
+    --success-text: #1b5e34;
+    --notice-bg: #fff6e0;
+    --focus: #f2a900;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-size: 15px;
+    color: var(--text);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); }
+h1 { font-size: 1.6rem; margin: 0 0 1rem; }
+h2 { font-size: 1.2rem; margin: 1.25rem 0 .5rem; }
+h2:first-child { margin-top: 0; }
+h3 { font-size: 1.05rem; margin: 1.5rem 0 .5rem; }
+h4 { font-size: .95rem; margin: 1rem 0 .25rem; color: var(--muted); }
+a { color: var(--accent); }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+.shell { display: grid; grid-template-columns: 13rem 1fr; grid-template-rows: auto 1fr; min-height: 100vh; }
+.topbar { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center;
+          padding: .6rem 1.25rem; background: var(--accent); color: var(--accent-text); }
+.topbar a { color: var(--accent-text); }
+.brand { font-weight: 600; text-decoration: none; }
+.who { display: flex; gap: 1rem; align-items: center; }
+.dev-badge { background: var(--focus); color: #000; border-radius: 3px; padding: .1rem .45rem; font-size: .8rem; }
+
+.sidebar { background: var(--surface); border-right: 1px solid var(--border); padding: 1rem .5rem; display: flex; flex-direction: column; gap: .15rem; }
+.sidebar a { display: block; padding: .4rem .75rem; border-radius: 4px; text-decoration: none; color: var(--text); }
+.sidebar a:hover { background: var(--bg); }
+.sidebar a.active { background: var(--selected); font-weight: 600; }
+.nav-section { margin: 1rem .75rem .25rem; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+
+.content { padding: 1.5rem; min-width: 0; }
+.content.narrow { max-width: 40rem; margin: 3rem auto; }
+
+.split { display: flex; flex-wrap: wrap; gap: 1.25rem; align-items: flex-start; }
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 1rem 1.25rem; flex: 1 1 24rem; min-width: 0; }
+.panel.wide { flex: 2 1 36rem; }
+
+.form { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: flex-end; }
+.form label, .toolbar label { display: flex; flex-direction: column; gap: .2rem; font-size: .9rem; color: var(--muted); }
+.form label.check { flex-direction: row; align-items: center; gap: .4rem; color: var(--text); }
+.toolbar { display: flex; flex-wrap: wrap; gap: .75rem; align-items: flex-end; margin-bottom: .5rem; }
+input:not([type=checkbox]):not([type=radio]), select { font: inherit; padding: .35rem .5rem; border: 1px solid var(--border); border-radius: 4px; min-width: 14rem; background: var(--surface); color: var(--text); }
+
+button { font: inherit; padding: .4rem .9rem; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: not-allowed; }
+button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+button.small { padding: .1rem .5rem; font-size: .8rem; }
+button.link { border: none; background: none; padding: 0; color: var(--accent); text-decoration: underline; }
+
+.grid { border-collapse: collapse; width: 100%; }
+.grid th, .grid td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(--border); }
+.grid thead th { font-size: .85rem; color: var(--muted); font-weight: 600; }
+.grid tr.selected, .plain li.selected { background: var(--selected); }
+.grid.perm th.field { font-weight: normal; }
+.grid.perm td, .grid.perm thead th:not(:first-child) { text-align: center; width: 3.5rem; }
+.grid.perm .set-all td { background: var(--bg); font-size: .85rem; }
+
+.perm-grid details { border: 1px solid var(--border); border-radius: 4px; margin: .35rem 0; background: var(--surface); }
+.perm-grid summary { cursor: pointer; padding: .45rem .75rem; display: flex; justify-content: space-between; gap: 1rem; }
+.perm-grid summary .counts { color: var(--muted); font-size: .85rem; white-space: nowrap; }
+.perm-grid details[open] summary { border-bottom: 1px solid var(--border); }
+
+.plain { list-style: none; padding: 0; margin: 0 0 1rem; }
+.plain li { padding: .3rem .5rem; border-radius: 4px; }
+.page-list li.muted { color: var(--muted); }
+.hint { color: var(--muted); font-size: .9rem; margin: .4rem 0; }
+.notice { background: var(--notice-bg); padding: .6rem .8rem; border-radius: 4px; }
+.feedback { padding: .6rem .8rem; border-radius: 4px; }
+.feedback.error { background: var(--error-bg); color: var(--error-text); }
+.feedback.success { background: var(--success-bg); color: var(--success-text); }
+
+.feedback ul, .notice ul { margin: .35rem 0 0; padding-left: 1.25rem; }
+.notice { margin: .75rem 0; }
+
+/* Maintenance pages: tabs, detail forms, sub-grids */
+.tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--border); margin: .5rem 0 1rem; }
+.tab { border: 1px solid transparent; border-bottom: none; border-radius: 4px 4px 0 0; margin-bottom: -1px; background: none; color: var(--muted); }
+.tab.selected { border-color: var(--border); background: var(--surface); color: var(--text); font-weight: 600; }
+.form.fields { align-items: flex-start; } /* hints under some boxes mustn't push their neighbours down */
+.form label > span:first-child { color: var(--muted); }
+.field-hint { font-size: .8rem; color: var(--muted); max-width: 20rem; }
+input:not([type=checkbox]):not([type=radio])[readonly], select:disabled { background: var(--bg); color: var(--muted); }
+input.short:not([type=checkbox]) { min-width: 0; width: 8rem; }
+input.long { min-width: 24rem; }
+fieldset.inline { border: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: .2rem; font-size: .9rem; }
+fieldset.inline legend { color: var(--muted); padding: 0; margin-bottom: .2rem; }
+.masked { font-family: Consolas, monospace; white-space: nowrap; }
+.actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-top: 1.25rem; padding-top: .75rem; border-top: 1px solid var(--border); }
+.confirm { font-weight: 600; }
+button.danger { color: var(--error-text); border-color: var(--error-text); }
+.warn { display: inline-block; margin-left: .4rem; padding: .05rem .4rem; border-radius: 3px; background: var(--notice-bg); font-size: .8rem; }
+.nowrap { white-space: nowrap; }
+.grid.steps td, .grid.entries td { vertical-align: middle; }
+.grid.steps input:not([type=checkbox]), .grid.steps select, .grid.entries input { min-width: 0; }
+.grid.history td { font-size: .9rem; vertical-align: top; word-break: break-word; }
+button.sort { color: var(--muted); text-decoration: none; font-weight: 600; }
+th[aria-sort=ascending] button.sort::after { content: " ▲"; font-size: .7rem; }
+.pager { display: flex; gap: .75rem; align-items: center; margin-top: .75rem; font-size: .9rem; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+#blazor-error-ui { display: none; position: fixed; bottom: 0; left: 0; right: 0; padding: .75rem 1.25rem; background: var(--notice-bg); box-shadow: 0 -1px 3px rgba(0,0,0,.2); z-index: 1000; }
+
+@media (max-width: 760px) {
+    .shell { grid-template-columns: 1fr; }
+    .sidebar { flex-direction: row; flex-wrap: wrap; border-right: none; border-bottom: 1px solid var(--border); }
+    .nav-section { width: 100%; margin: .5rem .75rem 0; }
+    .content { padding: 1rem; }
+    input:not([type=checkbox]):not([type=radio]), select { min-width: 0; width: 100%; }
+    .form label { width: 100%; }
+}
+
+/* People and Loans pages */
+.card { border: 1px solid var(--border); border-radius: 6px; padding: .75rem 1rem; margin: 0 0 .75rem; }
+.row-actions { display: flex; gap: .5rem; margin-top: .5rem; }
+fieldset.sensitive { min-width: 14rem; }
+fieldset.sensitive .masked { display: inline-block; margin: .2rem .5rem .2rem 0; }
+fieldset.sensitive > button { align-self: flex-start; }
+dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: .35rem 1.25rem; margin: 0; }
+dl.facts dt { color: var(--muted); }
+dl.facts dd { margin: 0; }
+.grid .num, .grid th.num { text-align: right; }
+
+.grid tr.reversed td { color: var(--muted); text-decoration: line-through; }
+.grid tr.reversed td:last-child { text-decoration: none; }
+
+/* Person notes (Q-66) */
+textarea { font: inherit; padding: .35rem .5rem; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); resize: vertical; }
+.note-form label.note { width: 100%; }
+.note-form textarea { width: 100%; box-sizing: border-box; }
+.note-text { white-space: pre-wrap; word-break: break-word; }
+.grid.notes td { vertical-align: top; }
+
+/* Field help bubbles (Q-67). The text is always in the page, so screen readers read it with the label.
+   On screen it shows while the ? is hovered, or while the field it belongs to has focus (for keyboard
+   users). It opens upwards so it doesn't cover the box being typed in. */
+.help-tip { position: relative; display: inline-block; margin-left: .3rem; vertical-align: middle; }
+.help-icon { display: inline-flex; align-items: center; justify-content: center; width: 1rem; height: 1rem; border: 1px solid var(--muted); border-radius: 50%; color: var(--muted); font-size: .7rem; font-weight: 700; line-height: 1; cursor: help; }
+.help-tip:hover .help-icon { color: var(--text); border-color: var(--text); }
+.help-bubble { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.help-tip:hover .help-bubble,
+label:has(:focus-visible) .help-bubble,
+fieldset:has(:focus-visible) .help-bubble {
+    left: 0; bottom: calc(100% + .3rem); z-index: 20; width: max-content; height: auto; max-width: min(22rem, 80vw);
+    overflow: visible; clip-path: none; white-space: normal; padding: .5rem .65rem;
+    border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text);
+    box-shadow: 0 2px 6px rgba(0,0,0,.15); font-size: .85rem; font-weight: 400; text-align: left;
+}
+/* Esc hides an open bubble until the next hover or focus change (wwwroot/app.js). */
+body.help-dismissed .help-bubble { width: 1px !important; height: 1px !important; padding: 0 !important; border: 0 !important; overflow: hidden !important; clip-path: inset(50%) !important; white-space: nowrap !important; }

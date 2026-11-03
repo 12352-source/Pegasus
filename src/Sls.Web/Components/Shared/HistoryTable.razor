@@ -1,0 +1,39 @@
+@using Sls.Application.Editing
+@* The History tab: a record's audit trail, newest first (AuditHistoryService). *@
+
+@if (Lines is null)
+{
+    <p class="hint">Loading…</p>
+}
+else if (Lines.Count == 0)
+{
+    <p class="hint">No history you can see yet.</p>
+}
+else
+{
+    <table class="grid history">
+        <thead>
+            <tr>
+                <th scope="col">When (UTC)</th><th scope="col">Who</th><th scope="col">What</th>
+                <th scope="col">Field</th><th scope="col">Before</th><th scope="col">After</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var line in Lines)
+            {
+                <tr>
+                    <td class="nowrap">@line.OccurredAtUtc.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                    <td>@line.UserName</td>
+                    <td>@line.Action @line.Record</td>
+                    <td>@line.Field</td>
+                    <td>@line.OldValue</td>
+                    <td>@line.NewValue</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    [Parameter] public List<HistoryLine>? Lines { get; set; }
+}

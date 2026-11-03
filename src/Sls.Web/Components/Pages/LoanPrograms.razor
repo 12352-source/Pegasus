@@ -1,0 +1,567 @@
+@page "/loan-programs"
+@inherits MaintenancePage
+@using Sls.Application.Editing
+@using Sls.Application.Reference
+@inject LoanProgramService Programs
+@inject AuditHistoryService History
+
+<PageTitle>Loan programs · Scholarship Loan Servicing</PageTitle>
+
+<h1>Loan programs</h1>
+
+@if (!Loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!CanViewPage)
+{
+    <p class="notice">You don't have access to any loan program fields. Ask an administrator if you need it.</p>
+}
+else
+{
+    <Feedback Error="@Error" Message="@Message" Problems="@Problems" />
+
+    <div class="split">
+        <section class="panel">
+            <h2>Find a program</h2>
+            <div class="toolbar">
+                <label>Loan type code or name <input type="search" @bind="_search" @bind:after="SearchAsync" /></label>
+                <button type="button" @onclick="SearchAsync">Search</button>
+                @if (Perms.CanCreate(nameof(LoanProgram)))
+                {
+                    <button type="button" @onclick="New">New program</button>
+                }
+            </div>
+            <table class="grid selectable">
+                <thead>
+                    <tr>
+                        <th scope="col" aria-sort="@SortState("code")"><button type="button" class="link sort" @onclick='() => SortBy("code")'>Loan type</button></th>
+                        @if (Can(nameof(LoanProgram.LoanProgramName)))
+                        {
+                            <th scope="col" aria-sort="@SortState("name")"><button type="button" class="link sort" @onclick='() => SortBy("name")'>Name</button></th>
+                        }
+                        @if (Can(nameof(LoanProgram.LenderId)))
+                        {
+                            <th scope="col">Lender</th>
+                        }
+                        @if (Can(nameof(LoanProgram.RateType)))
+                        {
+                            <th scope="col">Rate</th>
+                        }
+                        @if (Can(nameof(LoanProgram.LateFeeType)))
+                        {
+                            <th scope="col">Late fee</th>
+                        }
+                        @if (Can(nameof(LoanProgram.ReportToCreditBureaus)))
+                        {
+                            <th scope="col">Reports</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Pager.Slice(Sorted(), _page))
+                    {
+                        <tr class="@(row.LoanTypeCode == _program?.LoanTypeCode && !_access.IsNew ? "selected" : null)">
+                            <td><button type="button" class="link" @onclick="() => SelectAsync(row.LoanTypeCode)">@row.LoanTypeCode</button></td>
+                            @if (Can(nameof(LoanProgram.LoanProgramName)))
+                            {
+                                <td>@row.LoanProgramName</td>
+                            }
+                            @if (Can(nameof(LoanProgram.LenderId)))
+                            {
+                                <td>@row.LenderCode</td>
+                            }
+                            @if (Can(nameof(LoanProgram.RateType)))
+                            {
+                                <td class="nowrap">@RateText(row)</td>
+                            }
+                            @if (Can(nameof(LoanProgram.LateFeeType)))
+                            {
+                                <td>@LateFeeNames[row.LateFeeType]</td>
+                            }
+                            @if (Can(nameof(LoanProgram.ReportToCreditBureaus)))
+                            {
+                                <td>@(row.ReportToCreditBureaus ? "Yes" : "")</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (_rows.Count == 0)
+            {
+                <p class="hint">No loan programs found.</p>
+            }
+            <Pager Total="_rows.Count" @bind-Page="_page" />
+        </section>
+
+        @if (_program is not null)
+        {
+            <section class="panel wide">
+                <h2>@(_access.IsNew ? "New loan program" : _program.LoanTypeCode)</h2>
+                <TabStrip Tabs="@(_access.IsNew ? NewTabs : AllTabs)" Selected="@_tab" SelectedChanged="SelectTabAsync" Id="program" Label="Loan program">
+
+                @if (_tab == DetailsTab)
+                {
+                    <CascadingValue Value="_access">
+                        <div class="form fields">
+                            <FieldBox Field="@nameof(LoanProgram.LoanTypeCode)" Label="Loan type code" Required="true"
+                                      Hint="@(_access.IsNew ? "Can't be changed once the program is added." : null)">
+                                <input @bind="_program.LoanTypeCode" readonly="@context" maxlength="10" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(LoanProgram.LoanProgramName)" Label="Name" Required="true">
+                                <input @bind="_program.LoanProgramName" readonly="@context" maxlength="100" class="long" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(LoanProgram.LenderId)" Label="Lender" Required="true"
+                                      Hint="@(_access.IsNew ? "Can't be changed once the program is added." : null)">
+                                <select @bind="_program.LenderId" disabled="@context">
+                                    <option value="0">Choose…</option>
+                                    @foreach (var l in _lenders)
+                                    {
+                                        <option value="@l.LenderId">@l.LenderCode — @l.LenderName</option>
+                                    }
+                                </select>
+                            </FieldBox>
+                        </div>
+
+                        <h3>Interest rate</h3>
+                        <p class="hint">Each loan copies this rate when it's loaded and keeps it. Changing it here affects new loans only.</p>
+                        <div class="form fields">
+                            <FieldBox Field="@nameof(LoanProgram.RateType)" Label="Rate type" Required="true">
+                                <select @bind="_program.RateType" @bind:after="RateTypeChanged" disabled="@context">
+                                    <option value="@RateTypes.Fixed">Fixed</option>
+                                    <option value="@RateTypes.Variable">Variable</option>
+                                </select>
+                            </FieldBox>
+                            @if (_program.RateType == RateTypes.Fixed)
+                            {
+                                <FieldBox Field="@nameof(LoanProgram.FixedInterestRate)" Label="Fixed rate (% a year)" Required="true" Hint="e.g. 5.125">
+                                    <input type="number" step="any" min="0" max="99.999999" @bind="_program.FixedInterestRate" readonly="@context" class="short" />
+                                </FieldBox>
+                            }
+                            else
+                            {
+                                <FieldBox Field="@nameof(LoanProgram.VariableRateScheduleId)" Label="Rate schedule" Required="true"
+                                          Hint="@(ScheduleRateHint() ?? "Set up schedules on the Variable Rates page")">
+                                    <select @bind="_program.VariableRateScheduleId" @bind:after="LoadRateTodayAsync" disabled="@context">
+                                        <option value="">Choose…</option>
+                                        @foreach (var s in _schedules)
+                                        {
+                                            <option value="@s.VariableRateScheduleId">@s.Label</option>
+                                        }
+                                    </select>
+                                </FieldBox>
+                            }
+                            <FieldBox Field="@nameof(LoanProgram.ZeroRateAllowed)" Label="Zero rate allowed" Check="true">
+                                <input type="checkbox" @bind="_program.ZeroRateAllowed" disabled="@context" />
+                            </FieldBox>
+                        </div>
+
+                        <h3>Repayment</h3>
+                        <div class="form fields">
+                            <FieldBox Field="@nameof(LoanProgram.MinimumPaymentAmount)" Label="Minimum payment ($)" Required="true">
+                                <input type="number" step="0.01" min="0" @bind="_program.MinimumPaymentAmount" readonly="@context" class="short" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(LoanProgram.MaximumRepaymentTermMonths)" Label="Maximum term (months)" Required="true">
+                                <input type="number" step="1" min="1" @bind="_program.MaximumRepaymentTermMonths" readonly="@context" class="short" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(LoanProgram.DaysToFirstPayment)" Label="Days to first payment" Required="true" Hint="After the interest start date">
+                                <input type="number" step="1" min="0" @bind="_program.DaysToFirstPayment" readonly="@context" class="short" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(LoanProgram.AchDebitDaysBeforeDue)" Label="ACH debit days before due" Required="true" Hint="0 = on the due date">
+                                <input type="number" step="1" min="0" max="@NachaRules.MaximumDebitDaysBeforeDue" @bind="_program.AchDebitDaysBeforeDue" readonly="@context" class="short" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(LoanProgram.OnTimePaymentPercent)" Label="On-time payment (%)" Required="true"
+                                      Hint="Share of the scheduled payment that counts as paying a month, e.g. 90">
+                                <input type="number" step="any" min="0" max="100" @bind="_program.OnTimePaymentPercent" readonly="@context" class="short" />
+                            </FieldBox>
+                        </div>
+
+                        <h3>Late fee</h3>
+                        <div class="form fields">
+                            <FieldBox Field="@nameof(LoanProgram.LateFeeType)" Label="Late fee type" Required="true">
+                                <select @bind="_program.LateFeeType" @bind:after="LateFeeTypeChanged" disabled="@context">
+                                    @foreach (var (key, name) in LateFeeNames)
+                                    {
+                                        <option value="@key">@name</option>
+                                    }
+                                </select>
+                            </FieldBox>
+                            @if (_program.LateFeeType != LateFeeTypes.None)
+                            {
+                                <FieldBox Field="@nameof(LoanProgram.LateFeeValue)" Required="true"
+                                          Label="@(_program.LateFeeType == LateFeeTypes.Percent ? "Late fee (% of scheduled payment)" : "Late fee ($)")">
+                                    <input type="number" step="any" min="0" @bind="_program.LateFeeValue" readonly="@context" class="short" />
+                                </FieldBox>
+                                <FieldBox Field="@nameof(LoanProgram.LateFeeMinimum)" Label="Minimum fee ($)" Hint="Optional">
+                                    <input type="number" step="0.01" min="0" @bind="_program.LateFeeMinimum" readonly="@context" class="short" />
+                                </FieldBox>
+                                <FieldBox Field="@nameof(LoanProgram.LateFeeMaximum)" Label="Maximum fee ($)" Hint="Optional">
+                                    <input type="number" step="0.01" min="0" @bind="_program.LateFeeMaximum" readonly="@context" class="short" />
+                                </FieldBox>
+                            }
+                        </div>
+
+                        <h3>Credit reporting</h3>
+                        <div class="form fields">
+                            <FieldBox Field="@nameof(LoanProgram.ReportToCreditBureaus)" Label="Report these loans to the credit bureaus" Check="true">
+                                <input type="checkbox" @bind="_program.ReportToCreditBureaus" disabled="@context" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(LoanProgram.Metro2PortfolioType)" Label="Metro 2 portfolio type" Required="@_program.ReportToCreditBureaus">
+                                <select @bind="_program.Metro2PortfolioType" disabled="@context">
+                                    <option value="">—</option>
+                                    @foreach (var (key, name) in PortfolioNames)
+                                    {
+                                        <option value="@key">@key — @name</option>
+                                    }
+                                </select>
+                            </FieldBox>
+                            <FieldBox Field="@nameof(LoanProgram.Metro2AccountType)" Label="Metro 2 account type" Required="@_program.ReportToCreditBureaus" Hint="2 characters, e.g. 12 = education loan">
+                                <input @bind="_program.Metro2AccountType" readonly="@context" maxlength="2" class="short" />
+                            </FieldBox>
+                        </div>
+                        @if (_program.ReportToCreditBureaus)
+                        {
+                            <p class="hint">The lender also needs its Metro 2 fields filled in on the Lenders page.</p>
+                        }
+                    </CascadingValue>
+
+                    <div class="actions">
+                        @if (_access.CanSave)
+                        {
+                            <button type="button" class="primary" @onclick="SaveAsync">@(_access.IsNew ? "Add program" : "Save")</button>
+                        }
+                        <button type="button" @onclick="CancelAsync">@(_access.IsNew ? "Cancel" : "Undo changes")</button>
+                        @if (!_access.IsNew && Perms.CanDelete(nameof(LoanProgram)))
+                        {
+                            @if (_confirmDelete)
+                            {
+                                <span class="confirm">Delete @_program.LoanTypeCode and its late schedule?</span>
+                                <button type="button" class="danger" @onclick="DeleteAsync">Yes, delete</button>
+                                <button type="button" @onclick="() => _confirmDelete = false">No</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="danger" @onclick="() => _confirmDelete = true">Delete</button>
+                            }
+                        }
+                    </div>
+                }
+                else if (_tab == ScheduleTab)
+                {
+                    <p class="hint">What happens when a loan of this type is a given number of days late. Each row is saved on its own.</p>
+                    <table class="grid steps">
+                        <thead>
+                            <tr>
+                                <th scope="col">Days late<HelpTip Entity="@Step" Field="@nameof(LoanProgramDelinquencyStep.DaysLate)" /></th>
+                                <th scope="col">Action<HelpTip Entity="@Step" Field="@nameof(LoanProgramDelinquencyStep.ActionCode)" /></th>
+                                <th scope="col">Template<HelpTip Entity="@Step" Field="@nameof(LoanProgramDelinquencyStep.TemplateCode)" /></th>
+                                <th scope="col">Active<HelpTip Entity="@Step" Field="@nameof(LoanProgramDelinquencyStep.IsActive)" /></th><th scope="col"><span class="visually-hidden">Buttons</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var step in _steps)
+                            {
+                                var a = _stepAccess.For(nameof(LoanProgramDelinquencyStep), step.DelinquencyStepId == 0);
+                                var channel = LoanProgramService.TemplateChannel(step.ActionCode);
+                                <tr>
+                                    <td>
+                                        @if (a.Visible(nameof(LoanProgramDelinquencyStep.DaysLate)))
+                                        {
+                                            <input type="number" min="1" step="1" class="short" @bind="step.DaysLate"
+                                                   readonly="@(!a.Editable(nameof(LoanProgramDelinquencyStep.DaysLate)))" aria-label="Days late" />
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (a.Visible(nameof(LoanProgramDelinquencyStep.ActionCode)))
+                                        {
+                                            <select @bind="step.ActionCode" @bind:after="() => ActionChanged(step)" aria-label="Action"
+                                                    disabled="@(!a.Editable(nameof(LoanProgramDelinquencyStep.ActionCode)))">
+                                                @foreach (var (key, name) in ActionNames)
+                                                {
+                                                    <option value="@key">@name</option>
+                                                }
+                                            </select>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (a.Visible(nameof(LoanProgramDelinquencyStep.TemplateCode)) && channel is not null)
+                                        {
+                                            <select @bind="step.TemplateCode" aria-label="Template"
+                                                    disabled="@(!a.Editable(nameof(LoanProgramDelinquencyStep.TemplateCode)))">
+                                                <option value="">None yet</option>
+                                                @foreach (var t in _templates.Where(t => t.Channel == channel && (t.IsActive || t.TemplateCode == step.TemplateCode)))
+                                                {
+                                                    <option value="@t.TemplateCode">@t.TemplateCode@(t.IsActive ? "" : " (inactive)")</option>
+                                                }
+                                            </select>
+                                            @if (step.TemplateCode is null)
+                                            {
+                                                <span class="warn">Needs a template</span>
+                                            }
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (a.Visible(nameof(LoanProgramDelinquencyStep.IsActive)))
+                                        {
+                                            <input type="checkbox" @bind="step.IsActive" aria-label="Active"
+                                                   disabled="@(!a.Editable(nameof(LoanProgramDelinquencyStep.IsActive)))" />
+                                        }
+                                    </td>
+                                    <td class="nowrap">
+                                        @if (a.CanSave)
+                                        {
+                                            <button type="button" class="small" @onclick="() => SaveStepAsync(step)">@(a.IsNew ? "Add" : "Save")</button>
+                                        }
+                                        @if (a.IsNew)
+                                        {
+                                            <button type="button" class="small" @onclick="() => _steps.Remove(step)">Cancel</button>
+                                        }
+                                        else if (Perms.CanDelete(nameof(LoanProgramDelinquencyStep)))
+                                        {
+                                            <button type="button" class="small danger" @onclick="() => DeleteStepAsync(step)">Delete</button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    @if (_steps.Count == 0)
+                    {
+                        <p class="hint">No late schedule steps.</p>
+                    }
+                    @if (Perms.CanCreate(nameof(LoanProgramDelinquencyStep)) && _steps.All(s => s.DelinquencyStepId != 0))
+                    {
+                        <button type="button" @onclick="AddStep">Add a step</button>
+                    }
+                }
+                else
+                {
+                    <HistoryTable Lines="_history" />
+                }
+                </TabStrip>
+            </section>
+        }
+    </div>
+}
+
+@code {
+    private const string DetailsTab = "Details", ScheduleTab = "Late schedule", HistoryTab = "History";
+    private static readonly string[] AllTabs = [DetailsTab, ScheduleTab, HistoryTab];
+    private static readonly string[] NewTabs = [DetailsTab];
+
+    private static readonly Dictionary<string, string> LateFeeNames = new()
+    {
+        [LateFeeTypes.None] = "No late fee",
+        [LateFeeTypes.Fixed] = "Fixed dollar amount",
+        [LateFeeTypes.Percent] = "Percent of the scheduled payment",
+    };
+
+    private static readonly Dictionary<string, string> PortfolioNames = new()
+    {
+        ["I"] = "Installment", ["C"] = "Line of credit", ["M"] = "Mortgage", ["O"] = "Open", ["R"] = "Revolving",
+    };
+
+    private static readonly Dictionary<string, string> ActionNames = new()
+    {
+        [DelinquencyActionCodes.Email] = "Send email",
+        [DelinquencyActionCodes.Call] = "Staff call",
+        [DelinquencyActionCodes.Letter] = "Send letter",
+        [DelinquencyActionCodes.LateFee] = "Charge late fee",
+    };
+
+    protected override string PageName => "Loan Programs";
+
+    private string? _search;
+    private List<ProgramSummary> _rows = [];
+    private string _sort = "code";
+    private int _page;
+    private List<LenderOption> _lenders = [];
+    private List<TemplateOption> _templates = [];
+    private List<RateScheduleOption> _schedules = [];
+
+    private LoanProgram? _program;
+    private EditAccess _access = null!, _stepAccess = null!;
+    private List<LoanProgramDelinquencyStep> _steps = [];
+    private string _tab = DetailsTab;
+    private bool _confirmDelete;
+    private List<HistoryLine>? _history;
+    private ScheduleRateToday? _rateToday;
+
+    private bool Can(string field) => Perms.CanView(nameof(LoanProgram), field);
+
+    private const string Step = nameof(LoanProgramDelinquencyStep);
+
+    private bool CanSeeScheduleRates => Perms.CanView(nameof(VariableRateEntry), nameof(VariableRateEntry.Rate));
+
+    private static string Percent(decimal rate) => rate.ToString("0.######") + "%";
+
+    /// <summary>"Fixed 5.125%" or "Variable 5.125%" (today's rate), leaving out rates the user can't see.</summary>
+    private string RateText(ProgramSummary row)
+    {
+        var variable = row.RateType == RateTypes.Variable;
+        var type = variable ? "Variable" : "Fixed";
+        if (!(variable ? CanSeeScheduleRates : Can(nameof(LoanProgram.FixedInterestRate)))) return type;
+        return row.RateToday is { } rate ? $"{type} {Percent(rate)}" : $"{type}, no rate today";
+    }
+
+    /// <summary>What a loan loaded today would start at, under the schedule box.</summary>
+    private string? ScheduleRateHint() => _rateToday switch
+    {
+        null => null,
+        { Rate: { } rate } r => $"Rate today ({r.Today:yyyy-MM-dd}): {Percent(rate)} a year, since {r.Since:yyyy-MM-dd}"
+            + (r.Until is { } until ? $", until {until:yyyy-MM-dd}." : "."),
+        { } r => $"No rate covers today ({r.Today:yyyy-MM-dd}). Loans with an interest start date today can't be loaded.",
+    };
+
+    private async Task LoadRateTodayAsync() =>
+        _rateToday = _program?.RateType == RateTypes.Variable && _program.VariableRateScheduleId is { } id && CanSeeScheduleRates
+            ? await Programs.RateTodayAsync(id)
+            : null;
+
+    protected override async Task LoadAsync()
+    {
+        await SearchAsync();
+        _lenders = await Programs.ListLendersAsync();
+        _templates = await Programs.ListTemplatesAsync();
+        _schedules = await Programs.ListRateSchedulesAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        _rows = await Programs.SearchAsync(_search);
+        _page = 0;
+    }
+
+    private IEnumerable<ProgramSummary> Sorted() =>
+        _sort == "name" ? _rows.OrderBy(r => r.LoanProgramName) : _rows.OrderBy(r => r.LoanTypeCode);
+
+    private void SortBy(string column)
+    {
+        _sort = column;
+        _page = 0;
+    }
+
+    private string SortState(string column) => _sort == column ? "ascending" : "none";
+
+    private void New()
+    {
+        ClearFeedback();
+        _program = new LoanProgram { LateFeeType = LateFeeTypes.None, OnTimePaymentPercent = 100m };
+        Show(isNew: true);
+    }
+
+    private async Task SelectAsync(string loanTypeCode)
+    {
+        ClearFeedback();
+        _program = await Programs.GetAsync(loanTypeCode);
+        if (_program is null)
+        {
+            Error = "That loan program has been deleted.";
+            await SearchAsync();
+            return;
+        }
+        Show(isNew: false);
+        await LoadRateTodayAsync();
+    }
+
+    private void Show(bool isNew)
+    {
+        _access = new EditAccess(Perms, nameof(LoanProgram), isNew);
+        _stepAccess = new EditAccess(Perms, nameof(LoanProgramDelinquencyStep), false);
+        _steps = _program!.DelinquencySteps;
+        _tab = DetailsTab;
+        _confirmDelete = false;
+        _history = null;
+        _rateToday = null;
+    }
+
+    private async Task SelectTabAsync(string tab)
+    {
+        _tab = tab;
+        if (tab == HistoryTab && _program is not null)
+            _history = await History.GetAsync(typeof(LoanProgram), _program.LoanTypeCode, "Program",
+                [new HistoryChild(typeof(LoanProgramDelinquencyStep), nameof(LoanProgramDelinquencyStep.LoanTypeCode), "Late schedule step")]);
+    }
+
+    /// <summary>A program has a fixed rate or a schedule, never both.</summary>
+    private async Task RateTypeChanged()
+    {
+        if (_program!.RateType == RateTypes.Fixed) _program.VariableRateScheduleId = null;
+        else _program.FixedInterestRate = null;
+        await LoadRateTodayAsync();
+    }
+
+    private void LateFeeTypeChanged()
+    {
+        if (_program!.LateFeeType != LateFeeTypes.None) return;
+        _program.LateFeeValue = 0;
+        _program.LateFeeMinimum = _program.LateFeeMaximum = null;
+    }
+
+    private Task SaveAsync() => Run(async () =>
+    {
+        var added = _access.IsNew;
+        await Programs.SaveAsync(_program!, added);
+        var code = _program!.LoanTypeCode.Trim();
+        await SearchAsync();
+        await SelectAsync(code);
+        Message = added ? "Program added. Now set up its late schedule." : "Program saved.";
+    });
+
+    private async Task CancelAsync()
+    {
+        if (_access.IsNew) _program = null;
+        else await SelectAsync(_program!.LoanTypeCode);
+        ClearFeedback();
+    }
+
+    private Task DeleteAsync() => Run(async () =>
+    {
+        await Programs.DeleteAsync(_program!.LoanTypeCode, _program.RowVersion);
+        Message = $"Program {_program.LoanTypeCode} deleted.";
+        _program = null;
+        await SearchAsync();
+    });
+
+    private void AddStep()
+    {
+        ClearFeedback();
+        _steps.Add(new LoanProgramDelinquencyStep
+        {
+            LoanTypeCode = _program!.LoanTypeCode,
+            DaysLate = _steps.Count == 0 ? 10 : _steps.Max(s => s.DaysLate) + 5,
+            ActionCode = DelinquencyActionCodes.Email,
+        });
+    }
+
+    private static void ActionChanged(LoanProgramDelinquencyStep step)
+    {
+        if (LoanProgramService.TemplateChannel(step.ActionCode) is null) step.TemplateCode = null;
+    }
+
+    private async Task ReloadStepsAsync()
+    {
+        var program = await Programs.GetAsync(_program!.LoanTypeCode);
+        if (program is not null) _steps = _program.DelinquencySteps = program.DelinquencySteps;
+    }
+
+    private async Task SaveStepAsync(LoanProgramDelinquencyStep step)
+    {
+        if (string.IsNullOrEmpty(step.TemplateCode)) step.TemplateCode = null;
+        var added = step.DelinquencyStepId == 0;
+        if (await Run(() => Programs.SaveStepAsync(step)))
+        {
+            await ReloadStepsAsync();
+            Message = added ? $"Step added: {ActionNames[step.ActionCode].ToLowerInvariant()} at {step.DaysLate} days late." : "Step saved.";
+        }
+    }
+
+    private async Task DeleteStepAsync(LoanProgramDelinquencyStep step)
+    {
+        if (await Run(() => Programs.DeleteStepAsync(step.DelinquencyStepId, step.RowVersion)))
+        {
+            await ReloadStepsAsync();
+            Message = "Step deleted.";
+        }
+    }
+}

@@ -1,0 +1,118 @@
+# 03 — Security and Permissions
+
+## Sign-in
+
+- ✅ Users sign in with their Nelnet account through **Microsoft Entra ID** (Nelnet's Active Directory in the
+  cloud). This works the same whether the site is hosted on Google Cloud or anywhere else. It needs an Entra
+  **app registration** from Nelnet's identity team (Q-52). Its Tenant ID and Client ID go in the `AzureAd`
+  settings.
+- On developer machines, `Authentication:Mode = Development` signs everyone in as the developer's Windows
+  account (`US\jkalasinski`). The site refuses to start in this mode outside the Development environment, and
+  ✅ (2026-11-03) it **only answers requests from the developer's own computer**: anyone else gets a 403
+  explaining why, so the developer's access can't be shared by accident. Detailed error pages are shown only
+  in this mode.
+- ✅ (2026-11-03) **Windows sign-in**, a stopgap until Entra ID exists: `Authentication:Mode = Windows` signs
+  each visitor in with their own Windows account (Kerberos, or NTLM where Kerberos isn't set up), for sharing a
+  test copy on the Nelnet network. Users must be added by their Windows name, `US\jdoe`, not `jdoe@nelnet.net`.
+  This mode has no AD object ID, so accounts are matched by name only: don't use it for real data. Steps are in
+  the README ("Letting others try it").
+- A signed-in user can do nothing unless they also have an **active AppUser** row. Anyone else sees a "You don't
+  have access yet" page.
+- **Matching an account to an AppUser:** by AD object ID. A new user is added by sign-in name (e.g.
+  `jdoe@nelnet.net`) and matched by that name on their first sign-in. Their object ID is then saved, so a
+  different person who later gets the same name can't inherit the account.
+
+## AppUser
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `UserId` | int identity PK | |
+| `AdObjectId` | uniqueidentifier | The AD/Entra object GUID. This is the "Active Directory pointer"; it stays the same if the user's name changes |
+| `AdLogin` | nvarchar(100) | e.g. `NELNET\jdoe`, for display |
+| `DisplayName` | nvarchar(100) | |
+| `IsActive` | bit | |
+| `IsAdmin` | bit | Can maintain users and permissions |
+
+## Field-level permissions
+
+The request asks for N / I / U on **every field, one field at a time**. There are about 100 fields, so
+these are stored as **rows**, not as 100 columns on the user table:
+
+### UserFieldPermission
+| Column | Type | Notes |
+|--------|------|-------|
+| `UserId` | int FK | |
+| `EntityName` | varchar(50) | e.g. `Loan` |
+| `FieldName` | varchar(50) | e.g. `PrincipalBalance` |
+| `Access` | char(1) | `N` none, `I` inquiry (view only), `U` update |
+
+Primary key: (`UserId`, `EntityName`, `FieldName`). **No row means `N`.** Access is denied unless
+someone grants it.
+
+### Permission templates (recommended) ⚠
+Stored in **PermissionTemplate** (name, description) and **PermissionTemplateField** (entity, field, access).
+Setting 100 fields one at a time for every new hire is slow and leads to mistakes. Admins can define
+**templates** (for example "Call Center Rep", "Payment Processor", "Supervisor") and apply one to a user.
+The template copies its settings onto the user's rows, and the admin can then adjust single fields.
+The user's own rows always decide what they can do.
+
+### Record-level actions
+Some actions are about whole rows, not single fields. These are stored as special field names:
+
+| EntityName | FieldName | Meaning when `U` |
+|------------|-----------|------------------|
+| any | `_Create` | Can add new rows |
+| any | `_Delete` | Can delete rows (not available for payments; they are reversed with the Is Reversed field) |
+
+### Maximum access per field ✅
+Some fields can never be updated, whatever a user is granted. The grid disables those options, and the
+server caps them:
+
+| Fields | Most a user can have |
+|--------|---------------------|
+| Keys, account numbers, loan numbers, source loan ID, payment total, created/updated columns | I |
+| Set when the record is added, then fixed: lender code (Q-56), loan type code, a program's lender, and the link from a late schedule step or rate entry to its parent | I (anyone with `_Create` fills them in when adding) |
+| Payments (they're reversed, never edited) | I, except **Is Reversed** = U (reversing a payment) |
+| Person notes (Q-66: permanent) | I. Staff with `_Create` add notes; nobody can edit them |
+| Loan balances and due dates (Q-59): original amount, principal, interest accrued and paid, late fees, last accrual and paid dates, next due date, due day, partial payment, days and amount past due, first delinquency date, ACH discount applied | I. They change through payments, reversals and nightly jobs |
+| A loan's lender and program | I. Fixed once the loan is loaded |
+| Delinquency actions, credit report history, Metro 2 files, generated letters (written by jobs) | I, except call outcome fields and letter **Print Status** = U |
+| `_Delete` on payments, person notes and job-written records | N |
+| Everything else | U |
+
+The list of fields is built automatically from the data model, so a new column appears on the grid without
+extra work. Permission changes reach a user's open session within one minute.
+
+**Adding a record.** `_Create` lets a user fill in every field of the new record: there's no existing data
+to protect yet. Field-level N / I / U applies from then on.
+
+## How permissions are enforced
+
+1. **Page / screen.** Fields with `N` are not shown at all. `I` fields are shown read-only. `U` fields can be edited.
+   A page with no visible fields is removed from the menu.
+2. **Server (the authoritative check).** Every request that saves data is checked field by field. If a user
+   sends a change to a field they don't have `U` on, the whole save is rejected and the attempt is logged.
+   Read requests leave out `N` fields from the data sent back.
+3. **Sensitive fields.** SSN, driver license and ACH account numbers have an extra rule: even users with
+   `I` see them masked, and must click **Reveal** to see the full value. Each reveal is written to the audit log.
+4. **System-maintained data.** Credit report history, Metro 2 files and automatic delinquency actions are
+   written only by scheduled jobs. Users can be given at most `I` on them. The one exception is call outcomes,
+   which staff record.
+5. **Mail server password.** In test and production it lives in the **password vault**: Google Secret Manager
+   on Google Cloud (to confirm with Information Security, Q-47).
+   The database stores only the secret's name. In development it's encrypted in the database with
+   ASP.NET Core Data Protection. Either way, it can be entered or replaced, but it is never sent back to a
+   screen or written to a log, even for admins.
+6. **Users page.** Only `IsAdmin` users can open it. Admins can't change their own permissions.
+
+## Loan load API
+
+The originating system is a machine, not a person, so it isn't an AppUser. ✅ It signs in with its own API
+key (an **ApiClient**; see [04-loan-load-api.md](04-loan-load-api.md)). Records it creates show the **SYSTEM**
+user (1) as the creator, and the batch log records which API client sent them. Field permissions don't apply
+to it: the load's own validation decides what it may save.
+
+**SSN matching key.** `Person.SsnHmac` is an HMAC-SHA256 of the 9-digit SSN, keyed by the secret
+`Security:SsnHmacKey` (base64, at least 32 bytes). In development it's a .NET user secret; in test and
+production it comes from Google Secret Manager. It must never change once people are loaded (every stored
+hash would stop matching), and it is never kept in source code or the database.

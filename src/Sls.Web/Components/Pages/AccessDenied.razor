@@ -1,0 +1,27 @@
+@page "/access-denied"
+@layout EmptyLayout
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+
+<PageTitle>No access · Scholarship Loan Servicing</PageTitle>
+
+<main class="content narrow">
+    <h1>You don't have access yet</h1>
+    @if (HttpContext?.User.Identity?.Name is { } name)
+    {
+        <p>
+            You're signed in as <strong>@name</strong>, but that account isn't set up in Scholarship Loan Servicing,
+            or it has been deactivated.
+        </p>
+    }
+    else
+    {
+        @* Windows sign-in doesn't always say who you are on this page, which doesn't ask the browser to sign in. *@
+        <p>Your account isn't set up in Scholarship Loan Servicing, or it has been deactivated.</p>
+    }
+    <p>Ask a Scholarship Loan Servicing administrator to add you on the Users page.</p>
+</main>
+
+@code {
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+}

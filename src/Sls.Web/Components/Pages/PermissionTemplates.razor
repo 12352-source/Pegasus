@@ -1,0 +1,85 @@
+@page "/permission-templates"
+@attribute [Authorize(Policy = SlsPolicies.Admin)]
+@inject UserAdminService Admin
+
+<PageTitle>Permission templates · Scholarship Loan Servicing</PageTitle>
+
+<h1>Permission templates</h1>
+<p class="hint">A template is a named set of field permissions, such as "Call Center Rep". Applying one to a user copies its settings; later changes to the template don't change users.</p>
+<Feedback Error="@_error" Message="@_message" />
+
+<div class="split">
+    <section class="panel">
+        <h2>Templates</h2>
+        @if (_templates.Count == 0)
+        {
+            <p class="hint">No templates yet.</p>
+        }
+        <ul class="plain">
+            @foreach (var t in _templates)
+            {
+                <li class="@(t.PermissionTemplateId == _templateId ? "selected" : null)">
+                    <button type="button" class="link" @onclick="() => SelectAsync(t)">@t.Name</button>
+                </li>
+            }
+        </ul>
+        <button type="button" @onclick="New">New template</button>
+    </section>
+
+    @if (_editing)
+    {
+        <section class="panel wide">
+            <h2>@(_templateId is null ? "New template" : _name)</h2>
+            <div class="form">
+                <label><span>Name<HelpTip Entity="@nameof(PermissionTemplate)" Field="@nameof(PermissionTemplate.Name)" /></span> <input @bind="_name" /></label>
+                <label><span>Description<HelpTip Entity="@nameof(PermissionTemplate)" Field="@nameof(PermissionTemplate.Description)" /></span> <input @bind="_description" /></label>
+                <button type="button" class="primary" @onclick="SaveAsync">Save template</button>
+            </div>
+            <PermissionGrid Values="_permissions" />
+        </section>
+    }
+</div>
+
+@code {
+    private List<TemplateSummary> _templates = [];
+    private bool _editing;
+    private int? _templateId;
+    private string _name = "";
+    private string? _description;
+    private Dictionary<FieldKey, string> _permissions = [];
+    private string? _error, _message;
+
+    protected override async Task OnInitializedAsync() => _templates = await Admin.ListTemplatesAsync();
+
+    private async Task SelectAsync(TemplateSummary template)
+    {
+        _editing = true;
+        _templateId = template.PermissionTemplateId;
+        _name = template.Name;
+        _description = template.Description;
+        _permissions = await Admin.GetTemplatePermissionsAsync(template.PermissionTemplateId);
+        _error = _message = null;
+    }
+
+    private void New()
+    {
+        _editing = true;
+        _templateId = null;
+        _name = "";
+        _description = null;
+        _permissions = [];
+        _error = _message = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        _error = _message = null;
+        try
+        {
+            _templateId = await Admin.SaveTemplateAsync(_templateId, _name, _description, _permissions);
+            _templates = await Admin.ListTemplatesAsync();
+            _message = "Template saved.";
+        }
+        catch (Exception ex) when (ex is ArgumentException or FieldPermissionException) { _error = ex.Message; }
+    }
+}

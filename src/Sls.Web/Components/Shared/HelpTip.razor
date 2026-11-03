@@ -1,0 +1,14 @@
+@using Sls.Application.Reference
+@* A field's ? help bubble (Q-67), shown on hover. Nothing at all when the field has no help text.
+   The text stays in the page for screen readers, which read it with the label or column header. *@
+
+@if (Help?.Find(Entity, Field) is { } text)
+{
+    <span class="help-tip"><span class="help-icon" aria-hidden="true">?</span><span class="help-bubble" role="tooltip">@text</span></span>
+}
+
+@code {
+    [CascadingParameter] public FieldHelpTexts? Help { get; set; }
+    [Parameter, EditorRequired] public string Entity { get; set; } = "";
+    [Parameter, EditorRequired] public string Field { get; set; } = "";
+}

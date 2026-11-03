@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "Sls.Jobs.Accrual": {
+      "commandName": "Project",
+      "environmentVariables": { "DOTNET_ENVIRONMENT": "Development" }
+    }
+  }
+}

@@ -1,0 +1,153 @@
+using Microsoft.EntityFrameworkCore;
+using Sls.Application.Editing;
+using Sls.Application.Security;
+using Sls.Domain;
+using Sls.Infrastructure;
+
+namespace Sls.Application.Servicing;
+
+/// <summary>The Payments page: posting and reversing payments (docs/02-data-model.md, "Posting, backdating and reversing").</summary>
+public class PaymentService(
+    IDbContextFactory<SlsDbContext> dbFactory, IFieldPermissionService permissions, SaveAllowances allowances, BusinessClock business)
+{
+    public const int DailyInterestShown = 120;
+
+    public async Task<List<Payment>> ListAsync(int loanId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.Payments.AsNoTracking().Where(p => p.LoanId == loanId)
+            .OrderByDescending(p => p.EffectiveDate).ThenByDescending(p => p.PaymentId).ToListAsync(ct);
+    }
+
+    /// <summary>The latest days of interest, newest first: how the loan's interest was worked out.</summary>
+    public async Task<List<LoanDailyInterest>> DailyInterestAsync(int loanId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.LoanDailyInterest.AsNoTracking().Where(d => d.LoanId == loanId)
+            .OrderByDescending(d => d.InterestDate).Take(DailyInterestShown).ToListAsync(ct);
+    }
+
+    /// <summary>What a payment effective on <paramref name="day"/> would need to pay the loan off.</summary>
+    public async Task<decimal> PayoffAsync(int loanId, DateOnly day, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var ledger = await LoanLedger.LoadAsync(db, loanId, day, ct) ?? throw new ValidationException("This loan isn't on file.");
+        return ledger.PayoffOn(day); // nothing is saved
+    }
+
+    public async Task<int> PostAsync(int loanId, byte[] loanRowVersion, decimal amount, DateOnly effectiveDate, string source, CancellationToken ct = default)
+    {
+        var set = await permissions.GetForCurrentUserAsync(ct);
+        if (!set.CanCreate(nameof(Payment))) throw new FieldPermissionException(["add Payment records"]);
+
+        var today = business.Today;
+        var problems = new List<string>();
+        if (amount <= 0) problems.Add("Enter the payment amount.");
+        else if (decimal.Round(amount, 2) != amount) problems.Add("The amount can have at most 2 decimal places.");
+        if (effectiveDate > today) problems.Add("The effective date can't be in the future.");
+        if (!PaymentSources.All.Contains(source)) problems.Add("Choose where the payment came from.");
+        EntityEditing.ThrowIfAny(problems);
+
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var ledger = await LoanLedger.LoadAsync(db, loanId, effectiveDate, ct) ?? throw new ValidationException("This loan isn't on file.");
+        var loan = ledger.Loan;
+        if (loan.LoanStatus != LoanStatuses.Active)
+            throw new ValidationException($"This loan is {loan.LoanStatus}. Only active loans take payments; reverse the payoff payment first if it was paid off by mistake.");
+        if (effectiveDate < loan.LoanOpenDate) throw new ValidationException("The effective date can't be before the loan opened.");
+        db.Entry(loan).Property(l => l.RowVersion).OriginalValue = loanRowVersion;
+
+        var payment = new Payment { LoanId = loanId, EffectiveDate = effectiveDate, ProcessedDate = today, PaymentSource = source };
+        try { ledger.Recalculate(effectiveDate, (payment, amount), reverse: null, today); }
+        catch (PaymentTooLargeException ex) { throw new ValidationException(ex.Message + " Payments can't be more than the payoff (Q-63)."); }
+
+        await SaveAsync(db, ct);
+        return payment.PaymentId;
+    }
+
+    public async Task ReverseAsync(int paymentId, byte[] paymentRowVersion, CancellationToken ct = default)
+    {
+        var set = await permissions.GetForCurrentUserAsync(ct);
+        if (!set.CanUpdate(nameof(Payment), nameof(Payment.IsReversed))) throw new FieldPermissionException(["update Payment › Is Reversed"]);
+
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var found = await db.Payments.AsNoTracking().Where(p => p.PaymentId == paymentId).Select(p => new { p.LoanId, p.EffectiveDate, p.IsReversed })
+            .SingleOrDefaultAsync(ct) ?? throw new ValidationException("This payment isn't on file.");
+        if (found.IsReversed) throw new ValidationException("This payment has already been reversed.");
+
+        var ledger = (await LoanLedger.LoadAsync(db, found.LoanId, found.EffectiveDate, ct))!;
+        var payment = await db.Payments.SingleAsync(p => p.PaymentId == paymentId, ct); // the same tracked row the ledger loaded
+        db.Entry(payment).Property(p => p.RowVersion).OriginalValue = paymentRowVersion;
+        ledger.Recalculate(found.EffectiveDate, add: null, reverse: payment, business.Today);
+        await SaveAsync(db, ct);
+    }
+
+    /// <summary>The user may post or reverse (checked above); the balances, later payments and interest days follow from it.</summary>
+    private async Task SaveAsync(SlsDbContext db, CancellationToken ct)
+    {
+        using (allowances.Allow(LoanLedger.ChangedFields))
+            await EntityEditing.SaveAsync(db, ct);
+    }
+}
+
+public sealed record AccrualSummary(int? AccrualRunId, DateOnly AsOfDate, int LoanCount, int FailedCount, decimal TotalInterest,
+    IReadOnlyList<(string LoanNumber, decimal Interest)> Loans, IReadOnlyList<(string LoanNumber, string Problem)> Failures);
+
+/// <summary>
+/// The nightly interest job (Sls.Jobs.Accrual): charges every active loan's interest up to the as-of date.
+/// Safe to rerun (a charged day is never charged again) and catches up after a missed night. Each loan is
+/// saved on its own, so one failing loan doesn't stop the rest. Runs as SYSTEM.
+/// </summary>
+public class AccrualService(IDbContextFactory<SlsDbContext> dbFactory, TimeProvider clock)
+{
+    public async Task<AccrualSummary> RunAsync(DateOnly asOf, bool dryRun, CancellationToken ct = default)
+    {
+        List<int> loanIds;
+        AccrualRun? run = null;
+        await using (var db = await dbFactory.CreateDbContextAsync(ct))
+        {
+            loanIds = await db.Loans.AsNoTracking()
+                .Where(l => l.LoanStatus == LoanStatuses.Active && l.InterestStartDate <= asOf && (l.LastAccrualDate == null || l.LastAccrualDate < asOf))
+                .OrderBy(l => l.LoanId).Select(l => l.LoanId).ToListAsync(ct);
+            if (!dryRun)
+            {
+                run = new AccrualRun { AsOfDate = asOf, StartedAtUtc = clock.GetUtcNow().UtcDateTime };
+                db.AccrualRuns.Add(run);
+                await db.SaveChangesAsync(ct);
+            }
+        }
+
+        var loans = new List<(string, decimal)>();
+        var failures = new List<(string, string)>();
+        foreach (var loanId in loanIds)
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+            string loanNumber = loanId.ToString();
+            try
+            {
+                var ledger = (await LoanLedger.LoadAsync(db, loanId, from: null, ct))!;
+                loanNumber = ledger.Loan.LoanNumber;
+                var interest = ledger.AccrueThrough(asOf, run?.AccrualRunId);
+                if (!dryRun) await db.SaveChangesAsync(ct);
+                loans.Add((loanNumber, interest));
+            }
+            catch (Exception ex) when (ex is ValidationException or DbUpdateException)
+            {
+                // e.g. a rate schedule gap, or a payment posted at the same moment; the next run catches it up
+                failures.Add((loanNumber, ex is ValidationException ? ex.Message : "changed by someone else during the run"));
+            }
+        }
+
+        var total = loans.Sum(l => l.Item2);
+        if (run is not null)
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+            db.AccrualRuns.Attach(run);
+            run.LoanCount = loans.Count;
+            run.FailedCount = failures.Count;
+            run.TotalInterest = total;
+            run.CompletedAtUtc = clock.GetUtcNow().UtcDateTime;
+            await db.SaveChangesAsync(ct);
+        }
+        return new AccrualSummary(run?.AccrualRunId, asOf, loans.Count, failures.Count, total, loans, failures);
+    }
+}

@@ -1,0 +1,94 @@
+# 01 — Business Requirements
+
+## 1. Purpose
+
+Service scholarship-to-loan accounts that originate on an external system. Loans arrive through an API
+load. Once a loan is loaded, this system is the system of record for servicing it: balances, interest,
+payment terms, payments, fees, delinquency, credit reporting and the people tied to the loan.
+
+## 2. In scope (version 1)
+
+### Data and loading
+| ID | Requirement |
+|----|-------------|
+| R-01 | Accept loans, with their people, from the originating system through a secure API. |
+| R-02 | Store people (borrowers, cosigners, references) with full demographics, multiple US and non-US addresses (each with a returned-mail code), multiple phones, email, driver license and SSN. |
+| R-03 | This system assigns each person a unique **account number** and each loan a unique **loan number**. Each counts up from 1, with separate counters (see the data model, "Number assignment"). |
+| R-04 | Store lenders, including US or foreign address, staff and call-center phone numbers, ACH details, the ACH interest-rate discount and Metro 2 header information. |
+| R-05 | Store loan programs (loan type), each owned by one lender, with minimum payment, maximum term, fixed/variable rate, whether 0% is allowed, days from interest start to first payment, late fee rule, late schedule and whether the program reports to the credit bureaus. |
+| R-06 | Store loans, each linked to its lender and program, with a status (`ACTIVE`, `PAIDOFF`, `CLOSED`), balances, interest, fees, payment method (ACH or paper bill), ACH details, one borrower, an optional cosigner and up to three references. |
+| R-07 | Store one or more payment-term records per loan, with one marked as current. |
+| R-08 | Store variable interest-rate schedules (identified by a GUID) with dated rate entries. Variable-rate loans point to one schedule. |
+
+### Interest and payments
+| ID | Requirement |
+|----|-------------|
+| R-09 | **Simple daily interest, actual/actual.** Each day's interest = principal balance × annual rate ÷ number of days in that calendar year: **365**, or **366** in a leap year. A period that crosses a year end uses each year's own day count for its days. |
+| R-10 | Payments are applied in this order: **1. accrued interest, 2. late fees, 3. principal.** |
+| R-11 | Record payments with the interest, late fee and principal split, and effective and processed dates. Payments are reversed, never deleted. |
+
+### Delinquency
+| ID | Requirement |
+|----|-------------|
+| R-12 | Each loan program has a **late fee rule**: a fixed dollar amount, or a percentage of the **scheduled payment**, with a minimum and a maximum fee. |
+| R-12a | Each loan has a **next payment due date**. A payment of at least the program's **on-time percentage** of the scheduled payment moves the date forward one month. A payment of 2× the scheduled payment moves it two months, 3× moves it three, and so on. Money left over that doesn't meet the percentage is kept as a **partial payment amount**. It counts toward the next month, but is used only for moving the due date; the money itself is always applied to the loan right away. |
+| R-12b | Payment due days are always the 1st–28th. A first due date that falls on the 29th, 30th or 31st moves to the 1st of the next month. |
+| R-13 | Each loan program has a **late schedule**: a list of *days late → action*. Actions are email, staff phone call, letter, or charging the late fee. Example: 10 days → email, 15 → call, 20 → letter, 30 → late fee. |
+| R-14 | A nightly job works out how many days each loan is past its **next payment due date**, and creates any late-schedule actions that are due. Each step fires **once per missed due date**. |
+| R-14a | The system sends emails itself through one mail server, shared by all lenders. It stores the server address, port and login ID. The password is kept in a password vault (encrypted in the database only in development). |
+| R-14b | Letters are produced from **hot-fielded PDF templates** that staff create: each named field in the PDF is filled with the matching loan or person value, then the PDF is flattened and saved. |
+| R-15 | Every delinquency action is recorded on the loan (what, when, outcome, who). Staff calls appear in a work queue until a staff member records the outcome. |
+| R-16 | Every letter shows both the person's **account number** and the **loan number**, with the person's role code (**B** for borrower). |
+
+### Credit reporting
+| ID | Requirement |
+|----|-------------|
+| R-17 | Only loans whose program has *report to credit bureaus* turned on are reported. |
+| R-18 | Each lender stores the information needed for the Metro 2 Header Record (bureau program IDs, reporter name, address and phone, furnisher ID). |
+| R-19 | Every monthly reporting cycle saves a snapshot of what was reported for each loan. At least the latest **24 months** are kept and form the Metro 2 Payment History Profile. |
+
+### ACH (NACHA) files ✅ (Q-72, in scope since 2026-11-03)
+| ID | Requirement |
+|----|-------------|
+| R-24 | Build NACHA debit files that pull scheduled payments from borrowers on ACH. One file per lender per run, using the lender's NACHA settings (bank IDs and names, company name and ID, entry description, service class, entry class). |
+| R-25 | The pull date is a loan program setting: on the due date, or a set number of days before it. |
+| R-26 | Optional per lender: a **balanced file** (an offsetting credit to the lender's own ACH account) and **prenotes** ($0 test entries before a borrower's first real debit, with a wait of at least 3 banking days). |
+| R-27 | The system writes the file; sending it to the bank is done outside this system. |
+| R-28 | An ACH payment that the bank returns (R01 insufficient funds, R02 account closed, …) is reversed with its NACHA return code. Staff enter returns on the Payments page; importing the bank's return file may come later. |
+| R-29 | Each loan records which **agency** sent it (its source), taken from the Loan Load API key. A source loan ID only has to be unique within its agency. |
+
+### Security and audit
+| ID | Requirement |
+|----|-------------|
+| R-20 | Users sign in with their Active Directory account. |
+| R-21 | Each user has a permission for **each field**: **N** (cannot see it), **I** (inquiry: view only), **U** (update). These are stored as one row per user and field. |
+| R-22 | The website has one page per table. `N` fields are hidden and `I` fields are read-only. The server enforces these permissions too, so a user can't get around them by calling the server directly. |
+| R-23 | Every change records who made it and when (last-updated user and date on each row, plus a full change history). |
+
+## 3. Assumed (confirm in 07-open-questions)
+
+| ID | Assumption |
+|----|------------|
+| A-01 | The ACH discount is subtracted from the rate while a loan is on ACH, and added back if it leaves ACH (Q-13). |
+| A-02 | A loan's variable rate on a given date is the schedule entry whose start and end dates cover that date (Q-11). |
+| A-04 | Printing and mailing the generated letter PDFs is done outside this system (Q-48). |
+| A-05 | Building the monthly Metro 2 file is in scope. Sending it to the bureaus is done manually or by a separate file-transfer process (Q-30). |
+
+## 4. Out of scope (version 1, unless decided otherwise)
+
+- Originating loans, or converting a scholarship to a loan. The originating system does this before
+  sending the loan here.
+- Sending ACH (NACHA) files to the bank (building them is in scope: R-24 – R-28).
+- Monthly billing statements.
+- Collections beyond the late schedule, deferment, forbearance and handling credit-report disputes.
+- A borrower-facing self-service portal.
+
+## 5. Non-functional requirements
+
+| Area | Requirement |
+|------|-------------|
+| Data protection | SSN, driver license, bank account numbers and the mail server password are encrypted at rest, shown masked by default (for example `***-**-1234`) and never written to logs. |
+| Audit | Every insert, update and delete is written to an audit table: who, when, table, field, old value, new value. |
+| Retention | Credit-report snapshots: at least 24 months on every loan. Overall retention period to be decided (Q-19). |
+| Accuracy | Money is stored as `decimal(19,2)` and rates as `decimal(9,6)`. Accrued interest is kept to 6 decimals. Never floating point. |
+| Dates | Business dates use `date`. System timestamps use UTC `datetime2`. |

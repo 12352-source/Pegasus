@@ -1,0 +1,406 @@
+@page "/lenders"
+@inherits MaintenancePage
+@using Sls.Application.Editing
+@using Sls.Application.Reference
+@inject LenderService LenderData
+@inject AuditHistoryService History
+
+<PageTitle>Lenders · Scholarship Loan Servicing</PageTitle>
+
+<h1>Lenders</h1>
+
+@if (!Loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!CanViewPage)
+{
+    <p class="notice">You don't have access to any lender fields. Ask an administrator if you need it.</p>
+}
+else
+{
+    <Feedback Error="@Error" Message="@Message" Problems="@Problems" />
+
+    <div class="split">
+        <section class="panel">
+            <h2>Find a lender</h2>
+            <div class="toolbar">
+                <label>Code or name <input type="search" @bind="_search" @bind:after="SearchAsync" /></label>
+                <button type="button" @onclick="SearchAsync">Search</button>
+                @if (Perms.CanCreate(nameof(Lender)))
+                {
+                    <button type="button" @onclick="New">New lender</button>
+                }
+            </div>
+            <table class="grid selectable">
+                <thead>
+                    <tr>
+                        <th scope="col" aria-sort="@SortState("code")"><button type="button" class="link sort" @onclick='() => SortBy("code")'>Code</button></th>
+                        @if (Perms.CanView(nameof(Lender), nameof(Lender.LenderName)))
+                        {
+                            <th scope="col" aria-sort="@SortState("name")"><button type="button" class="link sort" @onclick='() => SortBy("name")'>Name</button></th>
+                        }
+                        @if (Perms.CanView(nameof(Lender), nameof(Lender.City)))
+                        {
+                            <th scope="col">City</th>
+                        }
+                        <th scope="col">Programs</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Pager.Slice(Sorted(), _page))
+                    {
+                        <tr class="@(row.LenderId == _lender?.LenderId ? "selected" : null)">
+                            <td><button type="button" class="link" @onclick="() => SelectAsync(row.LenderId)">@row.LenderCode</button></td>
+                            @if (Perms.CanView(nameof(Lender), nameof(Lender.LenderName)))
+                            {
+                                <td>@row.LenderName</td>
+                            }
+                            @if (Perms.CanView(nameof(Lender), nameof(Lender.City)))
+                            {
+                                <td>@row.City@(Perms.CanView(nameof(Lender), nameof(Lender.StateProvince)) && row.StateProvince is not null ? $", {row.StateProvince}" : "")</td>
+                            }
+                            <td>@row.ProgramCount</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (_rows.Count == 0)
+            {
+                <p class="hint">No lenders found.</p>
+            }
+            <Pager Total="_rows.Count" @bind-Page="_page" />
+        </section>
+
+        @if (_lender is not null)
+        {
+            <section class="panel wide">
+                <h2>@(_access.IsNew ? "New lender" : _lender.LenderCode)</h2>
+                <TabStrip Tabs="@(_access.IsNew ? NewTabs : AllTabs)" Selected="@_tab" SelectedChanged="SelectTabAsync" Id="lender" Label="Lender">
+
+                <CascadingValue Value="_access">
+                    @if (_tab == DetailsTab)
+                    {
+                        <div class="form fields">
+                            <FieldBox Field="@nameof(Lender.LenderCode)" Label="Lender code" Required="true"
+                                      Hint="@(_access.IsNew ? "Can't be changed once the lender is added: loan files refer to it." : null)">
+                                <input @bind="_lender.LenderCode" readonly="@context" maxlength="10" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.LenderName)" Label="Name" Required="true">
+                                <input @bind="_lender.LenderName" readonly="@context" maxlength="100" />
+                            </FieldBox>
+                        </div>
+
+                        <h3>Address</h3>
+                        <div class="form fields">
+                            <FieldBox Field="@nameof(Lender.AddressLine1)" Label="Address line 1">
+                                <input @bind="_lender.AddressLine1" readonly="@context" maxlength="100" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.AddressLine2)" Label="Address line 2">
+                                <input @bind="_lender.AddressLine2" readonly="@context" maxlength="100" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.AddressLine3)" Label="Address line 3">
+                                <input @bind="_lender.AddressLine3" readonly="@context" maxlength="100" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.City)">
+                                <input @bind="_lender.City" readonly="@context" maxlength="60" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.StateProvince)" Label="State / province">
+                                <input @bind="_lender.StateProvince" readonly="@context" maxlength="60" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.PostalCode)">
+                                <input @bind="_lender.PostalCode" readonly="@context" maxlength="20" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.CountryCode)" Label="Country" Required="true" Hint="2 letters, e.g. US">
+                                <input @bind="_lender.CountryCode" readonly="@context" maxlength="2" class="short" />
+                            </FieldBox>
+                        </div>
+
+                        <h3>Phones</h3>
+                        <div class="form fields">
+                            <FieldBox Field="@nameof(Lender.StaffContactPhone)" Label="Staff contact phone">
+                                <input type="tel" @bind="_lender.StaffContactPhone" readonly="@context" maxlength="20" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.BorrowerCallCenterPhone)" Label="Borrower call center phone">
+                                <input type="tel" @bind="_lender.BorrowerCallCenterPhone" readonly="@context" maxlength="20" />
+                            </FieldBox>
+                        </div>
+
+                        <h3>ACH</h3>
+                        <div class="form fields">
+                            <FieldBox Field="@nameof(Lender.AchRoutingNumber)" Label="ACH routing number" Hint="9 digits">
+                                <input @bind="_lender.AchRoutingNumber" readonly="@context" maxlength="9" inputmode="numeric" autocomplete="off" />
+                            </FieldBox>
+                            @if (_access.Visible(nameof(Lender.AchAccountNumber)))
+                            {
+                                <fieldset class="inline">
+                                    <legend>ACH account number<HelpTip Entity="@nameof(Lender)" Field="@nameof(Lender.AchAccountNumber)" /></legend>
+                                    <span class="masked">@(_maskedAch ?? "None on file")</span>
+                                    @if (_access.Editable(nameof(Lender.AchAccountNumber)))
+                                    {
+                                        <label>
+                                            <span class="visually-hidden">New ACH account number</span>
+                                            <input @bind="_newAch" placeholder="@(_maskedAch is null ? "Enter the number" : "Type a new number to replace it")"
+                                                   inputmode="numeric" autocomplete="off" maxlength="17" disabled="@_clearAch" />
+                                        </label>
+                                        @if (_maskedAch is not null)
+                                        {
+                                            <label class="check"><input type="checkbox" @bind="_clearAch" /> Remove it</label>
+                                        }
+                                    }
+                                </fieldset>
+                            }
+                            <FieldBox Field="@nameof(Lender.AchRateDiscount)" Label="ACH rate discount (%)" Hint="Rate reduction for ACH borrowers. 0.25 = 0.25%. 0 = none">
+                                <input type="number" step="any" min="0" @bind="_lender.AchRateDiscount" readonly="@context" class="short" />
+                            </FieldBox>
+                        </div>
+                    }
+                    else if (_tab == Metro2Tab)
+                    {
+                        @if (_reports)
+                        {
+                            <p class="notice">This lender has programs that report to the credit bureaus, so the fields marked * and at least one bureau program ID are required.</p>
+                        }
+                        else
+                        {
+                            <p class="hint">Used for the Metro 2 credit reporting file. Required only once one of this lender's programs reports to the credit bureaus.</p>
+                        }
+                        <h3>Bureau program IDs</h3>
+                        <div class="form fields">
+                            <FieldBox Field="@nameof(Lender.Metro2EquifaxProgramId)" Label="Equifax">
+                                <input @bind="_lender.Metro2EquifaxProgramId" readonly="@context" maxlength="10" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.Metro2ExperianProgramId)" Label="Experian">
+                                <input @bind="_lender.Metro2ExperianProgramId" readonly="@context" maxlength="5" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.Metro2TransUnionProgramId)" Label="TransUnion">
+                                <input @bind="_lender.Metro2TransUnionProgramId" readonly="@context" maxlength="10" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.Metro2InnovisProgramId)" Label="Innovis">
+                                <input @bind="_lender.Metro2InnovisProgramId" readonly="@context" maxlength="10" />
+                            </FieldBox>
+                        </div>
+                        <h3>Header record</h3>
+                        <div class="form fields">
+                            <FieldBox Field="@nameof(Lender.Metro2IdentificationNumber)" Label="Identification number" Required="@_reports" Hint="The furnisher ID printed on every account record">
+                                <input @bind="_lender.Metro2IdentificationNumber" readonly="@context" maxlength="20" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.Metro2ReporterName)" Label="Reporter name" Hint="Blank = the lender's name">
+                                <input @bind="_lender.Metro2ReporterName" readonly="@context" maxlength="40" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.Metro2ReporterAddress)" Label="Reporter address" Hint="One line. Blank = the lender's address">
+                                <input @bind="_lender.Metro2ReporterAddress" readonly="@context" maxlength="96" class="long" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.Metro2ReporterPhone)" Label="Reporter phone" Required="@_reports" Hint="10 digits, no punctuation">
+                                <input @bind="_lender.Metro2ReporterPhone" readonly="@context" maxlength="10" inputmode="numeric" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.Metro2ProgramDate)" Label="Program date" Required="@_reports" Hint="When the lender started reporting">
+                                <input type="date" @bind="_lender.Metro2ProgramDate" readonly="@context" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.Metro2ProgramRevisionDate)" Label="Program revision date" Hint="When the reporting last changed">
+                                <input type="date" @bind="_lender.Metro2ProgramRevisionDate" readonly="@context" />
+                            </FieldBox>
+                        </div>
+                    }
+                    else if (_tab == NachaTab)
+                    {
+                        <p class="hint">Used to build this lender's ACH debit files. Everything except discretionary data is needed
+                            before its first file. Letters are saved as capitals.</p>
+                        <h3>Banks (file header)</h3>
+                        <div class="form fields">
+                            <FieldBox Field="@nameof(Lender.AchImmediateDestination)" Label="Immediate destination" Hint="The receiving bank's 9-digit routing number">
+                                <input @bind="_lender.AchImmediateDestination" readonly="@context" maxlength="9" inputmode="numeric" class="short" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.AchImmediateDestinationName)" Label="Destination name">
+                                <input @bind="_lender.AchImmediateDestinationName" readonly="@context" maxlength="23" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.AchImmediateOrigin)" Label="Immediate origin" Hint="As the bank gives it, up to 10 characters">
+                                <input @bind="_lender.AchImmediateOrigin" readonly="@context" maxlength="10" class="short" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.AchImmediateOriginName)" Label="Origin name">
+                                <input @bind="_lender.AchImmediateOriginName" readonly="@context" maxlength="23" />
+                            </FieldBox>
+                        </div>
+                        <h3>Company (batch header)</h3>
+                        <div class="form fields">
+                            <FieldBox Field="@nameof(Lender.AchOriginatingDfiId)" Label="Originating DFI ID" Hint="8 digits">
+                                <input @bind="_lender.AchOriginatingDfiId" readonly="@context" maxlength="8" inputmode="numeric" class="short" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.AchCompanyName)" Label="Company name">
+                                <input @bind="_lender.AchCompanyName" readonly="@context" maxlength="16" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.AchCompanyId)" Label="Company ID">
+                                <input @bind="_lender.AchCompanyId" readonly="@context" maxlength="10" class="short" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.AchCompanyEntryDescription)" Label="Entry description" Hint="On the borrower's bank statement">
+                                <input @bind="_lender.AchCompanyEntryDescription" readonly="@context" maxlength="10" class="short" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.AchCompanyDiscretionaryData)" Label="Discretionary data">
+                                <input @bind="_lender.AchCompanyDiscretionaryData" readonly="@context" maxlength="20" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.AchServiceClassCode)" Label="Service class" Required="true">
+                                <select @bind="_lender.AchServiceClassCode" disabled="@context">
+                                    <option value="@AchServiceClasses.DebitsOnly">225 Debits only</option>
+                                    <option value="@AchServiceClasses.Mixed">200 Mixed (needed for a balanced file)</option>
+                                    <option value="@AchServiceClasses.CreditsOnly">220 Credits only</option>
+                                </select>
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.AchStandardEntryClass)" Label="Entry class" Required="true">
+                                <select @bind="_lender.AchStandardEntryClass" disabled="@context">
+                                    <option value="@AchEntryClasses.Ppd">PPD Signed authorization</option>
+                                    <option value="@AchEntryClasses.Web">WEB Authorized online</option>
+                                    <option value="@AchEntryClasses.Tel">TEL Authorized by phone</option>
+                                </select>
+                            </FieldBox>
+                        </div>
+                        <h3>File options</h3>
+                        <div class="form fields">
+                            <FieldBox Field="@nameof(Lender.AchBalancedFile)" Label="Balanced file" Check="true">
+                                <input type="checkbox" @bind="_lender.AchBalancedFile" disabled="@context" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.AchSendPrenotes)" Label="Send prenotes" Check="true">
+                                <input type="checkbox" @bind="_lender.AchSendPrenotes" disabled="@context" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.AchPrenoteWaitDays)" Label="Prenote wait (banking days)" Hint="At least 3">
+                                <input type="number" step="1" min="@NachaRules.MinimumPrenoteWaitDays" max="@NachaRules.MaximumPrenoteWaitDays"
+                                       @bind="_lender.AchPrenoteWaitDays" readonly="@context" class="short" />
+                            </FieldBox>
+                        </div>
+                    }
+                    else
+                    {
+                        <HistoryTable Lines="_history" />
+                    }
+                </CascadingValue>
+
+                @if (_tab != HistoryTab)
+                {
+                    <div class="actions">
+                        @if (_access.CanSave)
+                        {
+                            <button type="button" class="primary" @onclick="SaveAsync">@(_access.IsNew ? "Add lender" : "Save")</button>
+                        }
+                        <button type="button" @onclick="CancelAsync">@(_access.IsNew ? "Cancel" : "Undo changes")</button>
+                        @if (!_access.IsNew && Perms.CanDelete(nameof(Lender)))
+                        {
+                            @if (_confirmDelete)
+                            {
+                                <span class="confirm">Delete @_lender.LenderCode?</span>
+                                <button type="button" class="danger" @onclick="DeleteAsync">Yes, delete</button>
+                                <button type="button" @onclick="() => _confirmDelete = false">No</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="danger" @onclick="() => _confirmDelete = true">Delete</button>
+                            }
+                        }
+                    </div>
+                }
+                </TabStrip>
+            </section>
+        }
+    </div>
+}
+
+@code {
+    private const string DetailsTab = "Details", Metro2Tab = "Metro 2", NachaTab = "NACHA", HistoryTab = "History";
+    private static readonly string[] AllTabs = [DetailsTab, Metro2Tab, NachaTab, HistoryTab];
+    private static readonly string[] NewTabs = [DetailsTab, Metro2Tab, NachaTab];
+
+    protected override string PageName => "Lenders";
+
+    private string? _search;
+    private List<LenderSummary> _rows = [];
+    private string _sort = "code";
+    private int _page;
+
+    private Lender? _lender;
+    private EditAccess _access = null!;
+    private string _tab = DetailsTab;
+    private bool _reports, _confirmDelete, _clearAch;
+    private string? _maskedAch, _newAch;
+    private List<HistoryLine>? _history;
+
+    protected override Task LoadAsync() => SearchAsync();
+
+    private async Task SearchAsync()
+    {
+        _rows = await LenderData.SearchAsync(_search);
+        _page = 0;
+    }
+
+    private IEnumerable<LenderSummary> Sorted() =>
+        _sort == "name" ? _rows.OrderBy(r => r.LenderName) : _rows.OrderBy(r => r.LenderCode);
+
+    private void SortBy(string column)
+    {
+        _sort = column;
+        _page = 0;
+    }
+
+    private string SortState(string column) => _sort == column ? "ascending" : "none";
+
+    private void New()
+    {
+        ClearFeedback();
+        _lender = new Lender();
+        Show(isNew: true);
+    }
+
+    private async Task SelectAsync(int lenderId)
+    {
+        ClearFeedback();
+        _lender = await LenderData.GetAsync(lenderId);
+        if (_lender is null)
+        {
+            Error = "That lender has been deleted.";
+            await SearchAsync();
+            return;
+        }
+        Show(isNew: false);
+        _reports = await LenderData.HasReportingProgramsAsync(lenderId);
+        _maskedAch = Perms.CanView(nameof(Lender), nameof(Lender.AchAccountNumber)) ? LenderData.MaskedAchAccountNumber(_lender) : null;
+    }
+
+    private void Show(bool isNew)
+    {
+        _access = new EditAccess(Perms, nameof(Lender), isNew);
+        _tab = DetailsTab;
+        _reports = _confirmDelete = _clearAch = false;
+        _maskedAch = _newAch = null;
+        _history = null;
+    }
+
+    private async Task SelectTabAsync(string tab)
+    {
+        _tab = tab;
+        if (tab == HistoryTab && _lender is not null)
+            _history = await History.GetAsync(typeof(Lender), _lender.LenderId.ToString(), "Lender");
+    }
+
+    private Task SaveAsync() => Run(async () =>
+    {
+        var ach = _clearAch ? new AchAccountChange(true, null)
+            : string.IsNullOrWhiteSpace(_newAch) ? AchAccountChange.None : new AchAccountChange(false, _newAch);
+        var added = _access.IsNew;
+        var id = await LenderData.SaveAsync(_lender!, ach);
+        await SearchAsync();
+        await SelectAsync(id);
+        Message = added ? "Lender added." : "Lender saved.";
+    });
+
+    private async Task CancelAsync()
+    {
+        if (_access.IsNew) _lender = null;
+        else await SelectAsync(_lender!.LenderId);
+        ClearFeedback();
+    }
+
+    private Task DeleteAsync() => Run(async () =>
+    {
+        await LenderData.DeleteAsync(_lender!.LenderId, _lender.RowVersion);
+        Message = $"Lender {_lender.LenderCode} deleted.";
+        _lender = null;
+        await SearchAsync();
+    });
+}

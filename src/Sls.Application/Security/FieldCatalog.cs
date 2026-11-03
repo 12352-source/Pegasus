@@ -1,0 +1,173 @@
+using System.Reflection;
+using System.Text.RegularExpressions;
+using Sls.Domain;
+
+namespace Sls.Application.Security;
+
+public readonly record struct FieldKey(string Entity, string Field);
+
+/// <param name="MaxAccess">The most any user can be granted on this field, whatever their permission rows say.</param>
+public sealed record CatalogField(string Entity, string Field, string Label, string MaxAccess);
+
+public sealed record CatalogEntity(string Entity, string Label, string Page, IReadOnlyList<CatalogField> Fields);
+
+/// <summary>
+/// Every field that can be granted N / I / U, grouped by entity (docs/03-security-and-permissions.md).
+/// Built from the Domain classes, so a new column shows up on the permission grid automatically.
+/// </summary>
+public static partial class FieldCatalog
+{
+    public const string CreateField = "_Create";
+    public const string DeleteField = "_Delete";
+
+    /// <summary>Only administrators can change these; they are not on the permission grid.</summary>
+    public static readonly IReadOnlySet<string> AdminEntities = new HashSet<string>
+    {
+        nameof(AppUser), nameof(UserFieldPermission), nameof(PermissionTemplate),
+        nameof(PermissionTemplateField), nameof(EmailServerSetting), nameof(ApiClient),
+    };
+
+    private enum Kind
+    {
+        Editable,          // staff maintain it
+        AppendOnly,        // staff add rows but never edit them (payments are reversed, not changed)
+        SystemMaintained,  // written by jobs; staff can at most view
+    }
+
+    private static readonly (Type Type, string Page, Kind Kind)[] Definitions =
+    [
+        (typeof(Person), "People", Kind.Editable),
+        (typeof(PersonAddress), "People", Kind.Editable),
+        (typeof(PersonPhone), "People", Kind.Editable),
+        (typeof(PersonNote), "People", Kind.AppendOnly), // Q-66: notes are permanent
+        (typeof(Lender), "Lenders", Kind.Editable),
+        (typeof(LoanProgram), "Loan Programs", Kind.Editable),
+        (typeof(LoanProgramDelinquencyStep), "Loan Programs", Kind.Editable),
+        (typeof(VariableRateSchedule), "Variable Rates", Kind.Editable),
+        (typeof(VariableRateEntry), "Variable Rates", Kind.Editable),
+        (typeof(Loan), "Loans", Kind.Editable),
+        (typeof(LoanParty), "Loans", Kind.Editable),
+        (typeof(PaymentTerm), "Payment Terms", Kind.Editable),
+        (typeof(Payment), "Payments", Kind.AppendOnly),
+        (typeof(LoanDailyInterest), "Loans", Kind.SystemMaintained),
+        (typeof(LoanDelinquencyAction), "Delinquency Actions", Kind.SystemMaintained),
+        (typeof(LoanCreditReportHistory), "Credit Report History", Kind.SystemMaintained),
+        (typeof(Metro2File), "Metro 2 Files", Kind.SystemMaintained),
+        (typeof(CorrespondenceTemplate), "Correspondence Templates", Kind.Editable),
+        (typeof(GeneratedLetter), "Generated Letters", Kind.SystemMaintained),
+    ];
+
+    /// <summary>Exceptions that staff may update on append-only or system-maintained entities.</summary>
+    private static readonly HashSet<FieldKey> StaffUpdatable =
+    [
+        new(nameof(Payment), nameof(Payment.IsReversed)),                         // reversing a payment
+        new(nameof(LoanDelinquencyAction), nameof(LoanDelinquencyAction.Status)), // recording a call outcome
+        new(nameof(LoanDelinquencyAction), nameof(LoanDelinquencyAction.CompletedDate)),
+        new(nameof(LoanDelinquencyAction), nameof(LoanDelinquencyAction.Outcome)),
+        new(nameof(LoanDelinquencyAction), nameof(LoanDelinquencyAction.Notes)),
+        new(nameof(GeneratedLetter), nameof(GeneratedLetter.PrintStatus)),        // marking letters printed / mailed
+    ];
+
+    /// <summary>Assigned or calculated by the system: can be viewed, never edited.</summary>
+    private static readonly HashSet<string> SystemAssigned =
+    [
+        nameof(Person.AccountNumber), nameof(Loan.LoanNumber), nameof(Loan.SourceLoanId), nameof(Loan.SourceAgencyCode),
+        nameof(Payment.TotalAmount), nameof(CorrespondenceTemplate.Version), nameof(Person.IdentityTheftDecidedByUserId),
+    ];
+
+    /// <summary>
+    /// Set when the record is added, then fixed. Codes other systems send us (a renamed lender
+    /// code would break the next loan load), keys, and links from a child row to its parent.
+    /// </summary>
+    private static readonly HashSet<FieldKey> FixedAfterCreate =
+    [
+        new(nameof(Lender), nameof(Lender.LenderCode)),
+        new(nameof(LoanProgram), nameof(LoanProgram.LoanTypeCode)),
+        new(nameof(LoanProgram), nameof(LoanProgram.LenderId)), // loans point at (program, lender)
+        new(nameof(LoanProgramDelinquencyStep), nameof(LoanProgramDelinquencyStep.DelinquencyStepId)),
+        new(nameof(LoanProgramDelinquencyStep), nameof(LoanProgramDelinquencyStep.LoanTypeCode)),
+        new(nameof(VariableRateEntry), nameof(VariableRateEntry.VariableRateScheduleId)),
+        new(nameof(Loan), nameof(Loan.LenderId)),
+        new(nameof(Loan), nameof(Loan.LoanTypeCode)),
+        new(nameof(LoanParty), nameof(LoanParty.LoanId)),
+        new(nameof(LoanParty), nameof(LoanParty.PersonId)),
+        new(nameof(PersonAddress), nameof(PersonAddress.PersonId)),
+        new(nameof(PersonPhone), nameof(PersonPhone.PersonId)),
+        new(nameof(PaymentTerm), nameof(PaymentTerm.LoanId)),
+    ];
+
+    /// <summary>
+    /// A loan's balances and due dates (Q-59): changed only by payments, reversals and nightly jobs,
+    /// so every change has a reason and the math stays consistent. Staff can view them.
+    /// </summary>
+    private static readonly HashSet<FieldKey> JobMaintained =
+    [
+        .. new[]
+        {
+            nameof(Loan.OriginalPrincipalAmount), nameof(Loan.PrincipalBalance), nameof(Loan.InterestAccrued),
+            nameof(Loan.InterestPaid), nameof(Loan.LastAccrualDate), nameof(Loan.DateLastPaid),
+            nameof(Loan.LateFeeAssessed), nameof(Loan.LateFeePaid), nameof(Loan.NextPaymentDueDate),
+            nameof(Loan.PaymentDueDay), nameof(Loan.PartialPaymentAmount), nameof(Loan.DaysPastDue),
+            nameof(Loan.AmountPastDue), nameof(Loan.DateOfFirstDelinquency), nameof(Loan.AchRateDiscountApplied),
+            nameof(Loan.LoanStatusDate),
+        }.Select(f => new FieldKey(nameof(Loan), f)),
+    ];
+
+    /// <summary>Internal columns that are never shown to anyone.</summary>
+    private static readonly HashSet<string> Hidden = [nameof(AuditableEntity.RowVersion), nameof(Person.SsnHmac)];
+
+    private static readonly HashSet<Type> ScalarTypes =
+    [
+        typeof(string), typeof(bool), typeof(byte), typeof(int), typeof(long), typeof(decimal),
+        typeof(DateOnly), typeof(DateTime), typeof(Guid), typeof(byte[]),
+    ];
+
+    public static IReadOnlyList<CatalogEntity> Entities { get; } = Definitions.Select(Build).ToList();
+
+    private static readonly Dictionary<FieldKey, CatalogField> ByKey =
+        Entities.SelectMany(e => e.Fields).ToDictionary(f => new FieldKey(f.Entity, f.Field));
+
+    /// <summary>Unknown fields get N, so anything not in the catalog is denied.</summary>
+    public static string MaxAccess(string entity, string field) =>
+        ByKey.TryGetValue(new(entity, field), out var f) ? f.MaxAccess : AccessLevels.None;
+
+    public static bool Contains(FieldKey key) => ByKey.ContainsKey(key);
+
+    public static CatalogEntity? Find(string entity) => Entities.FirstOrDefault(e => e.Entity == entity);
+
+    private static CatalogEntity Build((Type Type, string Page, Kind Kind) definition)
+    {
+        var (type, page, kind) = definition;
+        var entity = type.Name;
+
+        var fields = new List<CatalogField>
+        {
+            new(entity, CreateField, "Add new records", kind == Kind.SystemMaintained ? AccessLevels.None : AccessLevels.Update),
+            new(entity, DeleteField, "Delete records", kind == Kind.Editable ? AccessLevels.Update : AccessLevels.None),
+        };
+
+        foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            var propertyType = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+            if (!ScalarTypes.Contains(propertyType) || Hidden.Contains(property.Name)) continue;
+
+            var key = new FieldKey(entity, property.Name);
+            var readOnly = property.Name == entity + "Id"
+                || SystemAssigned.Contains(property.Name)
+                || FixedAfterCreate.Contains(key)
+                || JobMaintained.Contains(key)
+                || AuditableEntity.StandardColumns.Contains(property.Name)
+                || kind != Kind.Editable;
+            var max = readOnly && !StaffUpdatable.Contains(key) ? AccessLevels.Inquiry : AccessLevels.Update;
+            fields.Add(new(entity, property.Name, Humanize(property.Name), max));
+        }
+
+        return new CatalogEntity(entity, Humanize(entity), page, fields);
+    }
+
+    /// <summary>"AchRoutingNumber" → "Ach Routing Number".</summary>
+    public static string Humanize(string name) => WordBoundary().Replace(name, " ");
+
+    [GeneratedRegex("(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")]
+    private static partial Regex WordBoundary();
+}
