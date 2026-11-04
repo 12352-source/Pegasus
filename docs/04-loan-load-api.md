@@ -31,6 +31,7 @@ arrive inside each loan, so a loan and its people are saved together or not at a
   "loans": [
     {
       "sourceLoanId": "SCH-000123",
+      "sourceAccountNumber": "TX-88812",
       "lenderCode": "THECB",
       "loanTypeCode": "THSCH",
       "loanOpenDate": "2026-10-15",
@@ -71,6 +72,7 @@ Dates are `YYYY-MM-DD`. Amounts are JSON numbers with at most 2 decimals; rates 
 |-------|----------|-------|
 | `batchId` | ✔ | Up to 50 characters. The sender's own label for the batch; may repeat on a retry |
 | `sourceLoanId` | ✔ | Up to 50 characters. The loan's ID on the originating system |
+| `sourceAccountNumber` | | ✅ (R-31) Up to 50 characters. The account number the originating system uses for this loan. If sent, no other loan from the same agency can have it: a loan that repeats one is rejected (a resend of the *same* loan is still a `DUPLICATE`, because `sourceLoanId` is checked first) |
 | `lenderCode`, `loanTypeCode` | ✔ | Must exist, and the program must belong to that lender |
 | `loanOpenDate`, `interestStartDate` | ✔ | |
 | `originalPrincipalAmount`, `principalBalance` | ✔ | More than 0 |

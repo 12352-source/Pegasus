@@ -177,6 +177,10 @@ public class LoanLoadTests(DatabaseFixture fixture)
             Assert.Equal((LoanLoadStatuses.Loaded, loan.LoanId, 1, s.ApiClientId), (log.Status, log.LoanId, log.Batch.LoadedCount, log.Batch.ApiClientId));
             Assert.NotNull(log.Batch.CompletedAtUtc);
 
+            // Q-83: the opening principal is in the transaction journal, so the cash/non-cash check can explain it.
+            var load = await db.LoanTransactions.AsNoTracking().SingleAsync(t => t.LoanId == loan.LoanId);
+            Assert.Equal((TransactionTypes.Load, 12500m, 0m), (load.TransactionType, load.PrincipalChange, load.InterestChange));
+
             // The SSN appears nowhere in the audit trail.
             Assert.False(await db.AuditLogs.AnyAsync(a => a.NewValue!.Contains(item.Borrower.Ssn) || a.OldValue!.Contains(item.Borrower.Ssn)));
             return 0;
@@ -230,6 +234,38 @@ public class LoanLoadTests(DatabaseFixture fixture)
         var agencies = await fixture.AsUser(System, (_, db) => db.Loans.AsNoTracking().Where(l => l.SourceLoanId == item.SourceLoanId)
             .OrderBy(l => l.SourceAgencyCode).Select(l => l.SourceAgencyCode).ToListAsync());
         Assert.Equal([agencyA, agencyB], agencies);
+    }
+
+    [Fact]
+    public async Task A_source_account_number_is_optional_and_unique_only_within_an_agency()
+    {
+        var s = await SetUpAsync();
+        var clientA = await NewClientAsync("A" + NewCode()[..9]);
+        var clientB = await NewClientAsync("B" + NewCode()[..9]);
+        var number = "ACCT-" + NewCode();
+        LoanLoadItem WithNumber(string? n) { var item = NewLoan(s); item.SourceAccountNumber = n; return item; }
+
+        Task<LoanLoadItemResult> From(int client, LoanLoadItem item) => fixture.AsUser(System, async (sp, _) => (await sp.GetRequiredService<LoanLoadService>()
+            .LoadAsync(new LoanLoadRequest { BatchId = "ACCOUNT", Loans = [item] }, client)).Results[0]);
+
+        var first = WithNumber($"  {number} ");
+        Assert.Equal(LoanLoadStatuses.Loaded, (await From(clientA, first)).Status);
+        Assert.Equal(LoanLoadStatuses.Duplicate, (await From(clientA, first)).Status); // resending the same loan is still safe
+
+        var clash = await From(clientA, WithNumber(number)); // a different loan with the same number
+        Assert.Equal(LoanLoadStatuses.Rejected, clash.Status);
+        Assert.Equal("loans[0].sourceAccountNumber", Assert.Single(clash.Errors).Field);
+
+        Assert.Equal(LoanLoadStatuses.Loaded, (await From(clientB, WithNumber(number))).Status); // another agency may use it
+        Assert.Equal(LoanLoadStatuses.Loaded, (await From(clientA, WithNumber(null))).Status);  // many loans can leave it blank
+        Assert.Equal(LoanLoadStatuses.Loaded, (await From(clientA, WithNumber(" "))).Status);
+
+        var tooLong = await From(clientA, WithNumber(new string('9', 51)));
+        Assert.Equal("loans[0].sourceAccountNumber", Assert.Single(tooLong.Errors).Field);
+
+        var stored = await fixture.AsUser(System, (_, db) => db.Loans.AsNoTracking().Where(l => l.SourceLoanId == first.SourceLoanId)
+            .Select(l => l.SourceAccountNumber).SingleAsync());
+        Assert.Equal(number, stored); // trimmed
     }
 
     [Fact]

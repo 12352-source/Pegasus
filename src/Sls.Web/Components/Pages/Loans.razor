@@ -12,7 +12,7 @@
 @inject PersonNoteService NoteData
 @inject BusinessClock Business
 
-<PageTitle>Loans · Scholarship Loan Servicing</PageTitle>
+<PageTitle>Loans · Pegasus</PageTitle>
 
 <h1>Loans</h1>
 
@@ -106,6 +106,7 @@ else
                             <FieldBox Field="@nameof(Loan.LoanNumber)" Label="Loan number"><input value="@loan.LoanNumber" readonly class="short" /></FieldBox>
                             <FieldBox Field="@nameof(Loan.SourceAgencyCode)" Label="Source agency"><input value="@loan.SourceAgencyCode" readonly class="short" /></FieldBox>
                             <FieldBox Field="@nameof(Loan.SourceLoanId)" Label="Source loan ID"><input value="@loan.SourceLoanId" readonly /></FieldBox>
+                            <FieldBox Field="@nameof(Loan.SourceAccountNumber)" Label="Source account number"><input value="@loan.SourceAccountNumber" readonly /></FieldBox>
                             <FieldBox Field="@nameof(Loan.LenderId)" Label="Lender"><input value="@($"{d.LenderCode} — {d.LenderName}")" readonly class="long" /></FieldBox>
                             <FieldBox Field="@nameof(Loan.LoanTypeCode)" Label="Program"><input value="@($"{loan.LoanTypeCode} — {d.ProgramName}")" readonly class="long" /></FieldBox>
                         </div>

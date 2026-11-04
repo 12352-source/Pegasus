@@ -22,7 +22,7 @@ builder.Services.AddAuthorization();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(o =>
 {
-    o.SwaggerDoc("v1", new OpenApiInfo { Title = "Scholarship Loan Servicing API", Version = "v1",
+    o.SwaggerDoc("v1", new OpenApiInfo { Title = "Pegasus API", Version = "v1",
         Description = "Loan Load API (docs/04-loan-load-api.md). Send your API key in the X-Api-Key header." });
     var scheme = new OpenApiSecurityScheme
     {

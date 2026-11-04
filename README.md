@@ -1,10 +1,15 @@
-# Scholarship Loan Servicing System
+# Pegasus (Scholarship Loan Servicing System)
 
 A system that **services** scholarship-to-loan accounts that were **originated on another system**.
 The recipient gets a scholarship with requirements attached. If they don't meet those requirements,
 the scholarship becomes a loan that can accrue interest. This system receives those loans through an
 API, then tracks balances, interest, payment terms and payments, and gives staff a website to
 look up and maintain the accounts.
+
+**Pegasus** is the product name people see (page titles, the website header, Swagger, the test service).
+Internal names keep the old one on purpose: the `ScholarshipLoanServicing` database, the `Sls.*` projects,
+the encryption application name and the key ring certificate subject. Changing the encryption name would
+make every encrypted SSN unreadable, and the install scripts look the certificate up by its subject.
 
 ## Documents
 
@@ -66,6 +71,22 @@ dotnet run --project src/Jobs/Sls.Jobs.Accrual -- --as-of 2026-11-30     # charg
 
 Running it twice charges nothing extra, and a missed night is caught up by the next run. Exit code 1 means
 some loans failed; they're listed at the end of the report and will be caught up on a later run.
+
+### End-of-day job (cash / non-cash)
+
+Its own program (`src/Jobs/Sls.Jobs.EndOfDay`, [docs/09-reports.md](docs/09-reports.md)). It snapshots every
+loan's balances and checks the day's transactions explain every change; anything else is an **advice**, shown
+on the website under Reports › Cash / non-cash.
+
+```powershell
+$env:DOTNET_ENVIRONMENT = "Development"
+dotnet run --project src/Jobs/Sls.Jobs.EndOfDay                                   # the business day that just ended
+dotnet run --project src/Jobs/Sls.Jobs.EndOfDay -- --business-date 2026-11-30     # a given day (in order only)
+```
+
+Schedule it often (for example every 15 minutes): it does nothing until a business day has ended
+(Settings › Business day cutoff), then checks that day once. The **first run ever is a baseline** that only
+records balances. Exit code 1 means advices were found.
 
 ### Loan Load API
 
@@ -157,8 +178,26 @@ stop and ask before going on.
 
 **Testers.** Add each person on the Users page by their Windows name, e.g. `US\rgraham` (not
 `rgraham@nelnet.net`), give them permissions, and click **Save permissions**. Until a Nelnet certificate for
-helmsdev02 is installed (the script picks one up automatically), browsers warn once that the site's certificate
+helmsdev02 is installed (the script picks one up automatically), browsers warn that the site's certificate
 is self-signed.
+
+**Stopping the warning for testers (self-signed certificate).** On helmsdev02, as an administrator, export the
+*public* part of the site's certificate (never the private key or a .pfx) to a folder testers can reach:
+
+```powershell
+$cert = Get-ChildItem Cert:\LocalMachine\My | Where-Object { $_.HasPrivateKey -and $_.DnsNameList.Unicode -contains 'helmsdev02' } |
+    Sort-Object NotAfter -Descending | Select-Object -First 1
+Export-Certificate -Cert $cert -FilePath C:\Temp\helmsdev02-test-site.cer
+```
+
+Each tester then double-clicks the `.cer` file › **Install Certificate** › **Current User** › **Place all
+certificates in the following store** › **Browse** › **Trusted Root Certification Authorities** › **Finish**, and
+answers **Yes** to the security warning (no administrator rights needed). Then they close every browser window
+and open https://helmsdev02:7238 again. Or, in PowerShell:
+`Import-Certificate -FilePath <path>\helmsdev02-test-site.cer -CertStoreLocation Cert:\CurrentUser\Root`.
+Edge and Chrome use this store; Firefox too, as long as its `security.enterprise_roots.enabled` setting is on
+(the default on Windows). The self-signed certificate lasts a year; if the script makes a new one, send it out
+again. A Nelnet-issued certificate replaces all of this.
 
 **Keep in mind:**
 - A migration you apply from your PC changes the test copy's database at once. **Build and install the test

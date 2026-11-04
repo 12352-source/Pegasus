@@ -59,6 +59,7 @@ public class PaymentService(
         var payment = new Payment { LoanId = loanId, EffectiveDate = effectiveDate, ProcessedDate = today, PaymentSource = source };
         try { ledger.Recalculate(effectiveDate, (payment, amount), reverse: null, today); }
         catch (PaymentTooLargeException ex) { throw new ValidationException(ex.Message + " Payments can't be more than the payoff (Q-63)."); }
+        ledger.WriteJournal(accrualRunId: null);
 
         await SaveAsync(db, ct);
         return payment.PaymentId;
@@ -78,6 +79,7 @@ public class PaymentService(
         var payment = await db.Payments.SingleAsync(p => p.PaymentId == paymentId, ct); // the same tracked row the ledger loaded
         db.Entry(payment).Property(p => p.RowVersion).OriginalValue = paymentRowVersion;
         ledger.Recalculate(found.EffectiveDate, add: null, reverse: payment, business.Today);
+        ledger.WriteJournal(accrualRunId: null);
         await SaveAsync(db, ct);
     }
 
@@ -127,6 +129,7 @@ public class AccrualService(IDbContextFactory<SlsDbContext> dbFactory, TimeProvi
                 var ledger = (await LoanLedger.LoadAsync(db, loanId, from: null, ct))!;
                 loanNumber = ledger.Loan.LoanNumber;
                 var interest = ledger.AccrueThrough(asOf, run?.AccrualRunId);
+                ledger.WriteJournal(run?.AccrualRunId);
                 if (!dryRun) await db.SaveChangesAsync(ct);
                 loans.Add((loanNumber, interest));
             }

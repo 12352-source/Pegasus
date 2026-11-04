@@ -172,3 +172,8 @@ fieldset.inline:has(:focus-visible) > legend .help-bubble {
 }
 /* Esc hides an open bubble until the next hover or focus change (wwwroot/app.js). */
 body.help-dismissed .help-bubble { width: 1px !important; height: 1px !important; padding: 0 !important; border: 0 !important; overflow: hidden !important; clip-path: inset(50%) !important; white-space: nowrap !important; }
+
+/* Reports */
+.grid tr.total td { font-weight: 600; border-top: 2px solid var(--border); }
+.grid.advices td { vertical-align: top; }
+.grid.advices textarea { width: 100%; min-width: 14rem; }

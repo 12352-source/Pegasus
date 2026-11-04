@@ -20,12 +20,13 @@ public static partial class FieldCatalog
     public const string CreateField = "_Create";
     public const string DeleteField = "_Delete";
     public const string LoanEntryPage = "Loan Entry";
+    public const string CashNonCashPage = "Cash / Non-Cash Report";
 
     /// <summary>Only administrators can change these; they are not on the permission grid.</summary>
     public static readonly IReadOnlySet<string> AdminEntities = new HashSet<string>
     {
         nameof(AppUser), nameof(UserFieldPermission), nameof(PermissionTemplate),
-        nameof(PermissionTemplateField), nameof(EmailServerSetting), nameof(ApiClient),
+        nameof(PermissionTemplateField), nameof(EmailServerSetting), nameof(ApiClient), nameof(SystemSetting),
     };
 
     private enum Kind
@@ -58,6 +59,9 @@ public static partial class FieldCatalog
         (typeof(GeneratedLetter), "Generated Letters", Kind.SystemMaintained),
         // Q-80: Add new records = keying loans in on the Loan Entry page (the batch log itself is view only).
         (typeof(LoanLoadBatch), LoanEntryPage, Kind.AppendOnly),
+        // Q-83: seeing any of these opens the report; Status and Review Note = U marks advices reviewed.
+        (typeof(CashNonCashAdvice), CashNonCashPage, Kind.SystemMaintained),
+        (typeof(LoanTransaction), CashNonCashPage, Kind.SystemMaintained),
     ];
 
     /// <summary>Exceptions that staff may update on append-only or system-maintained entities.</summary>
@@ -69,12 +73,14 @@ public static partial class FieldCatalog
         new(nameof(LoanDelinquencyAction), nameof(LoanDelinquencyAction.Outcome)),
         new(nameof(LoanDelinquencyAction), nameof(LoanDelinquencyAction.Notes)),
         new(nameof(GeneratedLetter), nameof(GeneratedLetter.PrintStatus)),        // marking letters printed / mailed
+        new(nameof(CashNonCashAdvice), nameof(CashNonCashAdvice.Status)),         // marking an advice reviewed
+        new(nameof(CashNonCashAdvice), nameof(CashNonCashAdvice.ReviewNote)),
     ];
 
     /// <summary>Assigned or calculated by the system: can be viewed, never edited.</summary>
     private static readonly HashSet<string> SystemAssigned =
     [
-        nameof(Person.AccountNumber), nameof(Loan.LoanNumber), nameof(Loan.SourceLoanId), nameof(Loan.SourceAgencyCode),
+        nameof(Person.AccountNumber), nameof(Loan.LoanNumber), nameof(Loan.SourceLoanId), nameof(Loan.SourceAccountNumber), nameof(Loan.SourceAgencyCode),
         nameof(Payment.TotalAmount), nameof(CorrespondenceTemplate.Version), nameof(Person.IdentityTheftDecidedByUserId),
     ];
 

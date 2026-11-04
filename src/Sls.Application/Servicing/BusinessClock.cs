@@ -34,7 +34,18 @@ public sealed class BusinessClock(TimeProvider clock, IConfiguration configurati
         }
     }
 
-    public DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), _zone).DateTime);
+    public DateOnly Today => DateOnly.FromDateTime(Now);
+
+    /// <summary>The business's local date and time now.</summary>
+    public DateTime Now => TimeZoneInfo.ConvertTime(clock.GetUtcNow(), _zone).DateTime;
+
+    /// <summary>A business local time as UTC, for storing.</summary>
+    public DateTime ToUtc(DateTime local)
+    {
+        local = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
+        if (_zone.IsInvalidTime(local)) local = local.AddHours(1); // a time skipped when clocks go forward
+        return TimeZoneInfo.ConvertTimeToUtc(local, _zone);
+    }
 
     /// <summary>The time zone's id, e.g. America/Chicago, for labelling times shown to staff.</summary>
     public string ZoneId => _zone.Id;

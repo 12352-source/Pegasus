@@ -99,13 +99,18 @@ public class LoanLoadService(
         var errors = LoanLoadValidator.Check(item, path, reference, today);
         if (errors.Count > 0) return (Rejected(sourceLoanId, errors), null);
 
-        // A unique-index clash means another batch got there first: the same loan (a duplicate), or a
-        // new person with the same SSN (try once more, and this time they'll be found).
+        var sourceAccountNumber = item.SourceAccountNumber?.Trim() is { Length: > 0 } number ? number : null;
+
+        // A unique-index clash means another batch got there first: the same loan (a duplicate), a new
+        // person with the same SSN, or another loan with the same account number (try once more, and
+        // this time they'll be found).
         for (var attempt = 1; ; attempt++)
         {
+            if (sourceAccountNumber is not null && await AccountNumberTakenAsync(agency, sourceAccountNumber, ct))
+                return (Rejected(sourceLoanId, [new($"{path}.sourceAccountNumber", "another loan from this agency already has this account number")]), null);
             try
             {
-                return await SaveAsync(item, agency, sourceLoanId, reference, ct);
+                return await SaveAsync(item, agency, sourceLoanId, sourceAccountNumber, reference, ct);
             }
             catch (DbUpdateException ex)
             {
@@ -132,11 +137,18 @@ public class LoanLoadService(
             : (new LoanLoadItemResult(sourceLoanId, LoanLoadStatuses.Duplicate, loan.LoanNumber, loan.Borrower, null, []), loan.LoanId);
     }
 
+    private async Task<bool> AccountNumberTakenAsync(string agency, string sourceAccountNumber, CancellationToken ct)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.Loans.AnyAsync(l => l.SourceAgencyCode == agency && l.SourceAccountNumber == sourceAccountNumber, ct);
+    }
+
     private static LoanLoadItemResult Rejected(string sourceLoanId, List<LoadError> errors) =>
         new(sourceLoanId, LoanLoadStatuses.Rejected, null, null, null, errors);
 
     /// <summary>Saves the loan, its people and its payment term in one transaction.</summary>
-    private async Task<(LoanLoadItemResult, int?)> SaveAsync(LoanLoadItem item, string agency, string sourceLoanId, ReferenceData reference, CancellationToken ct)
+    private async Task<(LoanLoadItemResult, int?)> SaveAsync(
+        LoanLoadItem item, string agency, string sourceLoanId, string? sourceAccountNumber, ReferenceData reference, CancellationToken ct)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -151,6 +163,7 @@ public class LoanLoadService(
             LoanNumber = await numbers.NextLoanNumberAsync(ct),
             SourceAgencyCode = agency,
             SourceLoanId = sourceLoanId,
+            SourceAccountNumber = sourceAccountNumber,
             LenderId = program.LenderId,
             LoanTypeCode = program.LoanTypeCode,
             LoanStatus = LoanStatuses.Active,
@@ -185,6 +198,11 @@ public class LoanLoadService(
         };
         db.Loans.Add(loan);
         db.PaymentTerms.Add(term);
+        // The opening principal, so the cash/non-cash check can explain the new loan's balance (Q-83).
+        db.LoanTransactions.Add(new LoanTransaction
+        {
+            Loan = loan, TransactionType = TransactionTypes.Load, PrincipalChange = loan.PrincipalBalance, EffectiveDate = loan.LoanOpenDate,
+        });
         await db.SaveChangesAsync(ct);
 
         // Loan → current term and term → loan point at each other, so the link is set in a second step.

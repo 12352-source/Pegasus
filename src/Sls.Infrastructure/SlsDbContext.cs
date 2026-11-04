@@ -38,6 +38,11 @@ public class SlsDbContext(DbContextOptions<SlsDbContext> options) : DbContext(op
     public DbSet<LoanDailyInterest> LoanDailyInterest => Set<LoanDailyInterest>();
     public DbSet<AccrualRun> AccrualRuns => Set<AccrualRun>();
     public DbSet<FieldHelp> FieldHelp => Set<FieldHelp>();
+    public DbSet<LoanTransaction> LoanTransactions => Set<LoanTransaction>();
+    public DbSet<LoanBalanceSnapshot> LoanBalanceSnapshots => Set<LoanBalanceSnapshot>();
+    public DbSet<CashNonCashRun> CashNonCashRuns => Set<CashNonCashRun>();
+    public DbSet<CashNonCashAdvice> CashNonCashAdvices => Set<CashNonCashAdvice>();
+    public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

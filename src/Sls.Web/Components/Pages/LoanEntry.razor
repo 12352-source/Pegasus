@@ -5,7 +5,7 @@
 @inject LoanEntryService Entry
 @inject BusinessClock Business
 
-<PageTitle>Loan Entry · Scholarship Loan Servicing</PageTitle>
+<PageTitle>Loan Entry · Pegasus</PageTitle>
 
 <h1>Loan Entry</h1>
 
@@ -89,6 +89,8 @@ else
                     <div class="form fields">
                         <label><span>Source loan ID<Req /><HelpTip Entity="@nameof(Loan)" Field="@nameof(Loan.SourceLoanId)" /></span><input @bind="_loan.SourceLoanId" maxlength="50" autocomplete="off" />
                             <span class="field-hint">The loan's ID at the agency</span></label>
+                        <label><span>Source account number<HelpTip Entity="@nameof(Loan)" Field="@nameof(Loan.SourceAccountNumber)" /></span><input @bind="_loan.SourceAccountNumber" maxlength="50" autocomplete="off" />
+                            <span class="field-hint">Optional: the agency's account number for it</span></label>
                         <label><span>Lender<Req /><HelpTip Entity="@nameof(Loan)" Field="@nameof(Loan.LenderId)" /></span>
                             <select @bind="_loan.LenderCode" @bind:after="LenderChanged">
                                 <option value="">— pick one —</option>
@@ -233,7 +235,7 @@ else
     {
         var item = new LoanLoadItem
         {
-            SourceLoanId = _loan.SourceLoanId, LenderCode = _loan.LenderCode, LoanTypeCode = _loan.LoanTypeCode,
+            SourceLoanId = _loan.SourceLoanId, SourceAccountNumber = _loan.SourceAccountNumber, LenderCode = _loan.LenderCode, LoanTypeCode = _loan.LoanTypeCode,
             LoanOpenDate = _loan.LoanOpenDate, InterestStartDate = _loan.InterestStartDate,
             OriginalPrincipalAmount = _loan.OriginalPrincipalAmount, PrincipalBalance = _loan.PrincipalBalance,
             PaymentTerm = _loan.PaymentTerm,

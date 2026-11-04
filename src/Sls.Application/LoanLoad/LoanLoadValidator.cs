@@ -38,6 +38,7 @@ internal sealed class LoanLoadValidator(ReferenceData reference, DateOnly today)
     private void CheckLoan(LoanLoadItem loan, string p)
     {
         Text(loan.SourceLoanId, $"{p}.sourceLoanId", 50, required: true);
+        Text(loan.SourceAccountNumber, $"{p}.sourceAccountNumber", 50);
 
         Lender? lender = null;
         LoanProgram? program = null;

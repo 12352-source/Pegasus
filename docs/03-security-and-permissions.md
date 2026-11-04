@@ -78,6 +78,8 @@ server caps them:
 | Loan balances and due dates (Q-59): original amount, principal, interest accrued and paid, late fees, last accrual and paid dates, next due date, due day, partial payment, days and amount past due, first delinquency date, ACH discount applied | I. They change through payments, reversals and nightly jobs |
 | A loan's lender and program | I. Fixed once the loan is loaded |
 | Delinquency actions, credit report history, Metro 2 files, generated letters (written by jobs) | I, except call outcome fields and letter **Print Status** = U |
+| Transaction journal, balance snapshots and cash/non-cash runs (Q-83; written by jobs and posting) | I. Nobody can add, change or delete them by hand |
+| Cash/non-cash advices | I, except **Status** and **Review Note** = U (marking an advice reviewed) |
 | `_Delete` on payments, person notes and job-written records | N |
 | Everything else | U |
 

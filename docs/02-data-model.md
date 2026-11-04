@@ -254,6 +254,7 @@ are saved together, so ending the current rate and adding the next one is a sing
 | `LoanNumber` | char(8) | ✔ | ✅ Unique. Assigned by this system (see [Number assignment](#number-assignment)). Printed on letters next to the person's account number |
 | `SourceAgencyCode` | varchar(10) | ✔ | ✅ (R-29) The agency that sent the loan: the `AgencyCode` of the API key it arrived with. Fixed once loaded |
 | `SourceLoanId` | varchar(50) | ✔ | ✅ The loan's ID on the originating system. Unique **within its agency** (`SourceAgencyCode`, `SourceLoanId`), so two agencies can use the same ID. Prevents the same loan being loaded twice |
+| `SourceAccountNumber` | varchar(50) | | ✅ (R-31) Optional. The account number the agency's system uses for this loan. When given, unique **within its agency** (`SourceAgencyCode`, `SourceAccountNumber`; a filtered index, so many loans can leave it blank). A loan whose number is already on another of the agency's loans is rejected. Fixed once loaded. Printable on letters as `SourceAccountNumber` |
 | `LenderId` | int FK | ✔ | ✅ Always equals the program's lender (one lender per program). The database enforces this |
 | `LoanTypeCode` | varchar(10) FK | ✔ | → LoanProgram |
 | `LoanStatus` | varchar(10) | ✔ | ✅ `ACTIVE`, `PAIDOFF`, `CLOSED` (see Q-26 for more) |
@@ -351,6 +352,8 @@ Rules enforced by the database: exactly one borrower, at most one cosigner, at m
   amounts of later payments stay the same; only their split between interest, fees and principal can change.
   Every change is in the audit history.
 - *Phase 7:* late fee charges must join this recalculation as dated events.
+- ✅ (Q-83) Posting, reversing, accruing and loading also write **LoanTransaction** journal rows (below), so
+  the cash/non-cash report can explain every balance change.
 
 ### Due date rules ✅
 
@@ -417,6 +420,88 @@ add about two rows per loan per day.
 | `StartedAtUtc` / `CompletedAtUtc` | datetime2 | ✔ / | `CompletedAtUtc` empty if the run stopped partway |
 | `LoanCount`, `FailedCount` | int | ✔ | |
 | `TotalInterest` | decimal(19,6) | ✔ | |
+
+---
+
+## LoanTransaction ✅ (Q-83)
+
+The transaction journal: one row for every change to a loan's principal, interest or late fee balance, written
+in the same database transaction as the change. **Rows are only ever added**: never edited or deleted, by
+anyone. A correction is a new row. The cash/non-cash report ([09](09-reports.md)) checks the balances
+against it every day.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `LoanTransactionId` | bigint identity PK | ✔ | Increases in posting order. Snapshots record the last one they include. When it was written is the standard `CreatedAtUtc` |
+| `LoanId` | int FK | ✔ | |
+| `TransactionType` | varchar(10) | ✔ | See below |
+| `PrincipalChange` | decimal(19,2) | ✔ | Change to what the borrower owes: + increases it, − reduces it |
+| `InterestChange` | decimal(19,6) | ✔ | Same sign rule. 6 decimals, like `InterestAccrued` |
+| `LateFeeChange` | decimal(19,2) | ✔ | Same sign rule, on `LateFeeAssessed − LateFeePaid` |
+| `EffectiveDate` | date | ✔ | The day it counts for (a backdated payment's date, an interest day) |
+| `PaymentId` | int FK | | For `PAYMENT`, `REVERSAL` and `RECALC` rows caused by a payment |
+| `AccrualRunId` | int FK | | For `INTEREST` rows written by the nightly job |
+| `LoanDelinquencyActionId` | int FK | | For late fee rows |
+| `Note` | nvarchar(200) | | e.g. which payment's split a `RECALC` row corrects |
+
+| Type | Cash? | Written when |
+|------|-------|-------------|
+| `LOAD` | Non-cash | A loan is loaded (opening principal) |
+| `PAYMENT` | Cash | A payment is posted: its interest, late fee and principal split |
+| `REVERSAL` | Cash | A payment is reversed: the opposite of its split at the time |
+| `INTEREST` | Non-cash | Interest is accrued (the nightly job, or payment posting bringing interest up to date) |
+| `RECALC` | Non-cash | A backdated payment or a reversal recalculated earlier interest days and payment splits: the net difference, worked out row by row from each recalculated row's old and new amounts |
+| `LATEFEE` | Non-cash | A late fee is charged (Phase 7) |
+| `FEEWAIVE` | Non-cash | A late fee is waived (Q-34, Phase 7) |
+| `ADJUST` | Non-cash | A recorded balance correction with a reason (later) |
+
+Only the code that changes balances writes these rows. Staff can view them (on the loan, and through the
+report) and can never change them.
+
+## LoanBalanceSnapshot ✅ (Q-83)
+
+Each loan's balances at the end of each business day, taken by the end-of-day job. Never changed.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `BusinessDate` | date | ✔ | PK with `LoanId` |
+| `LoanId` | int FK | ✔ | |
+| `PrincipalBalance` | decimal(19,2) | ✔ | |
+| `InterestBalance` | decimal(19,6) | ✔ | The loan's `InterestAccrued` (unpaid interest) |
+| `LateFeeBalance` | decimal(19,2) | ✔ | `LateFeeAssessed − LateFeePaid` |
+| `LenderId` | int FK | ✔ | Copied so the per-lender report needs no joins |
+| `LastLoanTransactionId` | bigint | ✔ | This loan's latest journal row the balances include; the next day's check starts after it. Kept per loan because two loans' saves can finish out of row-number order, but one loan's can't (its row version makes an overlapping save fail) |
+
+## CashNonCashRun and CashNonCashAdvice ✅ (Q-83)
+
+**CashNonCashRun:** one row per business day.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `CashNonCashRunId` | int identity PK | ✔ | |
+| `BusinessDate` | date | ✔ | Unique |
+| `CutoffAtUtc` | datetime2 | ✔ | The moment the day ended |
+| `LastLoanTransactionId` | bigint | ✔ | The last journal row included in this day; the next day starts after it |
+| `StartedAtUtc` / `CompletedAtUtc` | datetime2 | ✔ | The run, its snapshots and its advices are saved together or not at all, so there is no half-finished run. A day with no run row wasn't checked, and the report says so |
+| `PreviousBusinessDate` | date | | The run it was compared with. Usually the day before; earlier if the job missed days, and then the comparison covers all of them |
+| `IsBaseline` | bit | ✔ | The first run ever: it only records balances, because loans loaded before the journal existed have no transactions to compare |
+| `LoanCount`, `AdviceCount` | int | ✔ | |
+
+**CashNonCashAdvice:** one row per loan and balance that didn't add up.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `CashNonCashAdviceId` | int identity PK | ✔ | |
+| `CashNonCashRunId` | int FK | ✔ | |
+| `LoanId`, `LenderId` | int FK | ✔ | |
+| `Balance` | varchar(10) | ✔ | `PRINCIPAL`, `INTEREST` or `LATEFEE` |
+| `AdviceType` | varchar(20) | ✔ | `NO_TRANSACTION`, `NO_BALANCE_CHANGE`, `AMOUNT_DIFFERS` |
+| `BalanceChange` | decimal(19,6) | ✔ | Today's snapshot − yesterday's |
+| `TransactionTotal` | decimal(19,6) | ✔ | Sum of the day's journal rows |
+| `Difference` | decimal(19,6) | ✔ | `BalanceChange − TransactionTotal` |
+| `Status` | varchar(10) | ✔ | ✅ `OPEN` or `REVIEWED` |
+| `ReviewNote` | nvarchar(1000) | | ✅ Required to mark it reviewed: what caused it |
+| `ReviewedByUserId` / `ReviewedAtUtc` | int FK / datetime2 | | ✅ |
 
 ---
 
@@ -505,6 +590,29 @@ the servicer's infrastructure. It is a **single-row** table.
 | `ReplyToAddress` | nvarchar(254) | | |
 | `IsActive` | bit | ✔ | |
 
+## SystemSetting ✅ (R-32, Q-82)
+
+Business decisions that may change over time and apply to the whole system, such as when the business day
+ends. One row per setting. Administrators change them on the **Settings** page; every change is in the audit
+history.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `SettingKey` | varchar(50) PK | ✔ | e.g. `BusinessDayCutoff` |
+| `Value` | nvarchar(200) | ✔ | Stored as text, checked against the setting's type when saved |
+
+Each setting's **type, allowed values, default and description are defined in code**, not in the table. A
+setting with no row uses its default, so a new database works without any rows being seeded (only SYSTEM is
+seeded by migration). Adding a setting is a small code change. A changed cutoff is used from the next time
+the end-of-day job runs: the business day in progress ends at the new time.
+
+| Setting | Type | Default | Meaning |
+|---------|------|---------|---------|
+| `BusinessDayCutoff` | time (HH:mm) | `00:00` ⚠ (Q-84) | When the business day ends, in the business time zone. Each day starts at the previous day's cutoff. Activity after it counts for the next business day |
+
+The business time zone (Q-65) stays in the application settings, not here: changing it on a running system
+would move every date at once.
+
 ## CorrespondenceTemplate
 
 The emails and letters that late-schedule steps point to through `TemplateCode`.
@@ -530,7 +638,7 @@ Rules:
 - After the fields are filled, the PDF is **flattened**, so the values can't be edited.
 
 **Merge field names** (the same names are used in email `{braces}` and as PDF field names):
-`AccountNumber`, `LoanNumber`, `RoleCode`, `FirstName`, `MiddleInitial`, `LastName`, `AddressLine1`–`3`,
+`AccountNumber`, `LoanNumber`, `RoleCode`, `SourceAccountNumber` (blank if the agency didn't send one), `FirstName`, `MiddleInitial`, `LastName`, `AddressLine1`–`3`,
 `City`, `StateProvince`, `PostalCode`, `Country`, `LenderName`, `BorrowerCallCenterPhone`,
 `NextPaymentDueDate`, `ScheduledPayment`, `AmountPastDue`, `DaysPastDue`, `LateFeeAmount`,
 `PrincipalBalance`, `InterestAccrued`, `TodayDate`. The list can grow. Adding a name is a small code change.

@@ -1,9 +1,18 @@
 @page "/"
 @inject IFieldPermissionService Permissions
+@inject Sls.Application.Reporting.CashNonCashReportService CashNonCash
 
-<PageTitle>Home · Scholarship Loan Servicing</PageTitle>
+<PageTitle>Home · Pegasus</PageTitle>
 
 <h1>Welcome</h1>
+
+@if (_openAdvices > 0)
+{
+    <p class="feedback error" role="alert">
+        @_openAdvices cash / non-cash advice(s) are open. An advice means a balance changed without a matching transaction, or the other
+        way round, and should never happen. <a href="reports/cash-non-cash">Review them</a>.
+    </p>
+}
 
 @if (_permissions is not null)
 {
@@ -23,7 +32,11 @@
 
 @code {
     private PermissionSet? _permissions;
+    private int _openAdvices;
 
-    protected override async Task OnInitializedAsync() =>
+    protected override async Task OnInitializedAsync()
+    {
         _permissions = await Permissions.GetForCurrentUserAsync();
+        _openAdvices = await CashNonCash.OpenAdviceCountAsync(); // 0 unless the user can see the report
+    }
 }

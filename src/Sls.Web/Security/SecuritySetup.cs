@@ -97,7 +97,7 @@ public static class SecuritySetup
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
             context.Response.ContentType = "text/plain; charset=utf-8";
             await context.Response.WriteAsync(
-                "This copy of Scholarship Loan Servicing uses development sign-in, which signs everyone in as the developer, "
+                "This copy of Pegasus uses development sign-in, which signs everyone in as the developer, "
                 + "so it only works on the developer's own computer. Ask them to run it with Windows sign-in to share it.");
         });
     }

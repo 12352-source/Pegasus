@@ -10,3 +10,14 @@ for (const type of ["focusin", "mouseover"]) {
         document.body.classList.remove("help-dismissed");
     });
 }
+
+// Saves a file the server built (a report PDF or CSV) without leaving the page.
+window.slsDownload = async (fileName, contentType, streamRef) => {
+    const blob = new Blob([await streamRef.arrayBuffer()], { type: contentType });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileName;
+    link.click();
+    URL.revokeObjectURL(url);
+};

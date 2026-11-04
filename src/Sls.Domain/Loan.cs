@@ -9,6 +9,8 @@ public class Loan : AuditableEntity
     /// <summary>The agency that sent the loan (R-29): its API key's agency code.</summary>
     public string SourceAgencyCode { get; set; } = "";
     public string SourceLoanId { get; set; } = "";    // the agency's ID for it; stops double loads
+    /// <summary>Optional (R-31): the agency's account number for the loan. Unique within the agency.</summary>
+    public string? SourceAccountNumber { get; set; }
 
     public int LenderId { get; set; }                 // always the program's lender (composite FK)
     public Lender Lender { get; set; } = null!;

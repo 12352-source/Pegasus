@@ -33,6 +33,9 @@ public static class DependencyInjection
         services.AddSingleton<BusinessClock>();
         services.AddScoped<PaymentService>();
         services.AddScoped<AccrualService>();
+        services.AddScoped<Reporting.SystemSettingService>();
+        services.AddScoped<Reporting.EndOfDayService>();
+        services.AddScoped<Reporting.CashNonCashReportService>();
         return services;
     }
 }

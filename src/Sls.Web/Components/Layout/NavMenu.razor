@@ -12,10 +12,21 @@
         }
     }
 
+    @* R-34: each report needs its own permission; the heading is hidden when none are visible. *@
+    @if (_permissions is not null && Reports.Any(r => _permissions.CanViewPage(r.Page)))
+    {
+        <div class="nav-section">Reports</div>
+        @foreach (var (title, href) in Reports.Where(r => _permissions.CanViewPage(r.Page)).Select(r => (r.Title, r.Href)))
+        {
+            <NavLink href="@href">@title</NavLink>
+        }
+    }
+
     <AuthorizeView Policy="@SlsPolicies.Admin">
         <div class="nav-section">Administration</div>
         <NavLink href="users">Users</NavLink>
         <NavLink href="permission-templates">Permission templates</NavLink>
+        <NavLink href="settings">Settings</NavLink>
     </AuthorizeView>
 </nav>
 
@@ -31,6 +42,11 @@
         ("Lenders", "lenders"),
         ("Loan Programs", "loan-programs"),
         ("Variable Rates", "variable-rates"),
+    ];
+
+    private static readonly (string Title, string Page, string Href)[] Reports =
+    [
+        ("Cash / non-cash", FieldCatalog.CashNonCashPage, "reports/cash-non-cash"),
     ];
 
     private PermissionSet? _permissions;

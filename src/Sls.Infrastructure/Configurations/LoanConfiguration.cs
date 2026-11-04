@@ -15,6 +15,9 @@ public class LoanConfiguration : IEntityTypeConfiguration<Loan>
         b.Property(l => l.SourceAgencyCode).Code(10);
         b.Property(l => l.SourceLoanId).Code(50);
         b.HasIndex(l => new { l.SourceAgencyCode, l.SourceLoanId }).IsUnique(); // R-29: unique within the agency
+        b.Property(l => l.SourceAccountNumber).Code(50);
+        b.HasIndex(l => new { l.SourceAgencyCode, l.SourceAccountNumber }).IsUnique() // R-31: optional, unique within the agency
+            .HasFilter("[SourceAccountNumber] IS NOT NULL");
 
         b.HasOne(l => l.Lender).WithMany().HasForeignKey(l => l.LenderId);
         b.HasOne(l => l.Program).WithMany()

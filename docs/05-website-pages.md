@@ -12,7 +12,7 @@ There is one page per table, as requested. Each page has the same layout:
 | People | Account number, last name, first name, SSN (last 4 or all 9 digits), DOB | Addresses and phones are sub-grids on the person detail. A full SSN is matched by its one-way fingerprint, so no SSN is decrypted to search. A Loans tab lists the loans the person is on and their role, with an "identity theft affects this loan" tick box per loan (Q-78). The Details tab has an Identity theft section, and an open or confirmed claim shows as a warning next to the person's name and on the Loans page People tab. A Notes tab lists the person's notes, newest first, with a box to add one, optionally tied to one of their loans (Q-66). Viewing needs `I` on Person Note › Note Text; adding needs Person Note `_Create` |
 | Lenders | Code, name | Metro 2 reporting fields on their own tab |
 | Loan Programs | Loan type code, name | Late fee rule, credit reporting flag. The late schedule (days late → action) is a sub-grid |
-| Loans | Loan number, source loan ID, borrower account number / name, status | Detail shows lender, status, borrower, cosigner and reference links, current payment term, most recent payments, days past due. Balances and due dates are view only (Q-59). An ACH tab signs the borrower up for ACH or takes them off it (Q-13). A Notes tab shows the person notes tied to this loan (read-only; they're added on the People page) |
+| Loans | Loan number, source loan ID, borrower account number / name, status | Detail shows source agency, source loan ID and source account number (R-31, view only), lender, status, borrower, cosigner and reference links, current payment term, most recent payments, days past due. Balances and due dates are view only (Q-59). An ACH tab signs the borrower up for ACH or takes them off it (Q-13). A Notes tab shows the person notes tied to this loan (read-only; they're added on the People page) |
 | Loan Entry ✅ (Q-80) | — | Keys in new loans as if an agency sent them through the Loan Load API (R-30). Pick the agency (an active API key), then either fill in the **One loan** form (loan, payment term, borrower, optional cosigner, up to 3 references; one address and one phone per person, more can be added on the People page) or **Paste JSON** (a batch in the API's format, [04](04-loan-load-api.md)). Shows each loan's result: loaded with its loan and account numbers, duplicate, or rejected with the problems. In the menu only for users with *Loan Load Batch › Add new records* |
 | Delinquency Actions | Loan number, action, status, date range | Also a tab on the Loan page. Read-only, except staff record call outcomes |
 | Call Queue | — | Pending `CALL` actions, oldest first. Staff open the loan, call, and record the outcome |
@@ -24,11 +24,15 @@ There is one page per table, as requested. Each page has the same layout:
 | Payment Terms | Loan ID | Also reachable from the Loan page. Can mark which term is current |
 | Variable Rates | Label | Entries are a sub-grid. The page warns if date ranges overlap |
 | Payments | Loan ID, date range | Payments are reversed, never edited or deleted |
+| Settings *(admin only)* (R-32) | — | The system settings (02, "SystemSetting"): each with its description, current value and default. Changes are checked against the setting's type and recorded in the history |
+| Reports › Cash / Non-Cash (R-33) | Lender, business date | Summary and advices for one lender and day, PDF and CSV downloads, marking advices reviewed. See [09-reports.md](09-reports.md) |
 | Users *(admin only)* | AD login, name | Permission grid: rows = fields grouped by page, columns = N / I / U. "Apply template" button |
 
 ## Navigation
 
 Left-hand menu with the pages above. A page the user has no visible fields on is left out of the menu.
+✅ (R-34) Reports are grouped under a **Reports** heading in the menu, each shown only to people with its
+permission; the heading is hidden when the user can see none of them.
 The top bar shows the signed-in user.
 
 ## Look and feel

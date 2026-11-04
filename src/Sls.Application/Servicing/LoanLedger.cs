@@ -36,6 +36,7 @@ internal sealed class LoanLedger
             FieldCatalog.CreateField, nameof(LoanDailyInterest.PrincipalBalance), nameof(LoanDailyInterest.AnnualRate),
             nameof(LoanDailyInterest.DaysInYear), nameof(LoanDailyInterest.InterestAmount),
         }.Select(f => new FieldKey(nameof(LoanDailyInterest), f)),
+        new(nameof(LoanTransaction), FieldCatalog.CreateField), // the journal rows for the change (Q-83)
     ];
 
     private readonly SlsDbContext _db;
@@ -46,6 +47,12 @@ internal sealed class LoanLedger
     private readonly Dictionary<DateOnly, LoanDailyInterest> _days;
     private readonly Dictionary<DateOnly, decimal> _keptRates = [];
     private readonly DateOnly? _lastPaidBefore; // the latest payment before the recalculation window
+
+    // What the loaded rows held before this ledger changed anything, for the journal (Q-83).
+    private readonly Dictionary<int, (decimal Interest, decimal LateFee, decimal Principal, bool Reversed)> _paymentsBefore;
+    private readonly Dictionary<DateOnly, decimal> _daysBefore;
+    private Payment? _added;
+    private Payment? _reversed;
 
     public Loan Loan { get; }
 
@@ -60,6 +67,8 @@ internal sealed class LoanLedger
         _scheduleEntries = scheduleEntries;
         _payments = payments;
         _days = days.ToDictionary(d => d.InterestDate);
+        _paymentsBefore = payments.ToDictionary(p => p.PaymentId, p => (p.InterestAmount, p.LateFeeAmount, p.PrincipalAmount, p.IsReversed));
+        _daysBefore = days.ToDictionary(d => d.InterestDate, d => d.InterestAmount);
     }
 
     /// <summary>Loads the loan (tracked) and, if <paramref name="from"/> is given, its payments and interest days from then on.</summary>
@@ -141,12 +150,14 @@ internal sealed class LoanLedger
         if (reverse is not null)
         {
             reverse.IsReversed = true;
+            _reversed = reverse;
             redo.RemoveAll(r => ReferenceEquals(r.Payment, reverse));
         }
         if (add is { } a)
         {
             redo.Add(a);
             _db.Payments.Add(a.Payment);
+            _added = a.Payment;
         }
 
         foreach (var (payment, amount) in redo.OrderBy(r => r.Payment.EffectiveDate).ThenBy(r => r.Payment.PaymentId == 0 ? int.MaxValue : r.Payment.PaymentId))
@@ -161,6 +172,50 @@ internal sealed class LoanLedger
             : interestThrough;
         if (target is { } t) AccrueThrough(t, null);
     }
+
+    /// <summary>
+    /// Adds the journal rows (LoanTransaction, Q-83) for everything this ledger changed. They're worked out row
+    /// by row, from each payment's split and each interest day's amount before and after, not from the loan's
+    /// balances, so the cash/non-cash check notices if the two ever disagree. Call once, just before saving.
+    /// </summary>
+    public void WriteJournal(int? accrualRunId)
+    {
+        var trigger = _added ?? _reversed;
+
+        // A day charged for the first time is accrued interest; a day charged before and charged again is a recalculation.
+        var newDays = _days.Values.Where(d => !_daysBefore.ContainsKey(d.InterestDate)).ToList();
+        var accrued = newDays.Sum(d => d.InterestAmount);
+        if (accrued != 0)
+            Add(TransactionTypes.Interest, 0, accrued, 0, newDays.Max(d => d.InterestDate), trigger, accrualRunId: accrualRunId);
+        var redone = _days.Values.Where(d => _daysBefore.TryGetValue(d.InterestDate, out var before) && d.InterestAmount != before).ToList();
+        var recalculated = redone.Sum(d => d.InterestAmount - _daysBefore[d.InterestDate]);
+        if (recalculated != 0)
+        {
+            var from = redone.Min(d => d.InterestDate);
+            Add(TransactionTypes.Recalc, 0, recalculated, 0, from, trigger, $"Interest from {from:yyyy-MM-dd} recalculated");
+        }
+
+        // A payment lowers what's owed by its split; a reversal puts back the split it had.
+        if (_added is { } added)
+            Add(TransactionTypes.Payment, -added.PrincipalAmount, -added.InterestAmount, -added.LateFeeAmount, added.EffectiveDate, added);
+        foreach (var p in _payments)
+        {
+            var before = _paymentsBefore[p.PaymentId];
+            if (ReferenceEquals(p, _reversed))
+                Add(TransactionTypes.Reversal, before.Principal, before.Interest, before.LateFee, p.EffectiveDate, p);
+            else if (!p.IsReversed && (p.PrincipalAmount, p.InterestAmount, p.LateFeeAmount) != (before.Principal, before.Interest, before.LateFee))
+                Add(TransactionTypes.Recalc, before.Principal - p.PrincipalAmount, before.Interest - p.InterestAmount, before.LateFee - p.LateFeeAmount,
+                    p.EffectiveDate, p, $"Split of the payment effective {p.EffectiveDate:yyyy-MM-dd} recalculated");
+        }
+    }
+
+    private void Add(string type, decimal principal, decimal interest, decimal lateFee, DateOnly effective, Payment? payment,
+        string? note = null, int? accrualRunId = null) =>
+        _db.LoanTransactions.Add(new LoanTransaction
+        {
+            LoanId = Loan.LoanId, TransactionType = type, PrincipalChange = principal, InterestChange = interest, LateFeeChange = lateFee,
+            EffectiveDate = effective, Payment = payment, AccrualRunId = accrualRunId, Note = note,
+        });
 
     /// <summary>The payoff on <paramref name="day"/>: interest through the day before, late fees and principal. Changes nothing saved.</summary>
     public decimal PayoffOn(DateOnly day)

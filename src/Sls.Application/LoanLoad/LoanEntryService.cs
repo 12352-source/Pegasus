@@ -31,7 +31,7 @@ public class LoanEntryService(
         .. new[]
         {
             nameof(Person), nameof(PersonAddress), nameof(PersonPhone), nameof(Loan), nameof(LoanParty),
-            nameof(PaymentTerm), nameof(LoanLoadResult),
+            nameof(PaymentTerm), nameof(LoanLoadResult), nameof(LoanTransaction),
         }.Select(entity => new FieldKey(entity, FieldCatalog.CreateField)),
         new(nameof(Loan), nameof(Loan.CurrentPaymentTermId)), // set once the term is saved
         .. new[]

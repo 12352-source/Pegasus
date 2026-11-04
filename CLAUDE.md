@@ -1,4 +1,4 @@
-# Scholarship Loan Servicing — notes for Claude
+# Pegasus (Scholarship Loan Servicing) — notes for Claude
 
 - Specs live in `docs/`. They are the source of truth. Update the doc before changing code that contradicts it.
 - Open business decisions: `docs/07-open-questions.md`. Don't build on top of a 🔴 question that hasn't been answered. Ask instead.

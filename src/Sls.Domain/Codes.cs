@@ -100,6 +100,35 @@ public static class LoanLoadStatuses
     public static readonly string[] All = [Loaded, Duplicate, Rejected];
 }
 
+/// <summary>Journal row types (Q-83). Payments and reversals are cash; everything else is non-cash.</summary>
+public static class TransactionTypes
+{
+    public const string Load = "LOAD", Payment = "PAYMENT", Reversal = "REVERSAL", Interest = "INTEREST", Recalc = "RECALC",
+        LateFee = "LATEFEE", FeeWaive = "FEEWAIVE", Adjust = "ADJUST";
+    public static readonly string[] All = [Load, Payment, Reversal, Interest, Recalc, LateFee, FeeWaive, Adjust];
+
+    public static bool IsCash(string type) => type is Payment or Reversal;
+}
+
+/// <summary>The three balances the cash/non-cash check compares.</summary>
+public static class BalanceNames
+{
+    public const string Principal = "PRINCIPAL", Interest = "INTEREST", LateFee = "LATEFEE";
+    public static readonly string[] All = [Principal, Interest, LateFee];
+}
+
+public static class AdviceTypes
+{
+    public const string NoTransaction = "NO_TRANSACTION", NoBalanceChange = "NO_BALANCE_CHANGE", AmountDiffers = "AMOUNT_DIFFERS";
+    public static readonly string[] All = [NoTransaction, NoBalanceChange, AmountDiffers];
+}
+
+public static class AdviceStatuses
+{
+    public const string Open = "OPEN", Reviewed = "REVIEWED";
+    public static readonly string[] All = [Open, Reviewed];
+}
+
 public static class AuditActions
 {
     /// <summary>Reveal: someone viewed a sensitive value in full. No value is recorded.</summary>

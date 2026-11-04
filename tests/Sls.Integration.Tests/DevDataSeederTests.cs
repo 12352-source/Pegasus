@@ -6,7 +6,17 @@ using Sls.Infrastructure;
 
 namespace Sls.Integration.Tests;
 
-[Collection(DatabaseCollection.Name)]
+/// <summary>
+/// Its own database: the seeder adds its sample data only when no lender exists, which other tests' lenders
+/// would otherwise make depend on the order tests run in.
+/// </summary>
+[CollectionDefinition(Name)]
+public sealed class EmptyDatabaseCollection : ICollectionFixture<DatabaseFixture>
+{
+    public const string Name = "Empty database";
+}
+
+[Collection(EmptyDatabaseCollection.Name)]
 public class DevDataSeederTests(DatabaseFixture fixture)
 {
     [Fact]

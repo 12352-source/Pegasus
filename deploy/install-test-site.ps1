@@ -62,12 +62,14 @@ Write-Host "Copied the site to $installPath."
 
 # 2. The service, under its own virtual account. Restarts itself a minute after a crash.
 if (-not $service) {
-    New-Service -Name $serviceName -BinaryPathName "`"$installPath\Sls.Web.exe`"" -DisplayName 'Scholarship Loan Servicing (test)' `
-        -Description 'Test copy of the Scholarship Loan Servicing website. Test data only.' -StartupType Automatic | Out-Null
+    New-Service -Name $serviceName -BinaryPathName "`"$installPath\Sls.Web.exe`"" -DisplayName 'Pegasus (test)' `
+        -Description 'Test copy of the Pegasus website. Test data only.' -StartupType Automatic | Out-Null
     & sc.exe config $serviceName obj= $account | Out-Null
     & sc.exe failure $serviceName reset= 86400 actions= restart/60000 | Out-Null
     Write-Host "Created the service $serviceName, running as $account."
 }
+# Also renames a service installed before the Pegasus name.
+Set-Service $serviceName -DisplayName 'Pegasus (test)' -Description 'Test copy of the Pegasus website. Test data only.'
 Set-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$serviceName" -Name Environment -Type MultiString `
     -Value @('ASPNETCORE_ENVIRONMENT=Test', "SecretsFile=$secretsFile")
 # The site logs warnings and errors to the Application event log; only an administrator can register its name.

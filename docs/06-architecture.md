@@ -29,6 +29,7 @@ ScholarshipLoanServicing/
     Sls.Api/                    ← Loan Load API (API keys, batch log) [Phase 4 ✅]; startup project for migrations
     Jobs/                       ← one console program per scheduled job, each installed on its own:
       Sls.Jobs.Accrual/         ←   nightly interest [Phase 6 ✅]
+      Sls.Jobs.EndOfDay/        ←   at the business day cutoff: balance snapshot and cash/non-cash check [Phase 6a]
       Sls.Jobs.Delinquency/     ←   nightly days past due and late-schedule actions [Phase 7]
       Sls.Jobs.CreditReporting/ ←   monthly snapshot and Metro 2 file [Phase 8]
     Sls.Web/                    ← Blazor Server website: sign-in, Users, Permission templates [Phase 2 ✅];

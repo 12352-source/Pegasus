@@ -169,6 +169,7 @@ USING (VALUES
     -- Loan Entry page (Q-80) and where a loan came from (R-29)
     ('Loan', 'SourceAgencyCode', N'The agency that sent the loan, from its Loan Load API key. On the Loan Entry page, pick the agency the loan comes from; the loan is recorded as sent by it. Can''t be changed later.'),
     ('Loan', 'SourceLoanId', N'The loan''s ID on the agency''s system. Required, up to 50 characters. It must be new for that agency: a loan whose ID is already loaded is reported as already on file, and nothing changes.'),
+    ('Loan', 'SourceAccountNumber', N'The account number the agency''s system uses for this loan. Optional, up to 50 characters. If given, no other loan from the same agency can have it. Can''t be changed later.'),
     ('LoanLoadBatch', 'BatchId', N'A label for this batch in the batch log, up to 50 characters. Optional on the Loan Entry page: left blank, it''s SCREEN- and the date and time. It doesn''t have to be unique.')
 ) AS s (EntityName, FieldName, HelpText)
 ON t.EntityName = s.EntityName AND t.FieldName = s.FieldName

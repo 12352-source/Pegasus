@@ -1,0 +1,216 @@
+@page "/reports/cash-non-cash"
+@using Sls.Application.Reporting
+@using Sls.Application.Servicing
+@inject CashNonCashReportService Reports
+@inject BusinessClock Business
+@inject IJSRuntime JS
+
+<PageTitle>Cash / non-cash · Pegasus</PageTitle>
+
+<h1>Cash / non-cash</h1>
+
+@if (!_loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!_canView)
+{
+    <p class="notice">You don't have access to the cash / non-cash report. Ask an administrator if you need it.</p>
+}
+else
+{
+    <Feedback Error="@_error" Message="@_message" />
+    <section class="panel">
+        @if (_runs.Count == 0)
+        {
+            <p class="notice">The end-of-day job hasn't run yet, so there's no report. Its first run records the balances; checking starts the day after.</p>
+        }
+        else
+        {
+            <form class="toolbar" @onsubmit="ShowAsync" @onsubmit:preventDefault>
+                <label>Business day
+                    <select @bind="_runId">
+                        @foreach (var run in _runs)
+                        {
+                            <option value="@run.CashNonCashRunId">@run.BusinessDate.ToString("yyyy-MM-dd")@(run.AdviceCount > 0 ? $" ({run.AdviceCount} advices)" : "")</option>
+                        }
+                    </select>
+                </label>
+                <label>Lender
+                    <select @bind="_lenderId">
+                        @foreach (var lender in _lenders)
+                        {
+                            <option value="@lender.LenderId">@lender.LenderCode — @lender.LenderName</option>
+                        }
+                    </select>
+                </label>
+                <button type="submit" class="primary">Show report</button>
+            </form>
+            <p class="hint">A business day without a run in this list wasn't checked: the end-of-day job didn't run for it, and the next run covered it.</p>
+        }
+    </section>
+
+    @if (_report is { } r)
+    {
+        var run = r.Run;
+        <section class="panel wide">
+            <h2>@r.LenderCode — @r.LenderName <span class="hint">· business day @run.BusinessDate.ToString("yyyy-MM-dd")@(run.PreviousBusinessDate is { } p ? $", compared with {p:yyyy-MM-dd}" : "")</span></h2>
+            <div class="toolbar">
+                <button type="button" @onclick="PdfAsync">Download PDF</button>
+                <button type="button" @onclick="AdvicesCsvAsync" disabled="@(r.Advices.Count == 0)">Advices (CSV)</button>
+                <button type="button" @onclick="TransactionsCsvAsync" disabled="@run.IsBaseline">Transactions (CSV)</button>
+            </div>
+
+            @if (run.IsBaseline)
+            {
+                <p class="notice">This is the first (baseline) run. It recorded the balances below without checking them, because loans from before the transaction journal have no transactions to explain them. Checking starts with the next business day.</p>
+            }
+            else if (r.Advices.Count == 0)
+            {
+                <p class="feedback success">No advices: every balance change is explained by a transaction.</p>
+            }
+            else
+            {
+                <p class="feedback error" role="alert">@r.Advices.Count advice(s). An advice should never happen: it means something went wrong. Review each loan below and record what caused it.</p>
+            }
+
+            <h3>Summary</h3>
+            <table class="grid">
+                <thead>
+                    <tr><th scope="col"></th><th scope="col" class="num">Count</th><th scope="col" class="num">Principal</th><th scope="col" class="num">Interest</th><th scope="col" class="num">Late fees</th></tr>
+                </thead>
+                <tbody>
+                    <tr class="total"><th scope="row">Opening balances</th><td></td>@Amounts(r.Opening)</tr>
+                    @foreach (var line in r.Activity)
+                    {
+                        <tr>
+                            <th scope="row">@(line.IsCash ? "Cash" : "Non-cash"): @CashNonCashReportService.TypeName(line.TransactionType)@(line.Source is { } s ? $" ({CashNonCashReportService.SourceName(s)})" : "")</th>
+                            <td class="num">@line.Count</td>@Amounts(line.Amounts)
+                        </tr>
+                    }
+                    <tr class="total"><th scope="row">Closing balances</th><td></td>@Amounts(r.Closing)</tr>
+                </tbody>
+            </table>
+            @if (!r.AddsUp)
+            {
+                <p class="notice">Opening balances plus the day's activity don't equal the closing balances. The advices below explain the difference.</p>
+            }
+
+            @if (r.Advices.Count > 0)
+            {
+                <h3>Advices</h3>
+                <table class="grid advices">
+                    <thead>
+                        <tr>
+                            <th scope="col">Loan</th><th scope="col">Borrower account</th><th scope="col">Balance</th><th scope="col">Advice</th>
+                            <th scope="col" class="num">Balance change</th><th scope="col" class="num">Transactions</th><th scope="col" class="num">Difference</th>
+                            <th scope="col">Review</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var a in r.Advices)
+                        {
+                            var advice = a.Advice;
+                            <tr>
+                                <td><a href="loans/@advice.LoanId">@a.LoanNumber</a></td>
+                                <td>@a.BorrowerAccountNumber</td>
+                                <td>@advice.Balance</td>
+                                <td>@CashNonCashReportService.AdviceName(advice.AdviceType)</td>
+                                <td class="num">@Money(advice.BalanceChange)</td>
+                                <td class="num">@Money(advice.TransactionTotal)</td>
+                                <td class="num">@Money(advice.Difference)</td>
+                                <td>
+                                    @if (advice.Status == AdviceStatuses.Reviewed)
+                                    {
+                                        <span>Reviewed by @a.ReviewedBy, @(advice.ReviewedAtUtc is { } at ? Business.ToBusinessTime(at).ToString("yyyy-MM-dd HH:mm") : ""): @advice.ReviewNote</span>
+                                    }
+                                    else if (_canReview)
+                                    {
+                                        <label class="visually-hidden" for="note-@advice.CashNonCashAdviceId">What caused it</label>
+                                        <textarea id="note-@advice.CashNonCashAdviceId" rows="2" maxlength="1000" placeholder="What caused it"
+                                                  @bind="_notes[advice.CashNonCashAdviceId]"></textarea>
+                                        <button type="button" class="small" @onclick="() => ReviewAsync(advice)">Mark reviewed</button>
+                                    }
+                                    else
+                                    {
+                                        <span class="warn">Open</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </section>
+    }
+}
+
+@code {
+    private bool _loaded, _canView, _canReview;
+    private string? _error, _message;
+    private List<CashNonCashRun> _runs = [];
+    private List<LenderChoice> _lenders = [];
+    private int _runId, _lenderId;
+    private CashNonCashReport? _report;
+    private readonly Dictionary<int, string?> _notes = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canView = await Reports.CanViewAsync();
+        if (_canView)
+        {
+            _canReview = await Reports.CanReviewAsync();
+            _runs = await Reports.RunsAsync();
+            _lenders = await Reports.LendersAsync();
+            _runId = _runs.FirstOrDefault()?.CashNonCashRunId ?? 0;
+            _lenderId = _lenders.FirstOrDefault()?.LenderId ?? 0;
+        }
+        _loaded = true;
+    }
+
+    private async Task ShowAsync()
+    {
+        _error = _message = null;
+        _report = await Reports.GetAsync(_runId, _lenderId);
+        foreach (var a in _report?.Advices ?? []) _notes.TryAdd(a.Advice.CashNonCashAdviceId, null);
+        if (_report is null) _error = "That report couldn't be found.";
+    }
+
+    private async Task ReviewAsync(CashNonCashAdvice advice)
+    {
+        _error = _message = null;
+        try
+        {
+            await Reports.ReviewAsync(advice.CashNonCashAdviceId, advice.RowVersion, _notes.GetValueOrDefault(advice.CashNonCashAdviceId));
+            await ShowAsync();
+            _message = "Advice marked reviewed.";
+        }
+        catch (Exception ex) when (ex is Sls.Application.Editing.ValidationException or FieldPermissionException)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private Task PdfAsync() => SaveAsync("pdf", "application/pdf",
+        CashNonCashPdf.Build(_report!, Business.ZoneId, Business.Now));
+
+    private Task AdvicesCsvAsync() => SaveAsync("advices.csv", "text/csv", CashNonCashReportService.AdvicesCsv(_report!));
+
+    private async Task TransactionsCsvAsync()
+    {
+        var lines = await Reports.TransactionsAsync(_report!.Run.CashNonCashRunId, _lenderId);
+        await SaveAsync("transactions.csv", "text/csv", CashNonCashReportService.TransactionsCsv(_report, lines));
+    }
+
+    private async Task SaveAsync(string suffix, string contentType, byte[] content)
+    {
+        var r = _report!;
+        var fileName = $"cash-non-cash-{r.Run.BusinessDate:yyyy-MM-dd}-{r.LenderCode}{(suffix == "pdf" ? ".pdf" : "-" + suffix)}";
+        using var stream = new DotNetStreamReference(new MemoryStream(content));
+        await JS.InvokeVoidAsync("slsDownload", fileName, contentType, stream);
+    }
+
+    private static RenderFragment Amounts(BalanceTotals t) => @<text><td class="num">@Money(t.Principal)</td><td class="num">@t.Interest.ToString("#,##0.000000")</td><td class="num">@Money(t.LateFee)</td></text>;
+
+    private static string Money(decimal value) => value.ToString("#,##0.00");
+}

@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "Sls.Jobs.EndOfDay": {
+      "commandName": "Project",
+      "environmentVariables": { "DOTNET_ENVIRONMENT": "Development" }
+    }
+  }
+}

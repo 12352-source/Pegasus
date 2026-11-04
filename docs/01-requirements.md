@@ -57,6 +57,14 @@ payment terms, payments, fees, delinquency, credit reporting and the people tied
 | R-28 | An ACH payment that the bank returns (R01 insufficient funds, R02 account closed, …) is reversed with its NACHA return code. Staff enter returns on the Payments page; importing the bank's return file may come later. |
 | R-29 | Each loan records which **agency** sent it (its source), taken from the Loan Load API key. A source loan ID only has to be unique within its agency. |
 | R-30 | ✅ (Q-80) Staff can key in new loans on a **Loan Entry** page, in test and in production, as if the agency had sent them through the Loan Load API: same checks, duplicate protection, person matching and batch log. They pick the agency (one of the API keys), and either fill in a form for one loan or paste a batch in the API's JSON format. The loans, people and batch log record the staff member who keyed them. Needs its own permission. |
+| R-31 | ✅ (Q-81) A loan can carry an optional **source account number**: the account number the agency's system uses for it. Unique within the agency, shown on the loan, available to letters and emails, not searchable for now. |
+
+### Settings and reports
+| ID | Requirement |
+|----|-------------|
+| R-32 | ✅ (Q-82) System-wide business decisions that may change, starting with when the business day ends, are kept in a **settings table** that administrators change on a Settings page, not in code or configuration files. |
+| R-33 | ✅ (Q-83) A daily **cash / non-cash** report per lender checks that every change to every loan's principal, interest and late fees is explained by a transaction, and lists each exception (an **advice**) for staff to review. See [09-reports.md](09-reports.md). |
+| R-34 | ✅ (Q-83) The website has a **Reports** section in the left-hand menu. Each report has its own permission, and can be viewed on screen and downloaded as PDF and CSV. |
 
 ### Security and audit
 | ID | Requirement |

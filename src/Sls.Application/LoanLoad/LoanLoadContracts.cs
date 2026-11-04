@@ -16,6 +16,7 @@ public sealed class LoanLoadRequest
 public sealed class LoanLoadItem
 {
     public string? SourceLoanId { get; set; }
+    public string? SourceAccountNumber { get; set; }
     public string? LenderCode { get; set; }
     public string? LoanTypeCode { get; set; }
     public DateOnly? LoanOpenDate { get; set; }

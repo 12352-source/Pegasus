@@ -1,0 +1,60 @@
+@page "/settings"
+@attribute [Authorize(Policy = SlsPolicies.Admin)]
+@using Sls.Application.Reporting
+@inject SystemSettingService SettingData
+
+<PageTitle>Settings · Pegasus</PageTitle>
+
+<h1>Settings</h1>
+<Feedback Error="@_error" Message="@_message" />
+
+<section class="panel">
+    <p class="hint">Business decisions that apply to the whole system (R-32). Leave a value blank to go back to its default. Every change is recorded in the history.</p>
+    <table class="grid">
+        <thead><tr><th scope="col">Setting</th><th scope="col">Value</th><th scope="col">Default</th><th scope="col"><span class="visually-hidden">Save</span></th></tr></thead>
+        <tbody>
+            @foreach (var s in _settings)
+            {
+                var key = s.Definition.Key;
+                <tr>
+                    <td>
+                        <label for="setting-@key"><strong>@s.Definition.Label</strong></label>
+                        <p class="hint">@s.Definition.Description</p>
+                    </td>
+                    <td><input id="setting-@key" @bind="_values[key]" maxlength="200" class="short" placeholder="@s.Definition.Default" /></td>
+                    <td>@s.Definition.Default@(s.IsDefault ? " (in use)" : "")</td>
+                    <td><button type="button" class="primary" @onclick="() => SaveAsync(key)">Save</button></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</section>
+
+@code {
+    private List<SettingView> _settings = [];
+    private readonly Dictionary<string, string?> _values = [];
+    private string? _error, _message;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _settings = await SettingData.ListAsync();
+        foreach (var s in _settings) _values[s.Definition.Key] = s.IsDefault ? null : s.Value;
+    }
+
+    private async Task SaveAsync(string key)
+    {
+        _error = _message = null;
+        try
+        {
+            await SettingData.SaveAsync(key, _values[key]);
+            await LoadAsync();
+            _message = "Setting saved.";
+        }
+        catch (Exception ex) when (ex is Sls.Application.Editing.ValidationException or FieldPermissionException)
+        {
+            _error = ex.Message;
+        }
+    }
+}
