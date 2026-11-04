@@ -54,10 +54,61 @@ public class PaymentAndInterestTests(DatabaseFixture fixture)
     private Task<AccrualSummary> AccrueAsync(DateOnly asOf) =>
         fixture.AsUser(System, (sp, _) => sp.GetRequiredService<AccrualService>().RunAsync(asOf, dryRun: false));
 
-    private async Task<int> PostAsync(int loanId, decimal amount, DateOnly effective, int user = System)
+    private async Task<int> PostAsync(int loanId, decimal amount, DateOnly effective, int user = System, string? code = null)
     {
         var loan = await GetLoanAsync(loanId);
-        return await fixture.AsUser(user, (sp, _) => sp.GetRequiredService<PaymentService>().PostAsync(loanId, loan.RowVersion, amount, effective, PaymentSources.Check));
+        return await fixture.AsUser(user, (sp, _) => sp.GetRequiredService<PaymentService>().PostAsync(loanId, loan.RowVersion, amount, effective, PaymentSources.Check, code));
+    }
+
+    /// <summary>A new payment application code (Q-91) with a unique name.</summary>
+    private Task<string> AddCodeAsync(string method, bool advancesDueDate) => fixture.AsUser(System, async (_, db) =>
+    {
+        var code = "T" + Guid.NewGuid().ToString("N")[..9].ToUpperInvariant();
+        db.PaymentApplicationCodes.Add(new PaymentApplicationCode { ApplicationCode = code, Description = "Test " + method, ApplicationMethod = method, AdvancesDueDate = advancesDueDate });
+        await db.SaveChangesAsync();
+        return code;
+    });
+
+    [Fact]
+    public async Task A_principal_only_payment_keeps_its_code_when_reapplied_and_only_moves_the_due_date_if_the_code_says_so()
+    {
+        var loanId = await CreateLoanAsync();
+        var principalOnly = await AddCodeAsync(ApplicationMethods.PrincipalOnly, advancesDueDate: false);
+
+        var first = await PostAsync(loanId, 100m, D(8, 1));                    // standard: $31 interest, $69 principal, due Sep 1
+        var extra = await PostAsync(loanId, 500m, D(8, 10), code: principalOnly);
+        var p = (await PaymentsAsync(loanId)).Single(x => x.PaymentId == extra);
+        Assert.Equal((0m, 0m, 500m, 0, D(9, 1)), (p.InterestAmount, p.LateFeeAmount, p.PrincipalAmount, p.MonthsAdvanced, p.DueDateAfter));
+        Assert.Equal((principalOnly, ApplicationMethods.PrincipalOnly, false), (p.ApplicationCode, p.ApplicationMethod, p.AdvancesDueDate));
+
+        // Changing the code later doesn't change how the posted payment is reapplied.
+        await fixture.AsUser(System, db => db.PaymentApplicationCodes.Where(c => c.ApplicationCode == principalOnly)
+            .ExecuteUpdateAsync(u => u.SetProperty(c => c.AdvancesDueDate, true)));
+
+        await ReverseAsync(first);
+
+        p = (await PaymentsAsync(loanId)).Single(x => x.PaymentId == extra);
+        Assert.Equal((0m, 500m, 0, D(8, 1)), (p.InterestAmount, p.PrincipalAmount, p.MonthsAdvanced, p.DueDateAfter)); // still all principal, due date unmoved
+        var loan = await GetLoanAsync(loanId);
+        Assert.Equal((9_500m, D(8, 1)), (loan.PrincipalBalance, loan.NextPaymentDueDate));
+    }
+
+    [Fact]
+    public async Task A_single_balance_payment_is_refused_when_it_is_more_than_that_balance_even_on_reapplying()
+    {
+        var loanId = await CreateLoanAsync();
+        var interestOnly = await AddCodeAsync(ApplicationMethods.InterestOnly, advancesDueDate: true);
+
+        // Jul 1–30 is $30 of interest.
+        var tooMuch = await Assert.ThrowsAsync<ValidationException>(() => PostAsync(loanId, 30.01m, D(7, 31), code: interestOnly));
+        Assert.Contains("$30.00 of interest", tooMuch.Message);
+        await PostAsync(loanId, 30m, D(7, 31), code: interestOnly);
+
+        // A payment backdated before it would leave only about $16 of interest for it: refused, nothing changes.
+        var backdated = await Assert.ThrowsAsync<ValidationException>(() => PostAsync(loanId, 20m, D(7, 15)));
+        Assert.Contains("no longer fit", backdated.Message);
+        Assert.Single(await PaymentsAsync(loanId));
+        Assert.Equal(10_000m, (await GetLoanAsync(loanId)).PrincipalBalance);
     }
 
     private async Task ReverseAsync(int paymentId, int user = System)

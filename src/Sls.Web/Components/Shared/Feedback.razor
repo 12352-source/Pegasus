@@ -13,13 +13,22 @@
         }
     </div>
 }
-else if (Message is not null)
+else
 {
-    <p class="feedback success" role="status">@Message</p>
+    @if (Message is not null)
+    {
+        <p class="feedback success" role="status">@Message</p>
+    }
+    @if (Warning is not null)
+    {
+        <p class="notice" role="status"><strong>Note:</strong> @Warning</p>
+    }
 }
 
 @code {
     [Parameter] public string? Error { get; set; }
     [Parameter] public string? Message { get; set; }
+    /// <summary>Shown with the message: something worth knowing that didn't stop the save.</summary>
+    [Parameter] public string? Warning { get; set; }
     [Parameter] public IReadOnlyList<string> Problems { get; set; } = [];
 }

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Sls.Application.Servicing;
 using Sls.Domain;
 using Sls.Infrastructure;
 
@@ -98,6 +99,8 @@ public class LoanLoadService(
 
         var errors = LoanLoadValidator.Check(item, path, reference, today);
         if (errors.Count > 0) return (Rejected(sourceLoanId, errors), null);
+        var terms = PlanTerms(item, path, reference, today);
+        if (terms.Error is { } termError) return (Rejected(sourceLoanId, [termError]), null);
 
         var sourceAccountNumber = item.SourceAccountNumber?.Trim() is { Length: > 0 } number ? number : null;
 
@@ -110,7 +113,7 @@ public class LoanLoadService(
                 return (Rejected(sourceLoanId, [new($"{path}.sourceAccountNumber", "another loan from this agency already has this account number")]), null);
             try
             {
-                return await SaveAsync(item, agency, sourceLoanId, sourceAccountNumber, reference, ct);
+                return await SaveAsync(item, agency, sourceLoanId, sourceAccountNumber, reference, terms, ct);
             }
             catch (DbUpdateException ex)
             {
@@ -134,7 +137,7 @@ public class LoanLoadService(
             })
             .SingleOrDefaultAsync(ct);
         return loan is null ? null
-            : (new LoanLoadItemResult(sourceLoanId, LoanLoadStatuses.Duplicate, loan.LoanNumber, loan.Borrower, null, []), loan.LoanId);
+            : (new LoanLoadItemResult(sourceLoanId, LoanLoadStatuses.Duplicate, loan.LoanNumber, loan.Borrower, null, [], [], null), loan.LoanId);
     }
 
     private async Task<bool> AccountNumberTakenAsync(string agency, string sourceAccountNumber, CancellationToken ct)
@@ -144,11 +147,63 @@ public class LoanLoadService(
     }
 
     private static LoanLoadItemResult Rejected(string sourceLoanId, List<LoadError> errors) =>
-        new(sourceLoanId, LoanLoadStatuses.Rejected, null, null, null, errors);
+        new(sourceLoanId, LoanLoadStatuses.Rejected, null, null, null, errors, [], null);
+
+    private sealed record PlannedTerms(PaymentTerm Term, List<LoadError> Warnings, LoadError? Error);
+
+    /// <summary>
+    /// The loan's payment term (docs/04-loan-load-api.md, "Payment terms", Q-88): as sent if it pays the loan off;
+    /// the payment raised if it doesn't; made up from the program if not sent. Checked from the principal on the
+    /// interest start date, each payment made on its due date, at the program's rate.
+    /// </summary>
+    private static PlannedTerms PlanTerms(LoanLoadItem item, string path, ReferenceData reference, DateOnly today)
+    {
+        var program = reference.ProgramsByCode[item.LoanTypeCode!.Trim()];
+        var interestStart = item.InterestStartDate!.Value;
+        var rate = reference.RateFor(program, interestStart)!.Value;
+        var firstDue = DueDates.FirstDueDate(interestStart, program.DaysToFirstPayment);
+        var start = new PayoffCalculator.Start(interestStart, today, item.PrincipalBalance!.Value, 0m, 0m);
+        var p = $"{path}.paymentTerm";
+        var warnings = new List<LoadError>();
+
+        var sentCount = item.PaymentTerm?.NumberOfPayments;
+        var sentAmount = item.PaymentTerm?.ExpectedPaymentAmount;
+        var term = new PaymentTerm
+        {
+            ExpectedPaymentAmount = sentAmount ?? 0m, NumberOfPayments = sentCount ?? program.MaximumRepaymentTermMonths,
+            EffectiveDate = interestStart, FirstPaymentDueDate = firstDue,
+        };
+        TermPlan Play() => TermPlan.Build([term], firstDue, start, rate);
+        if (sentCount is null)
+            warnings.Add(new($"{p}.numberOfPayments", $"wasn't sent, so the program's maximum of {term.NumberOfPayments} was used"));
+
+        var plan = Play();
+        if (sentAmount is null || !plan.Outcome.PaysOff)
+        {
+            if (PayoffCalculator.PaymentNeeded(start, rate, plan.Remaining, termId: 0) is not { } needed)
+                return new(term, warnings, new LoadError(p, "couldn't be worked out for this loan"));
+            term.ExpectedPaymentAmount = Math.Max(needed, program.MinimumPaymentAmount);
+            plan = Play();
+            if (term.ExpectedPaymentAmount > needed) // the minimum pays off sooner: only as many payments as it takes
+            {
+                term.NumberOfPayments = plan.Outcome.Used;
+                plan = Play();
+            }
+            warnings.Add(new($"{p}.expectedPaymentAmount", sentAmount is null
+                ? $"wasn't sent, so it was set to {term.ExpectedPaymentAmount:0.00} for {term.NumberOfPayments} payments"
+                : $"didn't pay off the loan in {term.NumberOfPayments} payments, so it was raised to {term.ExpectedPaymentAmount:0.00}"));
+        }
+        else if (plan.Outcome.PaysOffEarly)
+            warnings.Add(new(p, $"pays off the loan in {plan.Outcome.Used} payments, before the last of the {term.NumberOfPayments} sent"));
+
+        if (!plan.Outcome.PaysOff) return new(term, warnings, new LoadError(p, "couldn't be worked out for this loan"));
+        plan.Stamp(term);
+        return new(term, warnings, null);
+    }
 
     /// <summary>Saves the loan, its people and its payment term in one transaction.</summary>
-    private async Task<(LoanLoadItemResult, int?)> SaveAsync(
-        LoanLoadItem item, string agency, string sourceLoanId, string? sourceAccountNumber, ReferenceData reference, CancellationToken ct)
+    private async Task<(LoanLoadItemResult, int?)> SaveAsync(LoanLoadItem item, string agency, string sourceLoanId,
+        string? sourceAccountNumber, ReferenceData reference, PlannedTerms terms, CancellationToken ct)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -156,7 +211,16 @@ public class LoanLoadService(
         var program = reference.ProgramsByCode[item.LoanTypeCode!.Trim()];
 
         var (borrower, borrowerExisted) = await FindOrAddPersonAsync(db, numbers, item.Borrower!, ct);
-        var firstDue = DueDates.FirstDueDate(item.InterestStartDate!.Value, program.DaysToFirstPayment);
+        // A fresh copy each attempt, so a failed attempt's context leaves nothing on it.
+        var p = terms.Term;
+        var term = new PaymentTerm
+        {
+            ExpectedPaymentAmount = p.ExpectedPaymentAmount, NumberOfPayments = p.NumberOfPayments, EffectiveDate = p.EffectiveDate,
+            FirstPaymentDueDate = p.FirstPaymentDueDate, AnnualPercentageRate = p.AnnualPercentageRate, AmountFinanced = p.AmountFinanced,
+            FinanceCharge = p.FinanceCharge, TotalOfPayments = p.TotalOfPayments, NumberOfPaymentsLeft = p.NumberOfPaymentsLeft,
+            FinalPaymentAmount = p.FinalPaymentAmount, FinalPaymentDueDate = p.FinalPaymentDueDate, DisclosureStatus = p.DisclosureStatus,
+        };
+        var firstDue = term.FirstPaymentDueDate;
 
         var loan = new Loan
         {
@@ -171,7 +235,7 @@ public class LoanLoadService(
             LoanOpenDate = item.LoanOpenDate.Value,
             OriginalPrincipalAmount = item.OriginalPrincipalAmount!.Value,
             PrincipalBalance = item.PrincipalBalance!.Value,
-            InterestStartDate = item.InterestStartDate.Value,
+            InterestStartDate = item.InterestStartDate!.Value,
             // Copied from the program and kept: a later program change affects new loans only (Q-58).
             RateType = program.RateType,
             CurrentInterestRate = reference.RateFor(program, item.InterestStartDate.Value)!.Value,
@@ -188,14 +252,7 @@ public class LoanLoadService(
         foreach (var person in item.References ?? [])
             loan.Parties.Add(new LoanParty { Person = (await FindOrAddPersonAsync(db, numbers, person, ct)).Person, Role = PartyRoles.Reference, Sequence = sequence++ });
 
-        var term = new PaymentTerm
-        {
-            Loan = loan,
-            ExpectedPaymentAmount = item.PaymentTerm!.ExpectedPaymentAmount!.Value,
-            NumberOfPayments = item.PaymentTerm.NumberOfPayments!.Value,
-            EffectiveDate = loan.InterestStartDate,
-            FirstPaymentDueDate = firstDue,
-        };
+        term.Loan = loan;
         db.Loans.Add(loan);
         db.PaymentTerms.Add(term);
         // The opening principal, so the cash/non-cash check can explain the new loan's balance (Q-83).
@@ -210,7 +267,8 @@ public class LoanLoadService(
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
 
-        return (new LoanLoadItemResult(sourceLoanId, LoanLoadStatuses.Loaded, loan.LoanNumber, borrower.AccountNumber, borrowerExisted, []), loan.LoanId);
+        return (new LoanLoadItemResult(sourceLoanId, LoanLoadStatuses.Loaded, loan.LoanNumber, borrower.AccountNumber, borrowerExisted, [],
+            terms.Warnings, new LoadedPaymentTerm(term.ExpectedPaymentAmount, term.NumberOfPayments, term.FirstPaymentDueDate)), loan.LoanId);
     }
 
     /// <summary>

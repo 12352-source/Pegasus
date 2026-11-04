@@ -17,7 +17,7 @@ payment terms, payments, fees, delinquency, credit reporting and the people tied
 | R-04 | Store lenders, including US or foreign address, staff and call-center phone numbers, ACH details, the ACH interest-rate discount and Metro 2 header information. |
 | R-05 | Store loan programs (loan type), each owned by one lender, with minimum payment, maximum term, fixed/variable rate, whether 0% is allowed, days from interest start to first payment, late fee rule, late schedule and whether the program reports to the credit bureaus. |
 | R-06 | Store loans, each linked to its lender and program, with a status (`ACTIVE`, `PAIDOFF`, `CLOSED`), balances, interest, fees, payment method (ACH or paper bill), ACH details, one borrower, an optional cosigner and up to three references. |
-| R-07 | Store one or more payment-term records per loan, with one marked as current. |
+| R-07 | Store one or more payment-term records per loan, with one marked as current. ✅ (Q-88) The terms are steps in one monthly schedule; the current one is the step the next due date falls in, kept up to date by the system. |
 | R-08 | Store variable interest-rate schedules (identified by a GUID) with dated rate entries. Variable-rate loans point to one schedule. |
 
 ### Interest and payments
@@ -26,6 +26,10 @@ payment terms, payments, fees, delinquency, credit reporting and the people tied
 | R-09 | **Simple daily interest, actual/actual.** Each day's interest = principal balance × annual rate ÷ number of days in that calendar year: **365**, or **366** in a leap year. A period that crosses a year end uses each year's own day count for its days. |
 | R-10 | Payments are applied in this order: **1. accrued interest, 2. late fees, 3. principal.** |
 | R-11 | Record payments with the interest, late fee and principal split, and effective and processed dates. Payments are reversed, never deleted. |
+| R-38 | ✅ (Q-91) **Payment application codes.** A control table of codes staff can pick when posting a payment: standard order, principal only, interest only or late fees only, and whether the payment moves the due date. The choice stays with the payment when it's reapplied. A single-balance payment can't be more than that balance. |
+| R-35 | ✅ (Q-88) **Terms must pay off the loan.** When terms are saved, the system plays every remaining payment forward (paid on its due date, interest → late fees → principal, no new late fees, at the loan's current rate including any ACH discount). Terms that leave money owing aren't saved; the user is shown the payment, or the number of payments, that would pay it off. Terms that pay off early are saved with a warning. A loan can have several term steps (for example a lower payment first, or a change of due day), with no more than 2 months between payments. |
+| R-36 | ✅ (Q-88) Payment terms are **optional** in a loan load. Missing terms are made up (the program's maximum term, level payment, at least the minimum). Terms sent that don't pay off are accepted with the payment raised until they do; the response says so. |
+| R-37 | ✅ (Q-88) Every change of terms creates a **Loan Repayment Disclosure**, sent in the nightly letter run. Its APR, amount financed, finance charge and total of payments are worked out and saved when the terms are saved. |
 
 ### Delinquency
 | ID | Requirement |
@@ -33,7 +37,7 @@ payment terms, payments, fees, delinquency, credit reporting and the people tied
 | R-12 | Each loan program has a **late fee rule**: a fixed dollar amount, or a percentage of the **scheduled payment**, with a minimum and a maximum fee. |
 | R-12a | Each loan has a **next payment due date**. A payment of at least the program's **on-time percentage** of the scheduled payment moves the date forward one month. A payment of 2× the scheduled payment moves it two months, 3× moves it three, and so on. Money left over that doesn't meet the percentage is kept as a **partial payment amount**. It counts toward the next month, but is used only for moving the due date; the money itself is always applied to the loan right away. |
 | R-12b | Payment due days are always the 1st–28th. A first due date that falls on the 29th, 30th or 31st moves to the 1st of the next month. |
-| R-13 | Each loan program has a **late schedule**: a list of *days late → action*. Actions are email, staff phone call, letter, or charging the late fee. Example: 10 days → email, 15 → call, 20 → letter, 30 → late fee. |
+| R-13 | Each loan program has a **late schedule**: a list of *days late → action*. Actions are email, staff phone call, letter, or charging the late fee. Example: 10 days → email, 15 → call, 20 → letter, 30 → late fee. ✅ (Q-85) Each bucket has an **Assess late fee** checkbox, so each program decides at which days late a fee is charged. ✅ (Q-87) A failed action is tried again once. |
 | R-14 | A nightly job works out how many days each loan is past its **next payment due date**, and creates any late-schedule actions that are due. Each step fires **once per missed due date**. |
 | R-14a | The system sends emails itself through one mail server, shared by all lenders. It stores the server address, port and login ID. The password is kept in a password vault (encrypted in the database only in development). |
 | R-14b | Letters are produced from **hot-fielded PDF templates** that staff create: each named field in the PDF is filled with the matching loan or person value, then the PDF is flattened and saved. |

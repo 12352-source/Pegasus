@@ -47,6 +47,20 @@ public class PaymentMathTests
         Assert.Equal(1027.35m, ex.Payoff);
     }
 
+    [Fact]
+    public void A_single_balance_payment_goes_only_there_and_cant_be_more_than_it()
+    {
+        // Q-91: interest owed is $12.35 (rounded), fees $15, principal $1,000.
+        Assert.Equal(new PaymentSplit(0m, 0m, 1000m), PaymentSplit.Apply(1000m, 12.345m, 15m, 1000m, ApplicationMethods.PrincipalOnly));
+        Assert.Equal(new PaymentSplit(12.35m, 0m, 0m), PaymentSplit.Apply(12.35m, 12.345m, 15m, 1000m, ApplicationMethods.InterestOnly));
+        Assert.Equal(new PaymentSplit(0m, 10m, 0m), PaymentSplit.Apply(10m, 12.345m, 15m, 1000m, ApplicationMethods.LateFeeOnly));
+
+        var tooMuchInterest = Assert.Throws<PaymentTooLargeException>(() => PaymentSplit.Apply(12.36m, 12.345m, 15m, 1000m, ApplicationMethods.InterestOnly));
+        Assert.Equal((12.35m, "interest"), (tooMuchInterest.Payoff, tooMuchInterest.Balance));
+        Assert.Throws<PaymentTooLargeException>(() => PaymentSplit.Apply(15.01m, 12.345m, 15m, 1000m, ApplicationMethods.LateFeeOnly));
+        Assert.Throws<PaymentTooLargeException>(() => PaymentSplit.Apply(1000.01m, 12.345m, 15m, 1000m, ApplicationMethods.PrincipalOnly));
+    }
+
     /// <summary>The worked example in docs/02-data-model.md: scheduled $100, on-time 90%, so the threshold is $90.</summary>
     [Theory]
     [InlineData("2026-03-01", "0", "150", "2026-04-01", "50", 1)]

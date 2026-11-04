@@ -2091,6 +2091,26 @@ namespace Sls.Infrastructure.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("PaymentId"));
 
+                    b.Property<bool>("AdvancesDueDate")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("ApplicationCode")
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)")
+                        .IsFixedLength(false);
+
+                    b.Property<string>("ApplicationMethod")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)")
+                        .HasDefaultValue("STANDARD")
+                        .IsFixedLength(false);
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -2165,6 +2185,8 @@ namespace Sls.Infrastructure.Migrations
 
                     b.HasKey("PaymentId");
 
+                    b.HasIndex("ApplicationCode");
+
                     b.HasIndex("CreatedByUserId");
 
                     b.HasIndex("UpdatedByUserId");
@@ -2173,19 +2195,31 @@ namespace Sls.Infrastructure.Migrations
 
                     b.ToTable("Payments", t =>
                         {
+                            t.HasCheckConstraint("CK_Payment_ApplicationMethod", "[ApplicationMethod] IN ('STANDARD', 'PRINCIPAL', 'INTEREST', 'LATEFEE')");
+
                             t.HasCheckConstraint("CK_Payment_MonthsAdvanced", "[MonthsAdvanced] >= 0");
 
                             t.HasCheckConstraint("CK_Payment_PaymentSource", "[PaymentSource] IN ('A', 'C', 'O')");
                         });
                 });
 
-            modelBuilder.Entity("Sls.Domain.PaymentTerm", b =>
+            modelBuilder.Entity("Sls.Domain.PaymentApplicationCode", b =>
                 {
-                    b.Property<int>("PaymentTermId")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
+                    b.Property<string>("ApplicationCode")
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)")
+                        .IsFixedLength(false);
 
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("PaymentTermId"));
+                    b.Property<bool>("AdvancesDueDate")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("ApplicationMethod")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)")
+                        .IsFixedLength(false);
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
@@ -2193,21 +2227,13 @@ namespace Sls.Infrastructure.Migrations
                     b.Property<int>("CreatedByUserId")
                         .HasColumnType("int");
 
-                    b.Property<DateOnly>("EffectiveDate")
-                        .HasColumnType("date");
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
-                    b.Property<decimal>("ExpectedPaymentAmount")
-                        .HasPrecision(19, 2)
-                        .HasColumnType("decimal(19,2)");
-
-                    b.Property<DateOnly>("FirstPaymentDueDate")
-                        .HasColumnType("date");
-
-                    b.Property<int>("LoanId")
-                        .HasColumnType("int");
-
-                    b.Property<int>("NumberOfPayments")
-                        .HasColumnType("int");
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -2221,9 +2247,98 @@ namespace Sls.Infrastructure.Migrations
                     b.Property<int>("UpdatedByUserId")
                         .HasColumnType("int");
 
+                    b.HasKey("ApplicationCode");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.ToTable("PaymentApplicationCodes", t =>
+                        {
+                            t.HasCheckConstraint("CK_PaymentApplicationCode_ApplicationMethod", "[ApplicationMethod] IN ('STANDARD', 'PRINCIPAL', 'INTEREST', 'LATEFEE')");
+                        });
+                });
+
+            modelBuilder.Entity("Sls.Domain.PaymentTerm", b =>
+                {
+                    b.Property<int>("PaymentTermId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("PaymentTermId"));
+
+                    b.Property<decimal?>("AmountFinanced")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<decimal?>("AnnualPercentageRate")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("DisclosureStatus")
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)")
+                        .IsFixedLength(false);
+
+                    b.Property<DateOnly>("EffectiveDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("ExpectedPaymentAmount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<decimal?>("FinalPaymentAmount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<DateOnly?>("FinalPaymentDueDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal?>("FinanceCharge")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<DateOnly>("FirstPaymentDueDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("LoanId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("NumberOfPayments")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("NumberOfPaymentsLeft")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<decimal?>("TotalOfPayments")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UpdatedByUserId")
+                        .HasColumnType("int");
+
                     b.HasKey("PaymentTermId");
 
                     b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("DisclosureStatus")
+                        .HasFilter("[DisclosureStatus] IS NOT NULL");
 
                     b.HasIndex("LoanId");
 
@@ -2231,6 +2346,8 @@ namespace Sls.Infrastructure.Migrations
 
                     b.ToTable("PaymentTerms", t =>
                         {
+                            t.HasCheckConstraint("CK_PaymentTerm_DisclosureStatus", "[DisclosureStatus] IN ('PENDING', 'SENT')");
+
                             t.HasCheckConstraint("CK_PaymentTerm_ExpectedPaymentAmount", "[ExpectedPaymentAmount] > 0");
 
                             t.HasCheckConstraint("CK_PaymentTerm_NumberOfPayments", "[NumberOfPayments] > 0");
@@ -3442,6 +3559,11 @@ namespace Sls.Infrastructure.Migrations
 
             modelBuilder.Entity("Sls.Domain.Payment", b =>
                 {
+                    b.HasOne("Sls.Domain.PaymentApplicationCode", "Code")
+                        .WithMany()
+                        .HasForeignKey("ApplicationCode")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Sls.Domain.AppUser", null)
                         .WithMany()
                         .HasForeignKey("CreatedByUserId")
@@ -3460,7 +3582,24 @@ namespace Sls.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.Navigation("Code");
+
                     b.Navigation("Loan");
+                });
+
+            modelBuilder.Entity("Sls.Domain.PaymentApplicationCode", b =>
+                {
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Sls.Domain.PaymentTerm", b =>

@@ -25,6 +25,7 @@ internal sealed class LoanLedger
             nameof(Loan.PrincipalBalance), nameof(Loan.InterestAccrued), nameof(Loan.InterestPaid), nameof(Loan.LastAccrualDate),
             nameof(Loan.DateLastPaid), nameof(Loan.LateFeePaid), nameof(Loan.NextPaymentDueDate), nameof(Loan.PartialPaymentAmount),
             nameof(Loan.LoanStatus), nameof(Loan.LoanStatusDate), nameof(Loan.LoanClosedDate),
+            nameof(Loan.PaymentDueDay), nameof(Loan.CurrentPaymentTermId), // follow the due date along the schedule (Q-88)
         }.Select(f => new FieldKey(nameof(Loan), f)),
         .. new[]
         {
@@ -41,7 +42,7 @@ internal sealed class LoanLedger
 
     private readonly SlsDbContext _db;
     private readonly LoanProgram _program;
-    private readonly List<PaymentTerm> _terms;
+    private readonly RepaymentSchedule _schedule;
     private readonly List<VariableRateEntry> _scheduleEntries;
     private readonly List<Payment> _payments;
     private readonly Dictionary<DateOnly, LoanDailyInterest> _days;
@@ -63,7 +64,7 @@ internal sealed class LoanLedger
         _lastPaidBefore = lastPaidBefore;
         Loan = loan;
         _program = program;
-        _terms = terms;
+        _schedule = RepaymentSchedule.Build(terms.Select(TermPlan.Step));
         _scheduleEntries = scheduleEntries;
         _payments = payments;
         _days = days.ToDictionary(d => d.InterestDate);
@@ -163,7 +164,13 @@ internal sealed class LoanLedger
         foreach (var (payment, amount) in redo.OrderBy(r => r.Payment.EffectiveDate).ThenBy(r => r.Payment.PaymentId == 0 ? int.MaxValue : r.Payment.PaymentId))
         {
             AccrueThrough(payment.EffectiveDate.AddDays(-1), null); // a payment pays interest through the day before (Q-61)
-            Apply(payment, amount);
+            try { Apply(payment, amount); }
+            catch (PaymentTooLargeException ex) when (!ReferenceEquals(payment, add?.Payment))
+            {
+                // A later payment no longer fits once the earlier ones changed (Q-91: single-balance payments are never split).
+                throw new ValidationException($"This would change the {amount:C} {ApplicationMethods.Describe(payment.ApplicationMethod).ToLowerInvariant()} "
+                    + $"payment effective {payment.EffectiveDate:yyyy-MM-dd}, and it would no longer fit: {ex.Message} Reverse that payment first.");
+            }
         }
 
         // Never leave interest charged through an earlier day than before; a new payment needs at least the day before it.
@@ -171,6 +178,10 @@ internal sealed class LoanLedger
             ? n.Payment.EffectiveDate.AddDays(-1)
             : interestThrough;
         if (target is { } t) AccrueThrough(t, null);
+
+        // The due day and current term are those of the term the due date has reached (Q-88).
+        Loan.PaymentDueDay = (byte)Loan.NextPaymentDueDate.Day;
+        if (_schedule.TermFor(Loan.NextPaymentDueDate) is { } termId) Loan.CurrentPaymentTermId = termId;
     }
 
     /// <summary>
@@ -265,11 +276,11 @@ internal sealed class LoanLedger
 
     private void Apply(Payment p, decimal amount)
     {
-        var split = PaymentSplit.Apply(amount, Loan.InterestAccrued, Loan.LateFeeAssessed - Loan.LateFeePaid, Loan.PrincipalBalance);
-        var term = _terms.Where(t => t.EffectiveDate <= p.EffectiveDate).OrderByDescending(t => t.EffectiveDate).ThenByDescending(t => t.PaymentTermId)
-            .FirstOrDefault() ?? _terms.FirstOrDefault(t => t.PaymentTermId == Loan.CurrentPaymentTermId);
-        var due = DueDateRules.Advance(Loan.NextPaymentDueDate, Loan.PartialPaymentAmount, amount,
-            term?.ExpectedPaymentAmount ?? 0m, _program.OnTimePaymentPercent);
+        var split = PaymentSplit.Apply(amount, Loan.InterestAccrued, Loan.LateFeeAssessed - Loan.LateFeePaid, Loan.PrincipalBalance, p.ApplicationMethod);
+        // Only payments whose code says so move the due date (Q-91).
+        var due = p.AdvancesDueDate
+            ? DueDateRules.Advance(Loan.NextPaymentDueDate, Loan.PartialPaymentAmount, amount, _schedule, _program.OnTimePaymentPercent)
+            : new DueDateRules.Result(Loan.NextPaymentDueDate, Loan.PartialPaymentAmount, 0);
 
         p.InterestAmount = split.Interest;
         p.LateFeeAmount = split.LateFee;

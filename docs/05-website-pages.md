@@ -21,9 +21,10 @@ There is one page per table, as requested. Each page has the same layout:
 | Correspondence Templates | Code, channel | Email: subject and body with `{merge fields}`. Letter: upload a hot-fielded PDF. The page lists the fields it found and flags unknown ones. "Preview with a sample loan" button |
 | Generated Letters | Loan number, account number, date, print status | Also a tab on the Loan page. Open or download the filled PDF |
 | Email Server Settings *(admin only)* | — | One record. Password box can only be typed into, never displayed. "Send test email" button |
-| Payment Terms | Loan ID | Also reachable from the Loan page. Can mark which term is current |
+| Payment Terms | Loan ID | Also reachable from the Loan page. ✅ (Q-88) Shows each term as Current, Replaced or neither, with its APR and disclosure status. **Check** runs the payoff check without saving; **Add** / **Save** refuse terms that don't pay off and say what would. The current term is set by the system |
 | Variable Rates | Label | Entries are a sub-grid. The page warns if date ranges overlap |
-| Payments | Loan ID, date range | Payments are reversed, never edited or deleted |
+| Payments | Loan ID, date range | Payments are reversed, never edited or deleted. ✅ (Q-91) An optional **Applied as** choice picks a payment code; blank is standard. The grid shows each payment's code |
+| Payment Codes ✅ (Q-91) | — | The payment application codes: code, description, applied to (standard, principal only, interest only, late fees only), moves the due date, active. The code and what it's applied to can't change once added; a code that's been used can't be deleted, only switched off |
 | Settings *(admin only)* (R-32) | — | The system settings (02, "SystemSetting"): each with its description, current value and default. Changes are checked against the setting's type and recorded in the history |
 | Reports › Cash / Non-Cash (R-33) | Lender, business date | Summary and advices for one lender and day, PDF and CSV downloads, marking advices reviewed. See [09-reports.md](09-reports.md) |
 | Users *(admin only)* | AD login, name | Permission grid: rows = fields grouped by page, columns = N / I / U. "Apply template" button |

@@ -161,8 +161,12 @@ public class LoanLoadTests(DatabaseFixture fixture)
             Assert.Equal((PaymentMethods.PaperBill, (string?)null, (byte[]?)null), (loan.PaymentMethod, loan.AchRoutingNumber, loan.AchAccountNumber)); // Q-13
             Assert.Equal(new DateOnly(2026, 12, 1), loan.NextPaymentDueDate); // Nov 1 + 30 days
             Assert.Equal(1, loan.PaymentDueDay);
-            Assert.Equal((132.50m, 120, new DateOnly(2026, 12, 1)),
-                (loan.CurrentPaymentTerm!.ExpectedPaymentAmount, loan.CurrentPaymentTerm.NumberOfPayments, loan.CurrentPaymentTerm.FirstPaymentDueDate));
+            // $132.50 × 120 doesn't pay off $12,500 at 5.125%, so the payment was raised (Q-88).
+            var term = loan.CurrentPaymentTerm!;
+            Assert.Equal((120, new DateOnly(2026, 12, 1), DisclosureStatuses.Pending), (term.NumberOfPayments, term.FirstPaymentDueDate, term.DisclosureStatus));
+            Assert.True(term.ExpectedPaymentAmount > 132.50m);
+            Assert.Equal(new LoadedPaymentTerm(term.ExpectedPaymentAmount, 120, new DateOnly(2026, 12, 1)), result.PaymentTerm);
+            Assert.Equal("loans[0].paymentTerm.expectedPaymentAmount", Assert.Single(result.Warnings).Field);
             Assert.Equal(System, loan.CreatedByUserId);
 
             var borrower = Assert.Single(loan.Parties, p => p.Role == PartyRoles.Borrower).Person;
@@ -185,6 +189,38 @@ public class LoanLoadTests(DatabaseFixture fixture)
             Assert.False(await db.AuditLogs.AnyAsync(a => a.NewValue!.Contains(item.Borrower.Ssn) || a.OldValue!.Contains(item.Borrower.Ssn)));
             return 0;
         });
+    }
+
+    [Fact]
+    public async Task Terms_are_optional_and_are_worked_out_so_they_pay_off_the_loan()
+    {
+        var s = await SetUpAsync();
+        var none = NewLoan(s);
+        none.PaymentTerm = null;
+        var small = NewLoan(s);
+        small.PrincipalBalance = small.OriginalPrincipalAmount = 1_000m; // the level payment would be under the $50 minimum
+        small.PaymentTerm = new() { NumberOfPayments = 120 };
+        var generous = NewLoan(s);
+        generous.PaymentTerm = new() { ExpectedPaymentAmount = 500m, NumberOfPayments = 120 };
+
+        var results = (await LoadAsync(s, none, small, generous)).Results;
+        Assert.All(results, r => Assert.Equal(LoanLoadStatuses.Loaded, r.Status));
+
+        // Nothing sent: the program's maximum term and the level payment.
+        Assert.Equal(120, results[0].PaymentTerm!.NumberOfPayments);
+        Assert.Equal(["loans[0].paymentTerm.numberOfPayments", "loans[0].paymentTerm.expectedPaymentAmount"], results[0].Warnings.Select(w => w.Field));
+        // A level payment under the minimum: the minimum, for only as many payments as it takes.
+        Assert.Equal(50m, results[1].PaymentTerm!.ExpectedPaymentAmount);
+        Assert.InRange(results[1].PaymentTerm!.NumberOfPayments, 20, 23);
+        // More than enough: kept as sent, with a warning that it pays off early.
+        Assert.Equal((500m, 120), (results[2].PaymentTerm!.ExpectedPaymentAmount, results[2].PaymentTerm!.NumberOfPayments));
+        Assert.Contains("pays off the loan in", Assert.Single(results[2].Warnings).Message);
+
+        // The repayment disclosure's figures are saved with the term.
+        var term = await fixture.AsUser(System, (_, db) => db.PaymentTerms.AsNoTracking().SingleAsync(t => t.Loan.SourceLoanId == none.SourceLoanId));
+        Assert.Equal(term.TotalOfPayments - 12_500m, term.FinanceCharge);
+        Assert.True(term.FinalPaymentAmount <= term.ExpectedPaymentAmount);
+        Assert.InRange(term.AnnualPercentageRate!.Value, 5.0m, 5.25m);
     }
 
     [Fact]

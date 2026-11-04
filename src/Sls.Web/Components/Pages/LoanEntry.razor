@@ -35,7 +35,7 @@ else
             <p>@response.Received received: <strong>@response.Loaded loaded</strong>, @response.Duplicates already on file, @response.Rejected rejected.</p>
             <table class="grid">
                 <thead>
-                    <tr><th scope="col">#</th><th scope="col">Source loan ID</th><th scope="col">Result</th><th scope="col">Loan number</th><th scope="col">Borrower account</th><th scope="col">Problems</th></tr>
+                    <tr><th scope="col">#</th><th scope="col">Source loan ID</th><th scope="col">Result</th><th scope="col">Loan number</th><th scope="col">Borrower account</th><th scope="col">Problems and notes</th></tr>
                 </thead>
                 <tbody>
                     @for (var i = 0; i < response.Results.Count; i++)
@@ -48,14 +48,22 @@ else
                             <td>@r.LoanNumber</td>
                             <td>@r.BorrowerAccountNumber</td>
                             <td>
-                                @if (r.Errors.Count > 0)
+                                @if (r.Errors.Count > 0 || r.Warnings.Count > 0)
                                 {
                                     <ul class="problems">
                                         @foreach (var e in r.Errors)
                                         {
                                             <li><strong>@Describe(e.Field, response.Results.Count == 1)</strong> @e.Message</li>
                                         }
+                                        @foreach (var w in r.Warnings)
+                                        {
+                                            <li><strong>Note: @Describe(w.Field, response.Results.Count == 1)</strong> @w.Message</li>
+                                        }
                                     </ul>
+                                }
+                                @if (r.PaymentTerm is { } term)
+                                {
+                                    <span class="hint">Terms: @term.ExpectedPaymentAmount.ToString("C") × @term.NumberOfPayments from @term.FirstPaymentDueDate.ToString("yyyy-MM-dd")</span>
                                 }
                             </td>
                         </tr>
@@ -115,20 +123,21 @@ else
                     <div class="form fields">
                         <label><span>Original principal ($)<Req /><HelpTip Entity="@nameof(Loan)" Field="@nameof(Loan.OriginalPrincipalAmount)" /></span><input type="number" step="0.01" min="0.01" @bind="_loan.OriginalPrincipalAmount" class="short" /></label>
                         <label><span>Principal balance ($)<Req /><HelpTip Entity="@nameof(Loan)" Field="@nameof(Loan.PrincipalBalance)" /></span><input type="number" step="0.01" min="0.01" @bind="_loan.PrincipalBalance" class="short" /></label>
-                        <label><span>Monthly payment ($)<Req /><HelpTip Entity="@nameof(PaymentTerm)" Field="@nameof(PaymentTerm.ExpectedPaymentAmount)" /></span><input type="number" step="0.01" min="0.01" @bind="_loan.PaymentTerm!.ExpectedPaymentAmount" class="short" />
+                        <label><span>Monthly payment ($)<HelpTip Entity="@nameof(PaymentTerm)" Field="@nameof(PaymentTerm.ExpectedPaymentAmount)" /></span><input type="number" step="0.01" min="0.01" @bind="_loan.PaymentTerm!.ExpectedPaymentAmount" class="short" />
                             @if (SelectedProgram is { } program)
                             {
-                                <span class="field-hint">At least @program.MinimumPaymentAmount.ToString("C")</span>
+                                <span class="field-hint">Optional. At least @program.MinimumPaymentAmount.ToString("C")</span>
                             }
                         </label>
-                        <label><span>Number of payments<Req /><HelpTip Entity="@nameof(PaymentTerm)" Field="@nameof(PaymentTerm.NumberOfPayments)" /></span><input type="number" step="1" min="1" @bind="_loan.PaymentTerm!.NumberOfPayments" class="short" />
+                        <label><span>Number of payments<HelpTip Entity="@nameof(PaymentTerm)" Field="@nameof(PaymentTerm.NumberOfPayments)" /></span><input type="number" step="1" min="1" @bind="_loan.PaymentTerm!.NumberOfPayments" class="short" />
                             @if (SelectedProgram is { } termProgram)
                             {
-                                <span class="field-hint">1 to @termProgram.MaximumRepaymentTermMonths</span>
+                                <span class="field-hint">Optional. 1 to @termProgram.MaximumRepaymentTermMonths</span>
                             }
                         </label>
                     </div>
-                    <p class="hint">The rate, due date and billing come from the loan program, as for loans sent through the API.</p>
+                    <p class="hint">The rate, due date and billing come from the loan program, as for loans sent through the API. Leave the payment or
+                        number of payments blank to have them worked out. Terms that don't pay off the loan get a higher payment; the result says so.</p>
                 </fieldset>
 
                 <PersonEntryFields Person="_borrower" Title="Borrower" SsnRequired="true" />

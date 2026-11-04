@@ -21,6 +21,7 @@ public class SlsDbContext(DbContextOptions<SlsDbContext> options) : DbContext(op
     public DbSet<LoanParty> LoanParties => Set<LoanParty>();
     public DbSet<PaymentTerm> PaymentTerms => Set<PaymentTerm>();
     public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<PaymentApplicationCode> PaymentApplicationCodes => Set<PaymentApplicationCode>();
     public DbSet<LoanDelinquencyAction> LoanDelinquencyActions => Set<LoanDelinquencyAction>();
     public DbSet<LoanCreditReportHistory> LoanCreditReportHistory => Set<LoanCreditReportHistory>();
     public DbSet<Metro2File> Metro2Files => Set<Metro2File>();

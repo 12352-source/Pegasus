@@ -18,6 +18,7 @@ public static class DependencyInjection
         services.AddScoped<UserAdminService>();
         services.AddScoped<AuditHistoryService>();
         services.AddScoped<LenderService>();
+        services.AddScoped<PaymentCodeService>();
         services.AddScoped<LoanProgramService>();
         services.AddSingleton<FieldHelpCache>();
         services.AddScoped<FieldHelpService>();

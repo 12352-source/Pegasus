@@ -272,35 +272,72 @@ public class ServicingTests(DatabaseFixture fixture)
         Assert.Equal((0m, 0.1m), (loan.CurrentInterestRate, loan.AchRateDiscountApplied)); // only 0.1% could come off, so only 0.1% goes back
     }
 
-    [Fact]
-    public async Task A_new_payment_term_follows_program_limits_and_can_be_made_current()
+    private Task<TermSaved> SaveTermAsync(int user, PaymentTerm term) => As(user, async sp =>
     {
-        var loaded = await LoadLoanAsync();
+        var terms = sp.GetRequiredService<PaymentTermService>();
+        return await terms.SaveAsync(term, (await terms.GetAsync(term.LoanId))!.LoanRowVersion);
+    });
+
+    [Fact]
+    public async Task A_new_payment_term_follows_program_limits_and_must_pay_off_the_loan()
+    {
+        var loaded = await LoadLoanAsync(); // $1,000 at 5%, $100 from 2026-11-01
         var user = await AddFullUserAsync(typeof(PaymentTerm), typeof(Loan));
 
-        var tooSmall = await Assert.ThrowsAsync<ValidationException>(() => As(user, async sp =>
+        var badTerm = await Assert.ThrowsAsync<ValidationException>(() => SaveTermAsync(user, new PaymentTerm
         {
-            var terms = sp.GetRequiredService<PaymentTermService>();
-            var loan = (await terms.GetAsync(loaded.LoanId))!;
-            return await terms.SaveAsync(new PaymentTerm
-            {
-                LoanId = loaded.LoanId, ExpectedPaymentAmount = 10m, NumberOfPayments = 200,
-                EffectiveDate = new(2027, 1, 1), FirstPaymentDueDate = new(2027, 1, 30),
-            }, makeCurrent: true, loan.LoanRowVersion);
+            LoanId = loaded.LoanId, ExpectedPaymentAmount = 10m, NumberOfPayments = 200,
+            EffectiveDate = new(2027, 1, 1), FirstPaymentDueDate = new(2027, 1, 30),
         }));
-        Assert.Equal(3, tooSmall.Problems.Count); // minimum payment, maximum term, day 1-28
+        Assert.Equal(2, badTerm.Problems.Count); // minimum payment, day 1-28
 
-        var newId = await As(user, async sp =>
+        // $50 a month from Feb 2027 for 12 payments leaves money owing: refused, with what would pay it off.
+        var tooShort = await Assert.ThrowsAsync<ValidationException>(() => SaveTermAsync(user, new PaymentTerm
         {
-            var terms = sp.GetRequiredService<PaymentTermService>();
-            var loan = (await terms.GetAsync(loaded.LoanId))!;
-            return await terms.SaveAsync(new PaymentTerm
-            {
-                LoanId = loaded.LoanId, ExpectedPaymentAmount = 75m, NumberOfPayments = 18,
-                EffectiveDate = new(2027, 1, 1), FirstPaymentDueDate = new(2027, 2, 1),
-            }, makeCurrent: true, loan.LoanRowVersion);
+            LoanId = loaded.LoanId, ExpectedPaymentAmount = 50m, NumberOfPayments = 12, EffectiveDate = new(2026, 11, 4), FirstPaymentDueDate = new(2027, 2, 1),
+        }));
+        Assert.Contains("don't pay off the loan", tooShort.Message);
+        Assert.Contains("payments of $50.00", tooShort.Message);
+
+        // The loan's 3 payments of $100 (Nov–Jan) and then 18 of $75 pay off well early: saved, with a warning.
+        var saved = await SaveTermAsync(user, new PaymentTerm
+        {
+            LoanId = loaded.LoanId, ExpectedPaymentAmount = 75m, NumberOfPayments = 18, EffectiveDate = new(2026, 11, 4), FirstPaymentDueDate = new(2027, 2, 1),
         });
-        Assert.Equal(newId, (await GetLoanAsync(loaded.LoanId)).CurrentPaymentTermId);
+        Assert.Contains("pay off the loan early", saved.Warning);
+        var term = await fixture.AsUser(System, (_, db) => db.PaymentTerms.AsNoTracking().SingleAsync(t => t.PaymentTermId == saved.PaymentTermId));
+        Assert.Equal(DisclosureStatuses.Pending, term.DisclosureStatus);
+        Assert.True(term.AnnualPercentageRate is > 4.9m and < 5.1m); // simple interest: about the note rate
+        Assert.Equal(term.TotalOfPayments - term.AmountFinanced, term.FinanceCharge);
+
+        // The loan still owes November's payment, so the first term stays current.
+        var loan = await GetLoanAsync(loaded.LoanId);
+        Assert.NotEqual(saved.PaymentTermId, loan.CurrentPaymentTermId);
+        Assert.Equal(new DateOnly(2026, 11, 1), loan.NextPaymentDueDate);
+    }
+
+    [Fact]
+    public async Task A_new_term_on_another_day_moves_the_due_date_and_replaces_later_terms()
+    {
+        var loaded = await LoadLoanAsync(); // next due 2026-11-01, $100 × 12
+        var user = await AddFullUserAsync(typeof(PaymentTerm), typeof(Loan));
+
+        // From Nov 15: the Nov 1 payment is no longer on the schedule, so the due date moves to Nov 15.
+        var moved = await SaveTermAsync(user, new PaymentTerm
+        {
+            LoanId = loaded.LoanId, ExpectedPaymentAmount = 100m, NumberOfPayments = 11, EffectiveDate = new(2026, 11, 4), FirstPaymentDueDate = new(2026, 11, 15),
+        });
+        var loan = await GetLoanAsync(loaded.LoanId);
+        Assert.Equal((new DateOnly(2026, 11, 15), (byte)15, (int?)moved.PaymentTermId), (loan.NextPaymentDueDate, loan.PaymentDueDay, loan.CurrentPaymentTermId));
+        var terms = await As(user, sp => sp.GetRequiredService<PaymentTermService>().GetAsync(loaded.LoanId));
+        Assert.Contains(terms!.Terms.Single(t => t.PaymentTermId != moved.PaymentTermId).PaymentTermId, terms.Replaced);
+
+        // More than 2 months between steps is refused.
+        var gap = await Assert.ThrowsAsync<ValidationException>(() => SaveTermAsync(user, new PaymentTerm
+        {
+            LoanId = loaded.LoanId, ExpectedPaymentAmount = 60m, NumberOfPayments = 24, EffectiveDate = new(2026, 11, 4), FirstPaymentDueDate = new(2028, 1, 15),
+        }));
+        Assert.Contains("more than 2 months", gap.Message);
     }
 
     [Fact]

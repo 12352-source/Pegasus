@@ -42,6 +42,12 @@ public static class DevDataSeeder
                      && await db.VariableRateSchedules.AnyAsync(s => s.VariableRateScheduleId == DemoScheduleId, ct))
                 p.VariableRateScheduleId = DemoScheduleId;
         }
+        // Sample payment application codes (Q-91), added once.
+        if (!await db.PaymentApplicationCodes.AnyAsync(ct))
+            db.PaymentApplicationCodes.AddRange(
+                new PaymentApplicationCode { ApplicationCode = "PRIN", Description = "Extra payment to principal", ApplicationMethod = ApplicationMethods.PrincipalOnly, AdvancesDueDate = false },
+                new PaymentApplicationCode { ApplicationCode = "INT", Description = "Interest only", ApplicationMethod = ApplicationMethods.InterestOnly, AdvancesDueDate = false },
+                new PaymentApplicationCode { ApplicationCode = "FEE", Description = "Late fees only", ApplicationMethod = ApplicationMethods.LateFeeOnly, AdvancesDueDate = false });
         if (db.ChangeTracker.HasChanges())
         {
             await db.SaveChangesAsync(ct);

@@ -51,6 +51,7 @@ public static partial class FieldCatalog
         (typeof(LoanParty), "Loans", Kind.Editable),
         (typeof(PaymentTerm), "Payment Terms", Kind.Editable),
         (typeof(Payment), "Payments", Kind.AppendOnly),
+        (typeof(PaymentApplicationCode), "Payment Codes", Kind.Editable), // Q-91
         (typeof(LoanDailyInterest), "Loans", Kind.SystemMaintained),
         (typeof(LoanDelinquencyAction), "Delinquency Actions", Kind.SystemMaintained),
         (typeof(LoanCreditReportHistory), "Credit Report History", Kind.SystemMaintained),
@@ -77,11 +78,20 @@ public static partial class FieldCatalog
         new(nameof(CashNonCashAdvice), nameof(CashNonCashAdvice.ReviewNote)),
     ];
 
+    /// <summary>What a saved term records for its Loan Repayment Disclosure (Q-88), worked out by the payoff check.</summary>
+    public static readonly string[] PaymentTermDisclosureFields =
+    [
+        nameof(PaymentTerm.AnnualPercentageRate), nameof(PaymentTerm.AmountFinanced), nameof(PaymentTerm.FinanceCharge),
+        nameof(PaymentTerm.TotalOfPayments), nameof(PaymentTerm.NumberOfPaymentsLeft), nameof(PaymentTerm.FinalPaymentAmount),
+        nameof(PaymentTerm.FinalPaymentDueDate), nameof(PaymentTerm.DisclosureStatus),
+    ];
+
     /// <summary>Assigned or calculated by the system: can be viewed, never edited.</summary>
     private static readonly HashSet<string> SystemAssigned =
     [
         nameof(Person.AccountNumber), nameof(Loan.LoanNumber), nameof(Loan.SourceLoanId), nameof(Loan.SourceAccountNumber), nameof(Loan.SourceAgencyCode),
         nameof(Payment.TotalAmount), nameof(CorrespondenceTemplate.Version), nameof(Person.IdentityTheftDecidedByUserId),
+        .. PaymentTermDisclosureFields,
     ];
 
     /// <summary>
@@ -103,6 +113,9 @@ public static partial class FieldCatalog
         new(nameof(PersonAddress), nameof(PersonAddress.PersonId)),
         new(nameof(PersonPhone), nameof(PersonPhone.PersonId)),
         new(nameof(PaymentTerm), nameof(PaymentTerm.LoanId)),
+        // Q-91: payments posted with a code keep their own copy, but a code's meaning still never changes.
+        new(nameof(PaymentApplicationCode), nameof(PaymentApplicationCode.ApplicationCode)),
+        new(nameof(PaymentApplicationCode), nameof(PaymentApplicationCode.ApplicationMethod)),
     ];
 
     /// <summary>
@@ -118,7 +131,7 @@ public static partial class FieldCatalog
             nameof(Loan.LateFeeAssessed), nameof(Loan.LateFeePaid), nameof(Loan.NextPaymentDueDate),
             nameof(Loan.PaymentDueDay), nameof(Loan.PartialPaymentAmount), nameof(Loan.DaysPastDue),
             nameof(Loan.AmountPastDue), nameof(Loan.DateOfFirstDelinquency), nameof(Loan.AchRateDiscountApplied),
-            nameof(Loan.LoanStatusDate),
+            nameof(Loan.LoanStatusDate), nameof(Loan.CurrentPaymentTermId), // Q-88: the term the next due date falls in
         }.Select(f => new FieldKey(nameof(Loan), f)),
     ];
 

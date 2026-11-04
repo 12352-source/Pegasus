@@ -25,6 +25,7 @@ public sealed class LoanLoadItem
     public DateOnly? InterestStartDate { get; set; }
     // No rate fields: the loan program decides the rate (Q-58). No payment method or bank details:
     // loans start on paper billing and borrowers sign up for ACH in this system (Q-13).
+    /// <summary>Optional (Q-88): missing terms, or terms that don't pay off, are worked out by the load.</summary>
     public PaymentTermDetails? PaymentTerm { get; set; }
     public PersonDetails? Borrower { get; set; }
     public PersonDetails? Cosigner { get; set; }
@@ -79,9 +80,14 @@ public sealed class PhoneDetails
 /// <param name="Message">What's wrong. Never repeats the value sent.</param>
 public sealed record LoadError(string Field, string Message);
 
+/// <param name="Warnings">What the load changed or wants the sender to know (Q-88), e.g. a payment raised so the terms pay off.</param>
+/// <param name="PaymentTerm">The terms a loaded loan was actually given.</param>
 public sealed record LoanLoadItemResult(
     string SourceLoanId, string Status, string? LoanNumber, string? BorrowerAccountNumber,
-    bool? BorrowerAlreadyExisted, IReadOnlyList<LoadError> Errors);
+    bool? BorrowerAlreadyExisted, IReadOnlyList<LoadError> Errors,
+    IReadOnlyList<LoadError> Warnings, LoadedPaymentTerm? PaymentTerm);
+
+public sealed record LoadedPaymentTerm(decimal ExpectedPaymentAmount, int NumberOfPayments, DateOnly FirstPaymentDueDate);
 
 public sealed record LoanLoadResponse(
     string BatchId, int Received, int Loaded, int Duplicates, int Rejected, IReadOnlyList<LoanLoadItemResult> Results);

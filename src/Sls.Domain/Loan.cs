@@ -88,6 +88,29 @@ public class PaymentTerm : AuditableEntity
     public int NumberOfPayments { get; set; }
     public DateOnly EffectiveDate { get; set; }
     public DateOnly FirstPaymentDueDate { get; set; }
+
+    // The whole remaining schedule when this term was saved, for its Loan Repayment Disclosure (Q-88). Set by the system.
+    public decimal? AnnualPercentageRate { get; set; }   // percent
+    public decimal? AmountFinanced { get; set; }
+    public decimal? FinanceCharge { get; set; }
+    public decimal? TotalOfPayments { get; set; }
+    public int? NumberOfPaymentsLeft { get; set; }
+    public decimal? FinalPaymentAmount { get; set; }
+    public DateOnly? FinalPaymentDueDate { get; set; }
+    public string? DisclosureStatus { get; set; }
+}
+
+/// <summary>
+/// A payment application code (Q-91), chosen when a payment is posted: which balance the money goes to, and
+/// whether the payment moves the due date. A payment without one is applied the standard way and moves it.
+/// </summary>
+public class PaymentApplicationCode : AuditableEntity
+{
+    public string ApplicationCode { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string ApplicationMethod { get; set; } = ApplicationMethods.Standard;
+    public bool AdvancesDueDate { get; set; } = true;
+    public bool IsActive { get; set; } = true;
 }
 
 /// <summary>A posted payment. Reversed, never deleted.</summary>
@@ -107,6 +130,13 @@ public class Payment : AuditableEntity
     public DateOnly ProcessedDate { get; set; }
     public string PaymentSource { get; set; } = PaymentSources.Check;
     public bool IsReversed { get; set; }
+
+    // How the money is applied (Q-91). Copied from the code when posted, so reapplying it later (after a
+    // backdated payment or a reversal) does the same thing even if the code is changed.
+    public string? ApplicationCode { get; set; }          // null = standard
+    public PaymentApplicationCode? Code { get; set; }
+    public string ApplicationMethod { get; set; } = ApplicationMethods.Standard;
+    public bool AdvancesDueDate { get; set; } = true;
 
     // What this payment did to the due date, so a reversal can undo it exactly.
     public int MonthsAdvanced { get; set; }

@@ -1,0 +1,72 @@
+<#
+.SYNOPSIS
+    Run on helmsdev02, as an administrator, from the unzipped sls-jobs folder: installs or updates the scheduled
+    jobs (README, "Scheduled jobs on helmsdev02").
+
+.DESCRIPTION
+    What it does (safe to run again; each run replaces the programs and the schedule):
+      - copies the jobs to C:\Services\SlsJobs (logs go to C:\Services\SlsJobs\logs, one file per job per month)
+      - gives the computer's SYSTEM account read/write on the database (jobs-login.sql)
+      - creates two Task Scheduler tasks under \Pegasus, run as SYSTEM:
+          Interest accrual   every night at 00:15: charges interest through yesterday
+          End of day         every 15 minutes: checks a business day once it has ended (cash/non-cash)
+    The jobs use the local database (appsettings.Test.json). To run one now, use Task Scheduler's Run, or:
+        Start-ScheduledTask -TaskPath \Pegasus\ -TaskName 'Interest accrual'
+#>
+#Requires -RunAsAdministrator
+$ErrorActionPreference = 'Stop'
+$installPath = 'C:\Services\SlsJobs'
+$taskPath = '\Pegasus\'
+if (-not (Test-Path (Join-Path $PSScriptRoot 'Accrual\Sls.Jobs.Accrual.exe'))) { throw 'Run this from the unzipped sls-jobs folder (no Accrual\Sls.Jobs.Accrual.exe next to it).' }
+$buildInfo = Join-Path $PSScriptRoot 'build-info.txt'
+Write-Host "Installing from $PSScriptRoot"
+Write-Host "  $(if (Test-Path $buildInfo) { Get-Content $buildInfo } else { 'a package with no build label' })"
+
+# 1. Copy the programs, keeping the logs. A job that's running right now is waited for.
+foreach ($name in 'Interest accrual', 'End of day') {
+    $task = Get-ScheduledTask -TaskPath $taskPath -TaskName $name -ErrorAction SilentlyContinue
+    if ($task) {
+        $task | Disable-ScheduledTask | Out-Null
+        while ((Get-ScheduledTask -TaskPath $taskPath -TaskName $name).State -eq 'Running') { Start-Sleep -Seconds 2 }
+    }
+}
+New-Item -ItemType Directory -Force $installPath | Out-Null
+foreach ($job in 'Accrual', 'EndOfDay') {
+    & robocopy (Join-Path $PSScriptRoot $job) (Join-Path $installPath $job) /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+    if ($LASTEXITCODE -ge 8) { throw "Copying $job to $installPath failed (robocopy $LASTEXITCODE)." }
+}
+Copy-Item (Join-Path $PSScriptRoot 'run-job.ps1'), $buildInfo $installPath -Force
+Write-Host "Copied the jobs to $installPath."
+
+# 2. Database access for SYSTEM.
+if (Get-Command sqlcmd -ErrorAction SilentlyContinue) {
+    & sqlcmd -S localhost -E -I -b -i (Join-Path $PSScriptRoot 'jobs-login.sql') | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Setting up database access failed. Run jobs-login.sql in SQL Server Management Studio as a SQL administrator, then run this again.' }
+    Write-Host 'Gave SYSTEM read/write on the database.'
+} else {
+    Write-Warning "sqlcmd isn't installed here. Run jobs-login.sql in SQL Server Management Studio once, as a SQL administrator."
+}
+
+# 3. The schedule.
+function Register-Job([string]$name, [string]$job, $trigger, [string]$description) {
+    $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
+        -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$installPath\run-job.ps1`" -Job $job" -WorkingDirectory $installPath
+    $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 2) -StartWhenAvailable
+    $principal = New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+    Register-ScheduledTask -TaskPath $taskPath -TaskName $name -Action $action -Trigger $trigger -Settings $settings `
+        -Principal $principal -Description $description -Force | Out-Null
+    Write-Host "Scheduled '$name'."
+}
+
+Register-Job 'Interest accrual' 'Accrual' (New-ScheduledTaskTrigger -Daily -At '00:15') `
+    'Pegasus: charges every active loan''s daily interest through yesterday. Safe to run again.'
+
+# Every 15 minutes, all day: a daily trigger that repeats (works on Windows Server 2016's PowerShell 5.1).
+$every15 = New-ScheduledTaskTrigger -Daily -At '00:05'
+$every15.Repetition = (New-ScheduledTaskTrigger -Once -At '00:05' -RepetitionInterval (New-TimeSpan -Minutes 15) `
+    -RepetitionDuration (New-TimeSpan -Hours 23 -Minutes 55)).Repetition
+Register-Job 'End of day' 'EndOfDay' $every15 `
+    'Pegasus: once a business day has ended, snapshots balances and runs the cash/non-cash check. Does nothing otherwise.'
+
+Write-Host ''
+Write-Host "Done. Logs: $installPath\logs. Run a job now with: Start-ScheduledTask -TaskPath $taskPath -TaskName 'Interest accrual'"

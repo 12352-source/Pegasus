@@ -148,11 +148,17 @@ USING (VALUES
     ('Loan', 'AchAccountNumber', N'The borrower''s bank account number: 4 to 17 digits. It''s stored encrypted and shown masked; Reveal shows it in full and is recorded in the history.'),
 
     -- Payment terms (Loans and Payment Terms pages)
-    ('Loan', 'CurrentPaymentTermId', N'The current term is the one whose scheduled payment the due date and late fee rules use.'),
-    ('PaymentTerm', 'ExpectedPaymentAmount', N'The scheduled monthly payment, in dollars. More than 0, and not less than the program''s minimum payment.'),
-    ('PaymentTerm', 'NumberOfPayments', N'How many monthly payments the term runs for. At least 1, and not more than the program''s maximum term.'),
-    ('PaymentTerm', 'EffectiveDate', N'The date this set of terms takes effect.'),
-    ('PaymentTerm', 'FirstPaymentDueDate', N'The first payment due date under this term. Must be on day 1 to 28 of a month, and can''t be before the effective date. For the term a loan arrives with, it''s the interest start date plus the program''s days to first payment.'),
+    ('Loan', 'CurrentPaymentTermId', N'The term the loan''s next due date falls in. Set by the system as payments move the due date along the schedule; Replaced terms were taken over by a newer term.'),
+    ('PaymentTerm', 'ExpectedPaymentAmount', N'The scheduled monthly payment, in dollars. More than 0, and not less than the program''s minimum payment. The loan''s terms must pay it off; the last payment can be smaller.'),
+    ('PaymentTerm', 'NumberOfPayments', N'How many monthly payments the term runs for, unless a later term starts first: then it stops the month before. All the payments left, across every term, can''t be more than the program''s maximum term.'),
+    ('PaymentTerm', 'EffectiveDate', N'The date this set of terms was agreed. The first payment due date can''t be before it.'),
+    ('PaymentTerm', 'FirstPaymentDueDate', N'The first payment due date under this term. Must be on day 1 to 28 of a month, and can''t be before the effective date. A term starting on another day moves the due day. No more than 2 months between the previous term''s last payment and this date. For the term a loan arrives with, it''s the interest start date plus the program''s days to first payment.'),
+    ('Payment', 'ApplicationCode', N'Optional. A payment code applies the money to one balance (principal, interest or late fees) and decides whether the payment moves the due date. Blank is the standard way: interest, then late fees, then principal, moving the due date. A single-balance payment can''t be more than that balance.'),
+    ('PaymentApplicationCode', 'ApplicationCode', N'The code staff pick when posting a payment. Letters, digits, dashes and underscores. Can''t be changed once added.'),
+    ('PaymentApplicationCode', 'ApplicationMethod', N'Where the money goes: the standard order (interest, late fees, principal), or all of it to principal, interest or late fees. Can''t be changed once added; posted payments keep what it was.'),
+    ('PaymentApplicationCode', 'AdvancesDueDate', N'Ticked: payments with this code move the next due date by the due date rules. Not ticked: the due date stays where it is (for example an extra payment to principal). Changing it affects payments posted from then on.'),
+    ('PaymentApplicationCode', 'IsActive', N'Only active codes can be picked when posting. Untick it to retire a code that has been used.'),
+    ('PaymentTerm', 'AnnualPercentageRate', N'The APR of the whole remaining schedule when this term was saved, with the amount financed, finance charge and total of payments. Printed on the Loan Repayment Disclosure, which the nightly letter run sends while this says "to be sent".'),
 
     -- Payments page
     ('Payment', 'TotalAmount', N'The amount received, in dollars and cents: more than 0, and not more than the payoff (principal + interest + late fees) on the effective date. It''s applied to interest first, then late fees, then principal.'),

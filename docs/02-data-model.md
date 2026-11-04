@@ -210,6 +210,7 @@ The program's **late schedule**: what to do when a loan is a given number of day
 | `DaysLate` | int | ✔ | e.g. 10, 15, 20, 30 |
 | `ActionCode` | varchar(10) | ✔ | `EMAIL`, `CALL`, `LETTER`, `LATEFEE` |
 | `TemplateCode` | varchar(20) | | Which email or letter template to use, for `EMAIL` / `LETTER` |
+| `AssessLateFee` | bit | ✔ | ✅ (Q-85) Tick to charge the program's late fee when the loan reaches this many days late. Any bucket can charge one, so each program decides how often fees repeat (e.g. at 30, 60 and 90 days). At most one step per `DaysLate` can have it ticked, so a bucket never charges twice |
 | `IsActive` | bit | ✔ | |
 
 Unique on (`LoanTypeCode`, `DaysLate`, `ActionCode`). Example:
@@ -220,6 +221,17 @@ Unique on (`LoanTypeCode`, `DaysLate`, `ActionCode`). Example:
 | 15 | CALL | Staff. Appears in the call work queue until completed |
 | 20 | LETTER | System, automatically |
 | 30 | LATEFEE | System, automatically. Charges the program's late fee |
+
+✅ (Q-85, 2026-11-04) A bucket can contact the borrower, contact them **and** charge the fee, or **only** charge
+the fee:
+
+| Step | Effect |
+|------|--------|
+| `EMAIL` / `CALL` / `LETTER`, box not ticked | Contact only |
+| `EMAIL` / `CALL` / `LETTER`, box ticked | Contact and charge the late fee |
+| `LATEFEE` (shown as "Assess late fee only") | Charge the late fee, no contact. Its box is always ticked |
+
+A days-late bucket charges at most one fee, whichever way it's set up.
 
 ---
 
@@ -274,12 +286,12 @@ are saved together, so ending the current rate and adding the next one is a sing
 | `LateFeeAssessed` | decimal(19,2) | ✔ | Total late fees charged |
 | `LateFeePaid` | decimal(19,2) | ✔ | Total late fees paid |
 | `NextPaymentDueDate` | date | ✔ | ✅ The date the late schedule is measured from. Moves forward as payments are applied (see [Due date rules](#due-date-rules)) |
-| `PaymentDueDay` | tinyint | ✔ | ✅ Day of month payments are due. **1–28 only.** A first due date that lands on the 29th, 30th or 31st moves to the 1st of the next month, and every later payment is due on the 1st |
+| `PaymentDueDay` | tinyint | ✔ | ✅ Day of month payments are due. **1–28 only.** A first due date that lands on the 29th, 30th or 31st moves to the 1st of the next month, and every later payment is due on the 1st. ✅ (Q-88) Always the day of `NextPaymentDueDate`, so it changes when the loan reaches a payment term on a different day |
 | `PartialPaymentAmount` | decimal(19,2) | ✔ | ✅ Money paid toward the *next* month that isn't enough yet to advance the due date. **Used only for advancing the due date.** The money itself has already been applied to the loan. Default 0 |
 | `DaysPastDue` | int | ✔ | Recalculated nightly: today − `NextPaymentDueDate` if that date has passed, otherwise 0 |
 | `AmountPastDue` | decimal(19,2) | ✔ | Number of due dates passed but not satisfied × scheduled payment, minus `PartialPaymentAmount` ✅ |
 | `DateOfFirstDelinquency` | date | | Metro 2 field. Start of the current delinquency |
-| `CurrentPaymentTermId` | int FK | | → PaymentTerm |
+| `CurrentPaymentTermId` | int FK | | → PaymentTerm. ✅ (Q-88) Set by the system, not staff: the term that `NextPaymentDueDate` falls in (see [Payment schedule](#payment-schedule-and-payoff-check-q-88)) |
 | `PaymentMethod` | char(1) | ✔ | `A` ACH, `P` Paper bill |
 | `AchRoutingNumber` | char(9) | | Required when `PaymentMethod = A` |
 | `AchAccountNumber` | varbinary (encrypted) | | Required when `PaymentMethod = A` |
@@ -313,8 +325,72 @@ Rules enforced by the database: exactly one borrower, at most one cosigner, at m
 | `LoanId` | int FK | ✔ | |
 | `ExpectedPaymentAmount` | decimal(19,2) | ✔ | Must be at least the program's minimum payment |
 | `NumberOfPayments` | int | ✔ | Cannot exceed the program's maximum term |
-| `EffectiveDate` | date | ✔ | ✅ When this set of terms takes effect |
-| `FirstPaymentDueDate` | date | ✔ | ✅ Defaults to interest start date + program `DaysToFirstPayment` |
+| `EffectiveDate` | date | ✔ | ✅ When this set of terms was agreed. The first payment due date can't be before it |
+| `FirstPaymentDueDate` | date | ✔ | ✅ Defaults to interest start date + program `DaysToFirstPayment`. Day 1–28. Decides where the term fits in the schedule |
+| `AnnualPercentageRate` | decimal(9,6) | | ✅ (Q-88) The APR printed on the repayment disclosure, worked out when the term is saved (below). Empty on terms saved before 2026-11-04 |
+| `AmountFinanced` | decimal(19,2) | | ✅ (Q-88) What the borrower owed when the term was saved: principal + interest + late fees |
+| `FinanceCharge` | decimal(19,2) | | ✅ (Q-88) The interest the schedule will charge: `TotalOfPayments − AmountFinanced` |
+| `TotalOfPayments` | decimal(19,2) | | ✅ (Q-88) Every remaining payment in the schedule, including the smaller last one |
+| `NumberOfPaymentsLeft` | int | | ✅ (Q-88) How many payments the schedule takes to pay the loan off |
+| `FinalPaymentAmount` | decimal(19,2) | | ✅ (Q-88) The last payment, which can be smaller than the others |
+| `FinalPaymentDueDate` | date | | ✅ (Q-88) When the last payment is due |
+| `DisclosureStatus` | varchar(10) | | ✅ (Q-88) `PENDING` when saved: the nightly letter run sends a Loan Repayment Disclosure and sets `SENT`. Empty on terms saved before 2026-11-04 |
+
+The last seven columns describe the **whole remaining schedule** (every step, not only this term) as it was
+when this term was saved, so a disclosure prints exactly what was agreed. They're set by the system, never by
+staff.
+
+### Payment schedule and payoff check ✅ (Q-88)
+
+A loan's terms are steps in **one monthly schedule**. Each term pays its amount every month from its first
+payment due date, for its number of payments, **or until the month before the next term starts**, whichever
+comes first. That's how a future-dated term works: the current amount is paid until the month before the new
+one starts. It's also how a due date is moved. For example, $50 from 2026-01-01 for 120 payments, then a new
+term of $51 from 2026-11-15 for 110 payments: the first term stops after 10 payments (Jan–Oct, on the 1st),
+and the schedule carries on from Nov 15, on the 15th. There's never more than one payment in a month.
+
+- **The newest term wins.** A term added later replaces any older term that starts in the same month as it
+  or later. Replaced terms stay on the loan, shown as *Replaced*, for the record. So steps are added in date
+  order.
+- **Moving the next due date.** If saving a term takes the loan's next due date off the schedule (Nov 1 in
+  the example, when the new term is added before then), the next due date moves to the schedule's next date
+  (Nov 15). It only ever moves later, and by less than a month.
+- **No gaps.** Between the last payment of one step and the first payment of the next there can't be more
+  than **2 months**. A due date can move later by up to a month this way.
+- **Program limits.** Each term's payment is at least the program's minimum. All the payments left (counted
+  from the loan's next due date, across every step) can't be more than the program's maximum term.
+- **The current term** (`Loan.CurrentPaymentTermId`) is the step the loan's next due date falls in. The
+  system keeps it up to date as payments move the due date; staff don't pick it.
+
+**The payoff check.** Terms that don't pay off the loan can't be saved. Each time terms are saved (on the
+Payment Terms page, or by a loan load), the system plays the schedule forward:
+
+1. Start from what the borrower owes now: principal, accrued interest and late fees. A new loan starts from
+   its principal on the interest start date.
+2. Each payment is made **exactly on its due date**. Interest is charged day by day up to the day before
+   (actual/actual, as the real loan is). Then the payment pays interest, then late fees, then principal, as
+   a real payment does.
+3. **No new late fees** are assumed. The rate is the loan's current rate, which already includes the ACH
+   discount for a borrower on ACH. A variable rate is assumed to stay where it is today.
+4. Payments due before today (a loan that's behind) are assumed paid today.
+5. The schedule pays off if everything owed is $0.00 after its last payment. **The last payment may be
+   smaller** than the others.
+
+What the staff member sees:
+
+- **Doesn't pay off:** not saved. The message says how much would still be owed, and what would pay it
+  off: the payment that clears it in the same number of payments (the last step's payment is raised), and the
+  number of payments it takes at the payment entered (the last step gets longer). They can use either, or
+  add another step.
+- **Pays off early** (fewer payments than scheduled): saved, with a warning saying after how many payments
+  and when the loan pays off.
+
+**APR and the disclosure.** When terms are saved, the system also works out the schedule's APR, amount
+financed, finance charge and total of payments, and saves them on the term with `DisclosureStatus = PENDING`.
+The nightly letter run (Phase 7a) sends the **Loan Repayment Disclosure** for every pending term (Q-89). The
+APR uses the U.S. actuarial method (Regulation Z, Appendix J): the rate, per month, at which the scheduled
+payments add up to the amount financed, with odd days in a first period counted as fractions of a 30-day
+month. *To confirm with Compliance (Q-90).*
 
 ---
 
@@ -338,13 +414,38 @@ Rules enforced by the database: exactly one borrower, at most one cosigner, at m
 | `DueDateAfter` | date | ✔ | `NextPaymentDueDate` after the payment |
 | `PartialBefore` | decimal(19,2) | ✔ | Loan's `PartialPaymentAmount` before the payment. A reversal puts it back |
 | `PartialAfter` | decimal(19,2) | ✔ | Loan's `PartialPaymentAmount` after the payment |
+| `ApplicationCode` | varchar(10) FK | | ✅ (Q-91) → PaymentApplicationCode. Empty = standard |
+| `ApplicationMethod` | varchar(10) | ✔ | ✅ (Q-91) Copied from the code when posted: `STANDARD`, `PRINCIPAL`, `INTEREST` or `LATEFEE`. Default `STANDARD` |
+| `AdvancesDueDate` | bit | ✔ | ✅ (Q-91) Copied from the code when posted. Default yes |
+
+The payment keeps its own copy of the method and the due date flag, so it's reapplied exactly the same way
+after a backdated payment or a reversal, even if the code is changed later.
+
+### PaymentApplicationCode ✅ (Q-91)
+
+The codes staff choose from when posting a payment.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `ApplicationCode` | varchar(10) PK | ✔ | Letters, digits, `-` and `_`. Fixed once added |
+| `Description` | nvarchar(100) | ✔ | |
+| `ApplicationMethod` | varchar(10) | ✔ | `STANDARD` (interest → late fees → principal), `PRINCIPAL`, `INTEREST` or `LATEFEE` (all of the money to that one balance). Fixed once added |
+| `AdvancesDueDate` | bit | ✔ | Only payments with this set move `NextPaymentDueDate` (the due date rules below). Without it, the due date and `PartialPaymentAmount` stay as they were |
+| `IsActive` | bit | ✔ | Only active codes can be chosen. A code that's been used can't be deleted |
+
+- A **single-balance payment can't be more than that balance** on its effective date (interest is the accrued
+  interest rounded to cents). Posting one that is, is refused.
+- The same goes when it's **reapplied**: if a backdated payment or a reversal would leave a later single-balance
+  payment too big for its balance, that backdated payment or reversal is refused, naming the payment that
+  wouldn't fit. Staff reverse that payment first.
+- Anyone who can post payments can use any active code. Loads, and later ACH debits, post without a code.
 
 ### Posting, backdating and reversing ✅ (Q-61 – Q-64)
 
 - A payment effective on day D first brings interest up to D − 1, then pays: interest (rounded half up to cents),
   then late fees, then principal. Day D's interest is charged on the new balance.
-- The scheduled payment for the due date rules is the payment term in effect on day D (the latest
-  `EffectiveDate` on or before D).
+- The scheduled payment for the due date rules is the amount due on the loan's next due date (the term that
+  date falls in, Q-88).
 - A payment can't be more than the payoff amount (Q-63). One that clears everything marks the loan PAIDOFF (Q-64).
 - **Backdated payments and reversals recalculate from that date.** The later payments and interest days are
   undone, then reapplied in date order (same-day payments in posting order) on the corrected balance. Each
@@ -360,14 +461,20 @@ Rules enforced by the database: exactly one borrower, at most one cosigner, at m
 The whole payment is **always applied to the loan** right away (interest → late fees → principal). These
 rules only decide how far `NextPaymentDueDate` moves. No money is ever held back.
 
-1. **Scheduled payment** = `ExpectedPaymentAmount` on the loan's current PaymentTerm.
+1. **Scheduled payment** = the `ExpectedPaymentAmount` of the term the due date falls in (see
+   [Payment schedule](#payment-schedule-and-payoff-check-q-88)).
    **Threshold** = scheduled payment × `OnTimePaymentPercent`.
 2. **Available** = this payment's **full** amount + the loan's `PartialPaymentAmount`. ✅ The full amount
    counts, including any part that went to late fees. For example, a $100 payment with $10 applied to fees
    still counts as $100.
-3. **Whole months** = how many full scheduled payments fit in *Available*. Advance the due date that many months.
-4. **Leftover** = *Available* − (whole months × scheduled payment).
-   - If the leftover is **≥ the threshold**, advance **one more month** and set `PartialPaymentAmount` to 0.
+3. **Whole months**: while *Available* covers the scheduled payment of the due date, take that amount off and
+   move to the schedule's next due date. ✅ (Q-88) The next due date is the next one in the schedule, so when
+   a new term starts on another day of the month the due date moves to it (Oct 1 → Nov 15 in the example
+   above), and `PaymentDueDay` changes with it. After the schedule's last payment, due dates carry on monthly
+   on the same day at the last term's amount.
+4. **Leftover** = what's left of *Available*.
+   - If the leftover is **≥ the threshold** of the next scheduled payment, advance **one more month** and set
+     `PartialPaymentAmount` to 0.
    - Otherwise the leftover becomes the new `PartialPaymentAmount`.
 5. The late schedule (email, call, letter, late fee) is measured from `NextPaymentDueDate`. A paid-ahead
    borrower triggers no late actions until their advanced due date passes.
@@ -522,11 +629,21 @@ One row each time a late-schedule step fires on a loan.
 | `CompletedDate` | date | | |
 | `CompletedByUserId` | int FK | | For staff calls. `SYSTEM` user for automatic actions |
 | `Outcome` | varchar(20) | | Calls: `CONTACTED`, `LEFT_MSG`, `NO_ANSWER`, `BAD_NUMBER`. Email/letter: `SENT`, `BOUNCED` |
-| `LateFeeAmount` | decimal(19,2) | | Set for `LATEFEE` actions: the fixed amount, or percent × scheduled payment, kept between the program's minimum and maximum and rounded to the cent |
+| `LateFeeAmount` | decimal(19,2) | | Set when the step has **Assess late fee** ticked (Q-85): the fixed amount, or percent × scheduled payment, kept between the program's minimum and maximum and rounded to the cent. Charging it writes a `LATEFEE` journal row |
+| `AttemptCount` | tinyint | ✔ | ✅ (Q-87) How many times the action has been tried: 1, or 2 after its one retry |
 | `Notes` | nvarchar(1000) | | |
 
 Unique on (`LoanId`, `DelinquencyStepId`, `DelinquencyDueDate`). Each step fires **once per missed due date**.
 If the borrower catches up and later misses another payment, the schedule starts over.
+
+**Retrying ✅ (Q-87): a failed action is tried again once.** The retry reuses the same row (so the
+once-per-due-date rule still holds), adds 1 to `AttemptCount`, and keeps the first attempt's outcome in `Notes`.
+If the retry fails too, the action stays `FAILED`. ⚠ *Assumed, to confirm, what counts as failed:*
+- **Email** that couldn't be sent or `BOUNCED`: resent by the next nightly run.
+- **Call** with `NO_ANSWER`: back in the call queue the next business day. `CONTACTED` and `LEFT_MSG` are done.
+  `BAD_NUMBER` isn't retried, because the same number would fail again; staff fix the phone number instead.
+- **Letter** that couldn't be produced: produced again by the next nightly run. Returned mail is handled by Q-33.
+- No retry once the borrower has caught up: the action is `CANCELLED` instead.
 
 ---
 

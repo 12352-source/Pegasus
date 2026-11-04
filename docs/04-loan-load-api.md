@@ -76,8 +76,9 @@ Dates are `YYYY-MM-DD`. Amounts are JSON numbers with at most 2 decimals; rates 
 | `lenderCode`, `loanTypeCode` | ✔ | Must exist, and the program must belong to that lender |
 | `loanOpenDate`, `interestStartDate` | ✔ | |
 | `originalPrincipalAmount`, `principalBalance` | ✔ | More than 0 |
-| `paymentTerm.expectedPaymentAmount` | ✔ | At least the program's minimum payment |
-| `paymentTerm.numberOfPayments` | ✔ | 1 to the program's maximum term |
+| `paymentTerm` | | ✅ (Q-88) Optional. Left out, or either field left out, the system makes it up (see [Payment terms](#payment-terms-q-88)) |
+| `paymentTerm.expectedPaymentAmount` | | At least the program's minimum payment |
+| `paymentTerm.numberOfPayments` | | 1 to the program's maximum term |
 | `borrower` | ✔ | A person (below) |
 | `cosigner` | | A person, or null. Can't be the same person as the borrower |
 | `references` | | 0–3 people |
@@ -112,13 +113,20 @@ are matched by SSN and credit reporting needs it. References without an SSN are 
       "loanNumber": "00000018",
       "borrowerAccountNumber": "0000000018",
       "borrowerAlreadyExisted": false,
-      "errors": [] }
+      "errors": [],
+      "warnings": [
+        { "field": "loans[0].paymentTerm.expectedPaymentAmount",
+          "message": "didn't pay off the loan in 120 payments, so it was raised to 133.34" }
+      ],
+      "paymentTerm": { "expectedPaymentAmount": 133.34, "numberOfPayments": 120, "firstPaymentDueDate": "2026-12-01" } }
   ]
 }
 ```
 
 - `status` is one of `LOADED`, `DUPLICATE` or `REJECTED`. `DUPLICATE` results carry the numbers the loan was
   given the first time.
+- ✅ (Q-88) `warnings` lists anything the system changed or wants the sender to know (made-up or raised
+  terms, terms that pay off early). A loaded loan's result carries the `paymentTerm` it was actually given.
 - Rejected loans list each problem as `{ "field": "loans[0].borrower.ssn", "message": "must be 9 digits" }`.
   Messages never repeat the value that was sent.
 - `400` means the batch couldn't be read at all (not JSON, a wrong type such as text in an amount, no
@@ -139,12 +147,30 @@ are matched by SSN and credit reporting needs it. References without an SSN are 
   that falls on the 29th, 30th or 31st, it moves to the 1st of the next month. Its day becomes the loan's
   `PaymentDueDay`. The payment term's first payment due date is the same date, effective from the interest
   start date.
+- **Payment terms** ✅ (Q-88), below.
 - **Balances** of interest, fees and amounts past due start at 0.
 - **Person matching** ✅ (Q-12): if a person with the same SSN already exists, the existing person is linked
   to the new loan and nothing about them changes. Otherwise a new person is added with a new account number.
 - **Billing** ✅ (Q-13): every loan starts on paper billing (`P`). The sender doesn't send bank details; borrowers
   sign up for ACH later in this system, which is when the lender's ACH rate discount starts.
 - SSN and driver license numbers are encrypted before they're saved.
+
+## Payment terms ✅ (Q-88)
+
+Every loan's terms must pay it off (see the payoff check in [02](02-data-model.md#payment-schedule-and-payoff-check-q-88)):
+each payment made on its due date, from the principal balance on the interest start date, at the program's
+rate. The first payment is due on the interest start date + the program's `DaysToFirstPayment` (set on the
+Loan Programs page).
+
+| Sent | What the loan gets | Warning |
+|------|--------------------|---------|
+| Terms that pay off | As sent | Only if they pay off early: after how many payments |
+| Terms that don't pay off | The same number of payments, with the payment **raised** to the lowest amount (to the cent) that pays off | Yes, with the new payment |
+| No `numberOfPayments` | The program's maximum term | Yes |
+| No `expectedPaymentAmount` (or no `paymentTerm`) | The lowest payment (to the cent) that pays off in that many payments, but at least the program's minimum. If the minimum is more, the minimum, and the number of payments it takes | Yes |
+
+Values that are sent but out of the program's limits (a payment below the minimum, more payments than the
+maximum) are still errors: the loan is rejected.
 
 ## Keying loans in on the website ✅ (Q-80, R-30)
 

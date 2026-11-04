@@ -52,6 +52,22 @@ else
                             <option value="@PaymentSources.Other">Other</option>
                         </select>
                     </label>
+                    @if (_codes.Count > 0)
+                    {
+                        <label><span>Applied as<HelpTip Entity="@nameof(Payment)" Field="@nameof(Payment.ApplicationCode)" /></span>
+                            <select @bind="_code">
+                                <option value="">Standard: interest, late fees, principal</option>
+                                @foreach (var c in _codes)
+                                {
+                                    <option value="@c.ApplicationCode">@c.ApplicationCode — @c.Description</option>
+                                }
+                            </select>
+                            @if (_codes.FirstOrDefault(c => c.ApplicationCode == _code) is { } chosen)
+                            {
+                                <span class="field-hint">@ApplicationMethods.Describe(chosen.ApplicationMethod)@(chosen.AdvancesDueDate ? "; moves the due date" : "; doesn't move the due date")</span>
+                            }
+                        </label>
+                    }
                     <button type="button" class="primary" @onclick="PostAsync">Post payment</button>
                 </div>
                 @if (_payoff is { } payoff)
@@ -75,7 +91,7 @@ else
                 <table class="grid">
                     <thead>
                         <tr>
-                            <th scope="col">Effective</th><th scope="col">Posted</th><th scope="col">Source</th>
+                            <th scope="col">Effective</th><th scope="col">Posted</th><th scope="col">Source</th><th scope="col">Applied as</th>
                             <th scope="col" class="num">Interest</th><th scope="col" class="num">Late fee</th><th scope="col" class="num">Principal</th>
                             <th scope="col" class="num">Total</th><th scope="col">Due date moved</th><th scope="col"><span class="visually-hidden">Reverse</span></th>
                         </tr>
@@ -87,6 +103,7 @@ else
                                 <td class="nowrap">@p.EffectiveDate.ToString("yyyy-MM-dd")</td>
                                 <td class="nowrap">@p.ProcessedDate.ToString("yyyy-MM-dd")</td>
                                 <td>@SourceName(p.PaymentSource)</td>
+                                <td>@(p.ApplicationCode is { } code ? $"{code} ({ApplicationMethods.Describe(p.ApplicationMethod)})" : "Standard")</td>
                                 <td class="num">@p.InterestAmount.ToString("C")</td>
                                 <td class="num">@p.LateFeeAmount.ToString("C")</td>
                                 <td class="num">@p.PrincipalAmount.ToString("C")</td>
@@ -131,12 +148,15 @@ else
     private decimal _amount;
     private DateOnly _effective;
     private string _source = PaymentSources.Check;
+    private List<PaymentApplicationCode> _codes = [];
+    private string _code = "";
     private decimal? _payoff;
     private int? _confirmReverse;
 
     protected override async Task LoadAsync()
     {
         _effective = Business.Today;
+        _codes = await PaymentData.ActiveCodesAsync();
         if (LoanId is { } id) await ShowAsync(id);
     }
 
@@ -173,10 +193,11 @@ else
     private async Task PostAsync()
     {
         var loan = _loan!;
-        if (await Run(() => PaymentData.PostAsync(loan.LoanId, loan.RowVersion, _amount, _effective, _source)))
+        if (await Run(() => PaymentData.PostAsync(loan.LoanId, loan.RowVersion, _amount, _effective, _source, _code)))
         {
             var amount = _amount;
             _amount = 0;
+            _code = "";
             await ShowAsync(loan.LoanId);
             Message = $"Payment of {amount:C} posted.";
         }

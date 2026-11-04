@@ -87,6 +87,15 @@ public class PaymentTermConfiguration : IEntityTypeConfiguration<PaymentTerm>
         b.Property(t => t.ExpectedPaymentAmount).Money();
         b.Check("ExpectedPaymentAmount", "[ExpectedPaymentAmount] > 0");
         b.Check("NumberOfPayments", "[NumberOfPayments] > 0");
+
+        b.Property(t => t.AnnualPercentageRate).Rate();
+        b.Property(t => t.AmountFinanced).Money();
+        b.Property(t => t.FinanceCharge).Money();
+        b.Property(t => t.TotalOfPayments).Money();
+        b.Property(t => t.FinalPaymentAmount).Money();
+        b.Property(t => t.DisclosureStatus).Code(10);
+        b.CheckIn(nameof(PaymentTerm.DisclosureStatus), DisclosureStatuses.All);
+        b.HasIndex(t => t.DisclosureStatus).HasFilter("[DisclosureStatus] IS NOT NULL"); // the nightly letter run
     }
 }
 
@@ -109,6 +118,25 @@ public class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         b.Property(p => p.PartialAfter).Money();
         b.Check("MonthsAdvanced", "[MonthsAdvanced] >= 0");
         b.HasIndex(p => new { p.LoanId, p.EffectiveDate });
+
+        b.Property(p => p.ApplicationCode).Code(10);
+        b.HasOne(p => p.Code).WithMany().HasForeignKey(p => p.ApplicationCode).OnDelete(DeleteBehavior.Restrict);
+        b.Property(p => p.ApplicationMethod).Code(10).HasDefaultValue(ApplicationMethods.Standard);
+        b.CheckIn(nameof(Payment.ApplicationMethod), ApplicationMethods.All);
+        // The default is for payments posted before codes existed. True is the sentinel, so a false is always sent.
+        b.Property(p => p.AdvancesDueDate).HasDefaultValue(true).HasSentinel(true);
+    }
+}
+
+public class PaymentApplicationCodeConfiguration : IEntityTypeConfiguration<PaymentApplicationCode>
+{
+    public void Configure(EntityTypeBuilder<PaymentApplicationCode> b)
+    {
+        b.HasKey(c => c.ApplicationCode);
+        b.Property(c => c.ApplicationCode).Code(10);
+        b.Property(c => c.Description).HasMaxLength(100);
+        b.Property(c => c.ApplicationMethod).Code(10);
+        b.CheckIn(nameof(PaymentApplicationCode.ApplicationMethod), ApplicationMethods.All);
     }
 }
 

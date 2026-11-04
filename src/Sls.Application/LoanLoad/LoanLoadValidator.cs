@@ -67,15 +67,15 @@ internal sealed class LoanLoadValidator(ReferenceData reference, DateOnly today)
                 Add($"{p}.loanTypeCode", "this program's rate on the interest start date is 0%, which the program doesn't allow");
         }
 
-        if (loan.PaymentTerm is not { } term) Add($"{p}.paymentTerm", "is required");
-        else
+        // Optional (Q-88): what's missing is worked out by the load. What's sent must still fit the program.
+        if (loan.PaymentTerm is { } term)
         {
-            if (Money(term.ExpectedPaymentAmount, $"{p}.paymentTerm.expectedPaymentAmount", mustBePositive: true) is { } amount
+            if (term.ExpectedPaymentAmount is not null
+                && Money(term.ExpectedPaymentAmount, $"{p}.paymentTerm.expectedPaymentAmount", mustBePositive: true) is { } amount
                 && program is not null && amount < program.MinimumPaymentAmount)
                 Add($"{p}.paymentTerm.expectedPaymentAmount", "is less than the program's minimum payment");
-            if (term.NumberOfPayments is not { } count) Add($"{p}.paymentTerm.numberOfPayments", "is required");
-            else if (count < 1) Add($"{p}.paymentTerm.numberOfPayments", "must be at least 1");
-            else if (program is not null && count > program.MaximumRepaymentTermMonths)
+            if (term.NumberOfPayments < 1) Add($"{p}.paymentTerm.numberOfPayments", "must be at least 1");
+            else if (program is not null && term.NumberOfPayments > program.MaximumRepaymentTermMonths)
                 Add($"{p}.paymentTerm.numberOfPayments", "is more than the program's maximum term");
         }
 

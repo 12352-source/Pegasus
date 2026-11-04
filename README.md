@@ -207,6 +207,32 @@ again. A Nelnet-issued certificate replaces all of this.
 - To stop it: `Stop-Service SlsTestSite`. To remove it: `sc.exe delete SlsTestSite`, then delete
   `C:\Services\SlsTestSite` and `C:\Services\SlsTestSite-secrets`.
 
+### Scheduled jobs on helmsdev02
+
+helmsdev02 has no .NET SDK, so `dotnet run` doesn't work there. The jobs are packaged like the site, carrying
+their own .NET. On your PC:
+
+```powershell
+.\deploy\publish-jobs.ps1                                                # makes artifacts\sls-jobs.zip
+```
+
+On helmsdev02, as an administrator: copy the zip over, unzip it, and run `.\install-jobs.ps1` in that folder.
+It copies the jobs to `C:\Services\SlsJobs`, gives the computer's SYSTEM account read/write on the database,
+and creates two Task Scheduler tasks under **Pegasus**, run as SYSTEM:
+
+| Task | When | What |
+|------|------|------|
+| Interest accrual | Every night at 00:15 | Charges interest through yesterday |
+| End of day | Every 15 minutes | Once a business day has ended, snapshots balances and runs the cash/non-cash check |
+
+- Run one now: Task Scheduler › Pegasus › right-click › **Run**, or
+  `Start-ScheduledTask -TaskPath \Pegasus\ -TaskName 'Interest accrual'`.
+- Logs: `C:\Services\SlsJobs\logs`, one file per job per month. The end-of-day job only logs real runs.
+- Update: build and install again after changing a job or applying a migration (the old programs are replaced,
+  the logs kept). Remove: delete the two tasks in Task Scheduler and `C:\Services\SlsJobs`.
+- Running a job from your PC as well is safe: interest is never charged twice and each business day is
+  checked once.
+
 **Sharing from your own PC instead** needs a firewall rule, which only an administrator of your PC can add.
 If one is added (TCP 7238, domain network), `dotnet run --project src/Sls.Web --launch-profile https-network`
 shares it at `https://rmt-540829l:7238` while it's running.

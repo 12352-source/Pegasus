@@ -1,0 +1,160 @@
+@page "/payment-codes"
+@inherits MaintenancePage
+@using Sls.Application.Reference
+@inject PaymentCodeService Codes
+
+<PageTitle>Payment codes · Pegasus</PageTitle>
+
+<h1>Payment codes</h1>
+
+@if (!Loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!CanViewPage)
+{
+    <p class="notice">You don't have access to any payment code fields. Ask an administrator if you need it.</p>
+}
+else
+{
+    <p class="hint">
+        Staff choose a code when posting a payment. It decides where the money goes, and whether the payment moves the due date. A payment
+        posted without a code is applied the standard way (interest, then late fees, then principal) and moves the due date. A single-balance
+        payment can't be more than that balance. Each payment keeps what its code said when it was posted, so it's reapplied the same way
+        if an earlier payment is backdated or reversed.
+    </p>
+    <Feedback Error="@Error" Message="@Message" Problems="@Problems" />
+    <section class="panel">
+        <table class="grid">
+            <thead>
+                <tr>
+                    <th scope="col">Code<HelpTip Entity="@nameof(PaymentApplicationCode)" Field="@nameof(PaymentApplicationCode.ApplicationCode)" /></th>
+                    <th scope="col">Description<HelpTip Entity="@nameof(PaymentApplicationCode)" Field="@nameof(PaymentApplicationCode.Description)" /></th>
+                    <th scope="col">Applied to<HelpTip Entity="@nameof(PaymentApplicationCode)" Field="@nameof(PaymentApplicationCode.ApplicationMethod)" /></th>
+                    <th scope="col">Moves due date<HelpTip Entity="@nameof(PaymentApplicationCode)" Field="@nameof(PaymentApplicationCode.AdvancesDueDate)" /></th>
+                    <th scope="col">Active<HelpTip Entity="@nameof(PaymentApplicationCode)" Field="@nameof(PaymentApplicationCode.IsActive)" /></th>
+                    <th scope="col"><span class="visually-hidden">Buttons</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var c in _rows)
+                {
+                    var isNew = ReferenceEquals(c, _new);
+                    var a = new EditAccess(Perms, nameof(PaymentApplicationCode), isNew);
+                    <tr>
+                        <td>
+                            @if (isNew)
+                            {
+                                <input @bind="c.ApplicationCode" maxlength="10" class="short" aria-label="Code" />
+                            }
+                            else
+                            {
+                                <strong>@c.ApplicationCode</strong>
+                            }
+                        </td>
+                        <td>
+                            @if (a.Visible(nameof(PaymentApplicationCode.Description)))
+                            {
+                                <input @bind="c.Description" maxlength="100" aria-label="Description" readonly="@(!a.Editable(nameof(PaymentApplicationCode.Description)))" />
+                            }
+                        </td>
+                        <td>
+                            @if (isNew)
+                            {
+                                <select @bind="c.ApplicationMethod" aria-label="Applied to">
+                                    @foreach (var m in ApplicationMethods.All)
+                                    {
+                                        <option value="@m">@ApplicationMethods.Describe(m)</option>
+                                    }
+                                </select>
+                            }
+                            else if (a.Visible(nameof(PaymentApplicationCode.ApplicationMethod)))
+                            {
+                                @ApplicationMethods.Describe(c.ApplicationMethod)
+                            }
+                        </td>
+                        <td>
+                            @if (a.Visible(nameof(PaymentApplicationCode.AdvancesDueDate)))
+                            {
+                                <input type="checkbox" @bind="c.AdvancesDueDate" aria-label="Moves due date" disabled="@(!a.Editable(nameof(PaymentApplicationCode.AdvancesDueDate)))" />
+                            }
+                        </td>
+                        <td>
+                            @if (a.Visible(nameof(PaymentApplicationCode.IsActive)))
+                            {
+                                <input type="checkbox" @bind="c.IsActive" aria-label="Active" disabled="@(!a.Editable(nameof(PaymentApplicationCode.IsActive)))" />
+                            }
+                        </td>
+                        <td class="nowrap">
+                            @if (a.CanSave)
+                            {
+                                <button type="button" class="small" @onclick="() => SaveAsync(c, isNew)">@(isNew ? "Add" : "Save")</button>
+                            }
+                            @if (isNew)
+                            {
+                                <button type="button" class="small" @onclick="Cancel">Cancel</button>
+                            }
+                            else if (Perms.CanDelete(nameof(PaymentApplicationCode)))
+                            {
+                                <button type="button" class="small" @onclick="() => DeleteAsync(c)">Delete</button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (_rows.Count == 0)
+        {
+            <p class="hint">No codes yet: every payment is applied the standard way.</p>
+        }
+        @if (_new is null && Perms.CanCreate(nameof(PaymentApplicationCode)))
+        {
+            <button type="button" @onclick="Add">Add a payment code</button>
+        }
+    </section>
+}
+
+@code {
+    protected override string PageName => "Payment Codes";
+
+    private List<PaymentApplicationCode> _rows = [];
+    private PaymentApplicationCode? _new;
+
+    protected override async Task LoadAsync()
+    {
+        _rows = await Codes.ListAsync();
+        _new = null;
+    }
+
+    private void Add()
+    {
+        ClearFeedback();
+        _new = new PaymentApplicationCode();
+        _rows.Insert(0, _new);
+    }
+
+    private void Cancel()
+    {
+        ClearFeedback();
+        if (_new is not null) _rows.Remove(_new);
+        _new = null;
+    }
+
+    private async Task SaveAsync(PaymentApplicationCode c, bool isNew)
+    {
+        if (await Run(() => Codes.SaveAsync(c, isNew)))
+        {
+            await LoadAsync();
+            Message = $"Payment code {c.ApplicationCode} saved.";
+        }
+    }
+
+    private async Task DeleteAsync(PaymentApplicationCode c)
+    {
+        if (await Run(() => Codes.DeleteAsync(c.ApplicationCode, c.RowVersion)))
+        {
+            await LoadAsync();
+            Message = $"Payment code {c.ApplicationCode} deleted.";
+        }
+    }
+}

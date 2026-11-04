@@ -129,6 +129,31 @@ public static class AdviceStatuses
     public static readonly string[] All = [Open, Reviewed];
 }
 
+/// <summary>
+/// How a payment's money is applied (Q-91): the standard order (interest → late fees → principal), or all of it to
+/// one balance. A single-balance payment can't be more than that balance.
+/// </summary>
+public static class ApplicationMethods
+{
+    public const string Standard = "STANDARD", PrincipalOnly = "PRINCIPAL", InterestOnly = "INTEREST", LateFeeOnly = "LATEFEE";
+    public static readonly string[] All = [Standard, PrincipalOnly, InterestOnly, LateFeeOnly];
+
+    public static string Describe(string method) => method switch
+    {
+        PrincipalOnly => "Principal only",
+        InterestOnly => "Interest only",
+        LateFeeOnly => "Late fees only",
+        _ => "Standard (interest, late fees, principal)",
+    };
+}
+
+/// <summary>A payment term's Loan Repayment Disclosure (Q-88): waiting for the nightly letter run, or sent.</summary>
+public static class DisclosureStatuses
+{
+    public const string Pending = "PENDING", Sent = "SENT";
+    public static readonly string[] All = [Pending, Sent];
+}
+
 public static class AuditActions
 {
     /// <summary>Reveal: someone viewed a sensitive value in full. No value is recorded.</summary>
