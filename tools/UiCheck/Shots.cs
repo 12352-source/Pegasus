@@ -1,0 +1,60 @@
+using Microsoft.Playwright;
+
+/// <summary>Captures one picture per how-to guide into docs/help/images, with a record open where the page has one.</summary>
+static class Shots
+{
+    public static async Task RunAsync(string baseUrl, string imageDir, int personId, int loanId, int groupId, string loanNumber, string? only)
+    {
+        Directory.CreateDirectory(imageDir);
+        using var pw = await Playwright.CreateAsync();
+        await using var browser = await pw.Chromium.LaunchAsync(new() { Channel = "chrome", Headless = true });
+        var page = await browser.NewPageAsync(new() { ViewportSize = new() { Width = 1280, Height = 900 }, DeviceScaleFactor = 1 });
+
+        async Task Open(string path)
+        {
+            await page.GotoAsync(baseUrl + path);
+            await page.Locator("h1").First.WaitForAsync(new() { Timeout = 30000 });
+            await page.WaitForTimeoutAsync(1500);
+        }
+        async Task ClickFirstRow()
+        {
+            var link = page.Locator("table.grid tbody button.link, table.grid tbody a").First;
+            if (await link.CountAsync() > 0) { await link.ClickAsync(); await page.WaitForTimeoutAsync(1500); }
+        }
+
+        var shots = new (string Slug, Func<Task> Show)[]
+        {
+            ("getting-started", () => Open("")),
+            ("people", () => Open($"people/{personId}")),
+            ("loans", () => Open($"loans/{loanId}")),
+            ("payment-terms", () => Open($"payment-terms/{loanId}")),
+            ("payments", () => Open($"payments/{loanId}")),
+            ("billing-groups", () => Open($"billing-groups/{groupId}")),
+            ("billing-statements", () => Open($"billing-statements?loan={loanNumber}")),
+            ("loan-entry", () => Open("loan-entry")),
+            ("lenders", async () => { await Open("lenders"); await ClickFirstRow(); }),
+            ("loan-programs", async () => { await Open("loan-programs"); await ClickFirstRow(); }),
+            ("variable-rates", async () => { await Open("variable-rates"); await ClickFirstRow(); }),
+            ("payment-codes", async () => { await Open("payment-codes"); await ClickFirstRow(); }),
+            ("bill-messages", async () => { await Open("bill-messages"); await ClickFirstRow(); }),
+            ("bill-templates", () => Open("bill-templates")),
+            ("cash-non-cash", () => Open("reports/cash-non-cash")),
+            ("users", async () => { await Open("users"); await ClickFirstRow(); }),
+            ("permission-templates", async () => { await Open("permission-templates"); await ClickFirstRow(); }),
+            ("settings", () => Open("settings")),
+        };
+        foreach (var (slug, show) in shots.Where(s => only is null || s.Slug == only))
+        {
+            try
+            {
+                await show();
+                await page.EvaluateAsync("() => document.activeElement?.blur()");
+                await page.Mouse.MoveAsync(1270, 890);
+                await page.WaitForTimeoutAsync(300);
+                await page.ScreenshotAsync(new() { Path = Path.Combine(imageDir, slug + ".png") });
+                Console.WriteLine($"OK   {slug}");
+            }
+            catch (Exception ex) { Console.WriteLine($"FAIL {slug}: {ex.Message.Split('\n')[0]}"); }
+        }
+    }
+}

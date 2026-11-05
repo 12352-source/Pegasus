@@ -11,7 +11,7 @@
 
 <PageTitle>Payments · Pegasus</PageTitle>
 
-<h1>Payments</h1>
+<div class="page-head"><h1>Payments</h1><PageHelp Guide="payments" /></div>
 
 @if (!Loaded)
 {
@@ -40,7 +40,7 @@ else
         @if (_group is { } g)
         {
             <h2>Billing group <a href="billing-groups/@g.Group.BillingGroupId">@g.Group.BillingGroupId</a> <span class="hint">· @g.BorrowerName (@g.BorrowerAccountNumber) · @g.LenderName</span></h2>
-            <p class="hint">One payment for the group's active loans, split by each loan's scheduled payment (Q-96). Each loan gets its piece as an ordinary payment.</p>
+            <p class="hint">One payment for the group's active loans, split by each loan's scheduled payment. Each loan gets its piece as an ordinary payment.</p>
             <table class="grid">
                 <thead><tr><th scope="col">Loan</th><th scope="col">Next due</th><th scope="col" class="num">Scheduled payment</th><th scope="col" class="num">Share</th></tr></thead>
                 <tbody>
@@ -217,7 +217,7 @@ else
                                     }
                                     else if (p.GroupPaymentId is { } groupPaymentId)
                                     {
-                                        <span class="hint">Piece of group payment @groupPaymentId.</span>
+                                        <span class="hint">Piece of group payment @groupPaymentId.</span>@(" ")
                                         @if (p.GroupPayment is { } piece)
                                         {
                                             <a href="payments/group/@piece.BillingGroupId">Reverse it there</a>

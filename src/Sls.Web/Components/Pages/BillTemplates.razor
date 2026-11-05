@@ -6,7 +6,7 @@
 
 <PageTitle>Bill templates · Pegasus</PageTitle>
 
-<h1>Bill templates</h1>
+<div class="page-head"><h1>Bill templates</h1><PageHelp Guide="bill-templates" /></div>
 
 @if (!Loaded)
 {
@@ -22,7 +22,7 @@ else
     <section class="panel">
         <p class="hint">A bill template is a PDF with named form fields (made in Adobe Acrobat's Prepare Form, for example). Each monthly bill fills
             the fields with the borrower's and loans' values, then flattens the PDF. The field names are listed in the data model
-            (docs/02-data-model.md, "Bill template fields"); a PDF with any other field name is refused, so typos are caught here.
+            (see How to use this page); a PDF with any other field name is refused, so typos are caught here.
             Each lender picks its template on the Lenders page, Billing tab.</p>
 
         @if (_rows.Count == 0)

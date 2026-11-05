@@ -24,6 +24,11 @@ builder.Services.AddSlsWebSecurity(builder.Configuration, builder.Environment);
 var keyRingCertificate = SharedKeyRing.LoadCertificate(builder.Configuration, required: !builder.Environment.IsDevelopment());
 builder.Services.AddSlsInfrastructure(connectionString, keyRingCertificate);
 builder.Services.AddSlsApplication();
+// The how-to guides: docs/help in the repo on a developer's PC (edits show at once), else the copy next to the site.
+var repoHelp = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, "..", "..", "docs", "help"));
+var helpFolder = builder.Environment.IsDevelopment() && Directory.Exists(repoHelp) ? repoHelp : Path.Combine(AppContext.BaseDirectory, "help");
+builder.Services.AddSingleton(new Sls.Application.Help.HelpLibrary(
+    Directory.Exists(helpFolder) ? new Microsoft.Extensions.FileProviders.PhysicalFileProvider(helpFolder) : new Microsoft.Extensions.FileProviders.NullFileProvider()));
 
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 builder.Services.AddCascadingAuthenticationState();
@@ -49,6 +54,9 @@ app.UseAuthorization();
 app.UseAntiforgery();
 
 app.MapStaticAssets().AllowAnonymous();
+// The how-to guides' pictures (docs/help/images): screenshots made with sample data only.
+app.MapGet("/" + Sls.Application.Help.HelpLibrary.ImageUrlPrefix + "{name}", (string name, Sls.Application.Help.HelpLibrary help) =>
+    help.Image(name) is { } png ? Results.File(png, "image/png") : Results.NotFound());
 if (app.Configuration.UsesEntraId()) app.MapControllers();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 

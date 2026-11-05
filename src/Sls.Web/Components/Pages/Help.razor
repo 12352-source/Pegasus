@@ -1,0 +1,67 @@
+@page "/help"
+@page "/help/{Slug}"
+@using Sls.Application.Help
+@inject HelpLibrary Library
+@inject IJSRuntime JS
+
+<PageTitle>@(_guide?.Title ?? "Help") · Pegasus</PageTitle>
+
+@if (_guide is { } guide && _html is not null)
+{
+    <nav class="breadcrumb" aria-label="Breadcrumb"><a href="help">Help</a> › @guide.Title</nav>
+    <div class="toolbar help-tools">
+        <button type="button" @onclick="() => DownloadAsync(guide)">Download PDF</button>
+    </div>
+    <article class="panel help-guide">
+        @((MarkupString)_html)
+    </article>
+}
+else
+{
+    <h1>Help</h1>
+    @if (Slug is not null)
+    {
+        <p class="notice">There's no guide called "@Slug". Pick one below.</p>
+    }
+    <section class="panel">
+        <p>How-to guides for each page, with the steps for what you do there. Every page also has a
+            <strong>How to use this page</strong> link next to its title. Each guide can be downloaded as a PDF, or all of
+            them together as one handbook.</p>
+        <div class="toolbar">
+            <button type="button" class="primary" @onclick="DownloadAllAsync">Download all guides as one PDF</button>
+        </div>
+        @foreach (var group in Library.Available().GroupBy(g => g.Group))
+        {
+            <h2>@group.Key</h2>
+            <ul class="help-list">
+                @foreach (var g in group)
+                {
+                    <li><a href="help/@g.Slug">@g.Title</a></li>
+                }
+            </ul>
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public string? Slug { get; set; }
+
+    private HelpGuide? _guide;
+    private string? _html;
+
+    protected override void OnParametersSet()
+    {
+        _guide = Slug is null ? null : Library.Find(Slug);
+        _html = _guide is null ? null : Library.Html(_guide.Slug);
+    }
+
+    private Task DownloadAsync(HelpGuide guide) => SendAsync(Library.Pdf([guide], guide.Title), $"Pegasus help - {guide.Title.Replace('/', '-')}.pdf");
+
+    private Task DownloadAllAsync() => SendAsync(Library.Pdf(Library.Available(), "Pegasus user guide"), "Pegasus user guide.pdf");
+
+    private async Task SendAsync(byte[] pdf, string fileName)
+    {
+        using var stream = new DotNetStreamReference(new MemoryStream(pdf));
+        await JS.InvokeVoidAsync("slsDownload", fileName, "application/pdf", stream);
+    }
+}

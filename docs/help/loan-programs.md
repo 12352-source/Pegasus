@@ -1,0 +1,99 @@
+# Loan Programs
+
+A loan program (loan type) sets the terms its loans share: which lender owns it, its interest rate, minimum
+payment, late fee, when ACH debits and bills happen, and whether its loans are reported to the credit bureaus.
+Each program also has a **late schedule** that says what happens when a loan is a given number of days late.
+
+![The Loan Programs page with a program open on the Details tab](images/loan-programs.png)
+
+## Before you start
+
+- You need to see at least one **Loan Program** field to open the page. Fields set to **N** are hidden, fields
+  set to **I** are shown but locked, and fields set to **U** can be changed.
+- To add a program you need **Loan Program › Add new records**; to delete one, **Loan Program › Delete
+  records**. Late schedule steps have their own permissions under **Loan Program Delinquency Step**.
+- The lender must already be set up on the **Lenders** page. For a variable-rate program, the rate schedule
+  must already be set up on the **Variable Rates** page.
+
+## How to find a program
+
+1. In the left menu, click **Loan Programs**.
+2. Under **Find a program**, type part of the **Loan type code or name** and click **Search**.
+3. Click the loan type in the list to open it.
+
+The **Rate** column shows the rate with its type, for example *"Fixed 5.125%"* or *"Variable 5.125%"* (today's
+rate from the schedule). *"Variable, no rate today"* means the schedule has no rate covering today.
+
+## How to add a program
+
+1. Click **New program**.
+2. Type the **Loan type code** and **Name**, and choose the **Lender**. Neither the code nor the lender can be
+   changed once the program is added.
+3. Under **Interest rate**, choose the **Rate type**:
+   - **Fixed**: type the **Fixed rate (% a year)**, for example 5.125.
+   - **Variable**: choose the **Rate schedule**. The hint below it shows the rate a loan loaded today would
+     start at.
+   Tick **Zero rate allowed** only if the program may have a 0% rate.
+4. Under **Repayment**, fill in **Minimum payment ($)**, **Maximum term (months)**, **Days to first payment**
+   (after the interest start date), **ACH debit days before due**, **Bill days before due** and **On-time
+   payment (%)**.
+5. Under **Late fee**, choose the **Late fee type** and fill in the amount (see below).
+6. Under **Credit reporting**, tick **Report these loans to the credit bureaus** if they should be reported,
+   and choose the **Metro 2 portfolio type** and **Metro 2 account type** (for example 12 = education loan).
+7. Click **Add program**. You see *"Program added. Now set up its late schedule."*
+
+## How to change a program
+
+1. Open the program, make your changes on the **Details** tab and click **Save**. You see *"Program saved."*
+2. To throw away changes you haven't saved, click **Undo changes**.
+
+Each loan copies the program's rate when it's loaded and keeps it. **Changing the rate here affects new loans
+only.** The **History** tab shows who changed what, and when.
+
+## How to set the late fee
+
+1. Choose the **Late fee type**:
+   - **No late fee**: nothing else to fill in.
+   - **Fixed dollar amount**: type the **Late fee ($)**, for example 15.
+   - **Percent of the scheduled payment**: type the **Late fee (% of scheduled payment)**, for example 5.
+2. Optionally type a **Minimum fee ($)** and **Maximum fee ($)**. The fee is never less than the minimum or
+   more than the maximum. These are mainly useful for a percent fee.
+3. Click **Save**.
+
+## How to set up the late schedule
+
+1. Open the program (it must be saved first) and click the **Late schedule** tab.
+2. Click **Add a step**. A new row appears.
+3. Type the **Days late** and choose the **Action**: **Send email**, **Staff call**, **Send letter** or
+   **Charge late fee**.
+4. For **Send email** or **Send letter**, choose the **Template**. A step without one shows **Needs a
+   template**.
+5. Tick **Active**, then click **Add** on that row. You see, for example, *"Step added: send email at 10 days
+   late."*
+
+Each row is saved on its own: change a row and click **Save** on that row, or click **Delete** to remove it.
+Click **Cancel** to drop a row you haven't added yet.
+
+## How to delete a program
+
+1. Open the program and click **Delete**, then **Yes, delete**. Its late schedule is deleted with it.
+
+You can't delete a program that loans use: *"Loans use this program, so it can't be deleted."*
+
+## Good to know
+
+- **On-time payment (%)** is the share of the scheduled payment that counts as paying a month. At 90, a
+  payment of at least 90% of the scheduled payment moves the due date forward. It must be more than 0 and at
+  most 100.
+- **ACH debit days before due**: 0 means ACH borrowers are debited on the due date; otherwise this many days
+  before it, at most 15.
+- **Bill days before due**: how many days before each due date the monthly bill is made, from 1 to 25
+  (usually 21).
+- Loans in the same billing group must have programs with the same ACH debit days and bill days, so changing
+  these can affect which loans can be grouped.
+- A 0% fixed rate needs **Zero rate allowed** ticked.
+- A program that reports to the credit bureaus needs a Metro 2 portfolio type and account type, and its
+  lender's **Metro 2** tab must be filled in. If it isn't, you see *"Lender ... isn't set up for credit
+  reporting yet. On the Lenders page, fill in: ..."*
+- Only one step of each action per days-late value: *"There's already a EMAIL step at 10 days late."*
+- If a save is refused for several reasons, the page shows *"Not saved. Please fix the following:"* and a list.

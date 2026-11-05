@@ -14,7 +14,7 @@
 
 <PageTitle>Loans · Pegasus</PageTitle>
 
-<h1>Loans</h1>
+<div class="page-head"><h1>Loans</h1><PageHelp Guide="loans" /></div>
 
 @if (!Loaded)
 {
@@ -168,7 +168,7 @@ else
                 }
                 else if (_tab == BalancesTab)
                 {
-                    <p class="hint">View only. These change through payments, reversals and the nightly jobs (Q-59).</p>
+                    <p class="hint">View only. These change through payments, reversals and the nightly jobs.</p>
                     <dl class="facts">
                         @Fact(nameof(Loan.OriginalPrincipalAmount), "Original amount", loan.OriginalPrincipalAmount.ToString("C"))
                         @Fact(nameof(Loan.PrincipalBalance), "Principal balance", loan.PrincipalBalance.ToString("C"))

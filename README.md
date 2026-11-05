@@ -107,6 +107,30 @@ and fill in the lender's **Billing** tab (payment mailing address and template).
 set, so bills are kept in the database only; download them on **Billing Statements**. A loan is billed once per
 due date, so running it twice makes nothing new. Exit code 1 means some bills couldn't be made; the report says why.
 
+### How-to guides (Help)
+
+The staff guides are Markdown files in `docs/help`, one per page, with pictures in `docs/help/images`
+([docs/05-website-pages.md](docs/05-website-pages.md), "Help"). Edit the `.md` file and reload the Help page; a
+developer's site reads `docs/help` directly. When a page changes, update its guide in the same commit.
+
+To re-capture the pictures (sample data only, on a throwaway LocalDB database; needs Google Chrome):
+
+```powershell
+cd tools\UiCheck
+dotnet run -- setup                                   # database Sls_UiCheck: sample lender, programs, two loans
+# in another terminal, from the repo: start a site copy on port 5299 against that database
+dotnet build src/Sls.Web -o $env:TEMP\sls-web-check
+$env:ASPNETCORE_ENVIRONMENT = "Development"
+$env:ConnectionStrings__Sls = "Server=(localdb)\MSSQLLocalDB;Database=Sls_UiCheck;Integrated Security=True;TrustServerCertificate=True;"
+dotnet $env:TEMP\sls-web-check\Sls.Web.dll --urls http://localhost:5299 --contentRoot (Resolve-Path src\Sls.Web)
+# back in tools\UiCheck:
+dotnet run -- ui 00000018                             # a billing group, group payment, bill template, lender billing, message
+dotnet run -- bill                                    # a bill for the sample loans
+dotnet run -- shots                                   # all pictures; or: dotnet run -- shots payments
+```
+
+The `ui` step takes the first sample loan's number; `setup` prints it (00000018 in a new database). Drop the `Sls_UiCheck` database afterwards.
+
 ### Loan Load API
 
 The API needs the **SSN matching key** (see [03-security-and-permissions.md](docs/03-security-and-permissions.md)).

@@ -24,7 +24,7 @@ public class SystemSettingService(IDbContextFactory<SlsDbContext> dbFactory, IFi
     [
         new(BusinessDayCutoff, "Business day cutoff",
             "When the business day ends, as a 24-hour time (HH:mm) in the business time zone. Each day starts at the previous "
-            + "day's cutoff; anything posted after it counts for the next business day. 00:00 is midnight (Q-84).",
+            + "day's cutoff; anything posted after it counts for the next business day. 00:00 is midnight.",
             "00:00", v => TryParseTime(v, out _) ? null : "Enter a 24-hour time like 17:00."),
     ];
 

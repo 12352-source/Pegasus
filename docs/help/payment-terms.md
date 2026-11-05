@@ -1,0 +1,66 @@
+# Payment Terms
+
+A loan's payment terms set how much the borrower pays each month and for how many months. The terms are steps of
+one monthly schedule: a new term takes over from an older one. Pegasus checks that the terms pay off the loan
+before it lets you save them. The same terms are on the Loans page's **Payment terms** tab.
+
+![The Payment Terms page with a loan's terms and a payoff check](images/payment-terms.png)
+
+## Before you start
+
+- You need to see at least one payment term field for the page to be in the menu.
+- To add a term you need **Payment Term › Add new records**. To change a term you need **U** on its fields.
+- Know the loan number, and the new payment amount, number of payments and first due date.
+
+## How to see a loan's terms
+
+1. In the left menu, click **Payment Terms**.
+2. Type the **Loan number** and click **Show terms**.
+
+Each term shows its **Status**, **Expected payment ($)**, number of **Payments**, **Effective** date, **First due**
+date and **Disclosure**. The note above the table shows the program's minimum payment, its most payments left,
+and the loan's next due date.
+
+## How to add a payment term
+
+1. Click **Add a payment term**. A **New** row appears at the top, filled in from the latest term and starting on
+   the loan's next due date.
+2. Change **Expected payment ($)**, **Payments** (the number of monthly payments), **Effective** and **First due**.
+3. Click **Check** to run the payoff check without saving. Read the result.
+4. If the check is fine, click **Add**. You see **Payment terms saved. A repayment disclosure will be sent with the
+   nightly letters.**
+
+To throw the new row away, click **Cancel**.
+
+## How to change a term
+
+1. Edit the boxes in the term's row.
+2. Click **Check** to see the result, then **Save**.
+
+A **Replaced** term is kept only for the record: its boxes are locked and it has no buttons.
+
+## How to read the payoff check
+
+After **Check**, a **Payoff check** box shows, starting from the next due date: how many payments are left, the
+last payment and its date, the total of payments, the finance charge and the APR. It assumes each payment is made
+on its due date, no new late fees, and today's rate (including any ACH discount).
+
+## Good to know
+
+- **Status** shows **Current** for the term the loan's next due date falls in, **Replaced** for a term a newer one
+  has replaced, and **New** for a term not saved yet. The current term is set by Pegasus, not by you.
+- A term runs from its first due date until the month before the next term starts. A newer term replaces older
+  ones that start in its month or later.
+- **First due** must be on day 1 to 28 of the month, and can't be before **Effective**.
+- The expected payment can't be less than the program's minimum, and there can be no more than 2 months between
+  payments.
+- Saving terms can move the loan's next due date and due day to fit the new schedule.
+- **These terms don't pay off the loan: … would still be owed after the last payment on ….** The message goes on
+  to say what would pay it off, for example a higher payment or more payments. Change the term and check again.
+- **These terms pay off the loan early: …** is a note, not an error. You can still save.
+- **… payments are left from the next due date (…), more than the program's maximum of ….** Use fewer payments
+  with a higher amount.
+- **A newer term starting … replaces this one, so it would never be used. Change the newer term instead.**
+- A loan in a **billing group** must keep the group's due day. Terms that would move it are refused, with a note to
+  take it out of the group first.
+- The **Disclosure** column shows the term's APR and whether its repayment disclosure is **to be sent** or **sent**.

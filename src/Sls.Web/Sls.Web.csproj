@@ -15,4 +15,9 @@
   <ItemGroup>
     <ProjectReference Include="..\Sls.Application\Sls.Application.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The how-to guides (docs/help) are the master copy. They're copied next to the site as help\; a developer's PC
+         reads docs\help directly, so edits show without a rebuild. -->
+    <None Include="..\..\docs\help\**\*" Link="help\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

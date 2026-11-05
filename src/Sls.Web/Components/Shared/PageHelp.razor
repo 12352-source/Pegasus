@@ -1,0 +1,12 @@
+@* "How to use this page": a link to the page's how-to guide (docs/help/<Guide>.md), shown only when the guide exists. *@
+@inject Sls.Application.Help.HelpLibrary Help
+
+@if (Help.Find(Guide) is not null)
+{
+    <a class="page-help" href="help/@Guide"><span aria-hidden="true">?</span> How to use this page</a>
+}
+
+@code {
+    /// <summary>The guide's file name without .md, e.g. "billing-groups".</summary>
+    [Parameter, EditorRequired] public string Guide { get; set; } = "";
+}

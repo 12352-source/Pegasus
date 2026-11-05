@@ -40,6 +40,21 @@ Left-hand menu with the pages above. A page the user has no visible fields on is
 permission; the heading is hidden when the user can see none of them.
 The top bar shows the signed-in user.
 
+## Help: how-to guides ✅ (2026-11-05)
+
+- **One guide per page**, written for staff: what the page is for, what you need first, numbered *How to…* steps
+  using the page's own button and label text, and *Good to know*. Each has one screenshot of the page with sample
+  data.
+- **Where:** a **How to use this page** link next to every page's title opens its guide; **Help** in the left menu
+  (shown to everyone, under Home) lists them all by section.
+- **PDF:** each guide has **Download PDF**; the Help page has **Download all guides as one PDF**, a handbook with a
+  contents page.
+- **Source:** Markdown files in `docs/help` (pictures in `docs/help/images`), kept in the repo and reviewed like
+  code. The site ships a copy; a developer's PC reads `docs/help` directly. When a page changes, its guide is
+  updated in the same change, and its picture re-captured (README, "How-to guides"). A test checks every guide
+  exists, renders, and makes a PDF.
+- Screenshots use sample data only (a throwaway database), never real borrower data.
+
 ## Look and feel
 
 Plain internal business app: readable, keyboard friendly, works with screen readers (WCAG 2.1 AA).

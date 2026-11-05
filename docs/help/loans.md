@@ -1,0 +1,81 @@
+# Loans
+
+The Loans page shows everything about one loan: where it came from, its status and rate, its balances, the people
+on it, its payment terms, ACH, payments, notes and daily interest. Each loan has its own **loan number**.
+
+![The Loans page with a loan open on the Details tab](images/loans.png)
+
+## Before you start
+
+- You need to see at least one Loans field for the page to be in the menu. Boxes you can only view are greyed out,
+  and fields you have no access to are hidden.
+- To sign a loan up for ACH, change its bank details or take it off ACH, you need **U** on the loan's payment
+  method, routing number and account number.
+- Loans are not added on this page. They come from the agency's loan file or the **Loan Entry** page.
+
+## How to find a loan
+
+1. In the left menu, click **Loans**.
+2. Under **Find a loan**, fill in one or more of **Loan number**, **Source loan ID**, **Borrower account**,
+   **Borrower name** (the start of the first or last name) and **Status**.
+3. Click **Search**, then click the loan number in the results.
+
+If only one loan matches, it opens straight away. The results show the borrower, program, status and, if you can
+see them, the principal and days late.
+
+## How to change a loan's status, dates or rate
+
+1. Open the loan. The **Details** tab shows where it came from (source agency, source loan ID, source account
+   number), its lender and program. These can't be changed.
+2. Under **Status**, change **Status**, **Opened**, **Closed** or **Interest starts** as needed.
+3. Under **Interest rate**, change **Rate type** or **Current rate (% a year)**. A **Variable** loan also needs a
+   **Rate schedule**.
+4. Click **Save**. You see **Loan saved.** To start again instead, click **Undo changes**.
+
+The rate was copied from the loan program when the loan was loaded. Changing it here changes only this loan.
+
+## How to sign a loan up for ACH
+
+1. Open the loan and click the **ACH** tab. It says whether the loan pays by ACH or is on paper billing, and how
+   much the ACH discount takes off the rate.
+2. Under **Sign up for ACH**, type the **Routing number** and **Account number**.
+3. Click **Sign up for ACH**. You see **Signed up for ACH. The ACH discount has been taken off the rate.**
+
+To change the bank details of a loan already on ACH, type the new numbers under **Change bank details** and click
+**Save bank details**.
+
+## How to take a loan off ACH
+
+1. On the **ACH** tab, click **Take off ACH**.
+2. Click **Yes, take off ACH** (or **No** to keep it).
+
+The loan goes back to paper billing, its bank details are removed and the ACH discount is added back to its rate.
+
+## How to see the rest of a loan
+
+- **Balances:** original amount, principal, unpaid interest, late fees, last paid date, next payment due, due day,
+  **Paid toward next month**, days and amount past due, and the scheduled payment. View only.
+- **People:** the borrower, cosigner and references, with their roles and account numbers. Click a name to open
+  the person on the People page. An identity theft claim shows next to the name.
+- **Payment terms:** the loan's monthly schedule. See the **Payment Terms** guide.
+- **Payments:** the 10 most recent payments. Click **All payments, posting and reversals** to open the Payments page,
+  or **This loan's monthly bills** to see its bills.
+- **Notes:** notes about this loan, newest first. They're added on the person's **Notes** tab on the People page.
+- **Interest:** how each day's interest was worked out (balance × annual rate ÷ days in the year), for the latest
+  120 days.
+- **History:** changes to the loan, its people and its payment terms.
+
+## Good to know
+
+- Balances and due dates can't be changed by hand. They change through payments, reversals and the nightly jobs.
+- **Paid toward next month** is money already applied to the loan that isn't yet enough to move the due date.
+  Nothing is held back.
+- **Interest rate must be from 0 to less than 100%.** The rate is a percentage, so 5.25 means 5.25%. Some programs
+  don't allow 0%.
+- **A variable-rate loan needs a rate schedule.** Pick one under **Rate schedule**. A fixed-rate loan has none.
+- **Routing number isn't a valid 9-digit ABA routing number.** Check the number on the borrower's check or bank
+  letter. The account number must be 4 to 17 digits.
+- The ACH account number is masked. Click **Reveal** to see it; this is recorded in the history.
+- If the loan is in a **billing group**, the **ACH** tab says so and links to the group. Its payment method and bank
+  details follow the group, so change them on the **Billing Groups** page, or take the loan out of the group first.
+- A loan joins or leaves a billing group on the **Billing Groups** page, not here.

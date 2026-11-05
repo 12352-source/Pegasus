@@ -8,7 +8,7 @@
 
 <PageTitle>Billing statements · Pegasus</PageTitle>
 
-<h1>Billing statements</h1>
+<div class="page-head"><h1>Billing statements</h1><PageHelp Guide="billing-statements" /></div>
 
 @if (!Loaded)
 {
@@ -22,7 +22,7 @@ else
 {
     <Feedback Error="@Error" Message="@Message" Problems="@Problems" />
     <section class="panel">
-        <p class="hint">The monthly bills (Q-97). The nightly billing run makes each one a set number of days before its due date (the loan program's
+        <p class="hint">The monthly bills. The nightly billing run makes each one a set number of days before its due date (the loan program's
             Bill days before due) and puts it in the print folder. A <strong>held</strong> bill wasn't put there: fix the reason (usually the
             borrower's address on the People page), then <strong>Re-make</strong> it. Bills are never changed or deleted; a re-made bill replaces the old one.</p>
         <form class="form fields" @onsubmit="SearchAsync" @onsubmit:preventDefault>
