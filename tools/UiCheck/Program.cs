@@ -358,6 +358,56 @@ switch (args[0])
         Console.WriteLine("console errors: " + (errors.Count == 0 ? "none" : string.Join(" | ", errors)));
         break;
     }
+    case "terms": // terms [width]: a new term row on the Loans page and Payment Terms page, and a reversed payment, at a screen width
+    {
+        var width = args.Length > 1 ? int.Parse(args[1]) : 1280;
+        await using var sp = Services();
+        int loanId;
+        await using (var scope = sp.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SlsDbContext>();
+            var loan = await db.Loans.AsNoTracking().SingleAsync(l => l.SourceLoanId == "SMK-B");
+            loanId = loan.LoanId;
+            var payments = scope.ServiceProvider.GetRequiredService<Sls.Application.Servicing.PaymentService>();
+            if (!await db.Payments.AnyAsync(p => p.LoanId == loanId && p.IsReversed))
+            {
+                var id = await payments.PostAsync(loanId, loan.RowVersion, 20m, new DateOnly(2026, 11, 2), PaymentSources.Check);
+                var posted = await db.Payments.AsNoTracking().SingleAsync(p => p.PaymentId == id);
+                await payments.ReverseAsync(id, posted.RowVersion);
+            }
+        }
+        using var pw = await Playwright.CreateAsync();
+        await using var browser = await pw.Chromium.LaunchAsync(new() { Channel = "chrome", Headless = true });
+        var page = await browser.NewPageAsync(new() { ViewportSize = new() { Width = width, Height = 900 } });
+        async Task Go(string path) { await page.GotoAsync(BaseUrl + path); await page.Locator("h1").WaitForAsync(new() { Timeout = 30000 }); await page.WaitForTimeoutAsync(1500); }
+        async Task CheckVisible(string where)
+        {
+            var check = page.GetByRole(AriaRole.Button, new() { Name = "Check", Exact = true }).First; // the new row is at the top
+            var scrolls = await page.EvaluateAsync<bool>("() => [...document.querySelectorAll('.table-scroll')].some(d => d.scrollWidth > d.clientWidth + 1)");
+            Console.WriteLine($"{where}: table needs sideways scrolling: {(scrolls ? "YES" : "no")}");
+            var box = await check.BoundingBoxAsync();
+            Console.WriteLine($"{where}: Check button at x {box?.X:0}–{box?.X + box?.Width:0} of {width}: {(box is { } b && b.X + b.Width <= width ? "on screen" : "OFF SCREEN")}");
+        }
+        await Go($"loans/{loanId}");
+        await page.GetByRole(AriaRole.Tab, new() { Name = "Payment terms" }).ClickAsync();
+        await page.WaitForTimeoutAsync(1500);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a payment term" }).ClickAsync();
+        await page.WaitForTimeoutAsync(800);
+        await CheckVisible("loans page");
+        await page.ScreenshotAsync(new() { Path = Path.Combine(outDir, $"terms-loans-{width}.png") });
+        await page.GetByRole(AriaRole.Tab, new() { Name = "Payments" }).ClickAsync();
+        await page.WaitForTimeoutAsync(1000);
+        await page.ScreenshotAsync(new() { Path = Path.Combine(outDir, $"loan-payments-{width}.png") });
+        await Go($"payment-terms/{loanId}");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a payment term" }).ClickAsync();
+        await page.WaitForTimeoutAsync(800);
+        await CheckVisible("payment terms page");
+        await page.ScreenshotAsync(new() { Path = Path.Combine(outDir, $"terms-page-{width}.png") });
+        await Go($"payments/{loanId}");
+        await page.ScreenshotAsync(new() { Path = Path.Combine(outDir, $"payments-{width}.png"), FullPage = true });
+        Console.WriteLine("pictures in " + outDir);
+        break;
+    }
     case "ui2":
     {
         using var pw = await Playwright.CreateAsync();

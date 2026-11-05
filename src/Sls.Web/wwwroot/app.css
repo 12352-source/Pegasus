@@ -48,6 +48,7 @@ a { color: var(--accent); }
 .split { display: flex; flex-wrap: wrap; gap: 1.25rem; align-items: flex-start; }
 .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 1rem 1.25rem; flex: 1 1 24rem; min-width: 0; }
 .panel.wide { flex: 2 1 36rem; }
+.panel.full { flex-basis: 100%; } /* a wide tab (payment terms) gets the whole row */
 
 .form { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: flex-end; }
 .form label, .toolbar label { display: flex; flex-direction: column; gap: .2rem; font-size: .9rem; color: var(--muted); }
@@ -135,8 +136,7 @@ dl.facts dt { color: var(--muted); }
 dl.facts dd { margin: 0; }
 .grid .num, .grid th.num { text-align: right; }
 
-.grid tr.reversed td { color: var(--muted); text-decoration: line-through; }
-.grid tr.reversed td:last-child { text-decoration: none; }
+
 
 /* Person notes (Q-66) */
 textarea { font: inherit; padding: .35rem .5rem; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); resize: vertical; }
@@ -198,3 +198,16 @@ body.help-dismissed .help-bubble { width: 1px !important; height: 1px !important
     .sidebar, .topbar, .help-tools, .breadcrumb { display: none !important; }
     .help-guide { border: none; box-shadow: none; }
 }
+
+/* Wide tables scroll inside their box instead of pushing buttons off the screen. */
+.table-scroll { overflow-x: auto; max-width: 100%; }
+.row-buttons { display: flex; flex-direction: column; align-items: stretch; gap: .25rem; }
+
+/* Reversed payments: struck through in red, with a bold REVERSED label, so they can't be mistaken for live ones. */
+.grid tr.reversed td { color: var(--error-text); text-decoration: line-through; text-decoration-thickness: 2px; }
+.grid tr.reversed td:last-child { text-decoration: none; }
+.reversed-label { display: inline-block; font-weight: 700; color: var(--error-text); background: var(--error-bg); padding: .05rem .4rem; border-radius: 3px; letter-spacing: .03em; }
+/* Payment terms rows: compact boxes so the whole row (and its Check / Add buttons) fits the Loans page's detail column. */
+.grid.steps th, .grid.steps td { padding: .3rem .3rem; }
+.grid.steps input[type=number] { width: 6.5rem; }
+.grid.steps input[type=date] { width: 8.75rem; }

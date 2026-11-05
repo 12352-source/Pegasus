@@ -19,6 +19,7 @@ else
         2 months between payments. Program limits: at least @_terms.MinimumPayment.ToString("C") a payment, at most
         @_terms.MaximumTermMonths payments left. Next due date: @_terms.NextPaymentDueDate.ToString("yyyy-MM-dd").
     </p>
+    <div class="table-scroll">
     <table class="grid steps">
         <thead>
             <tr>
@@ -66,7 +67,7 @@ else
                             <input type="date" @bind="t.FirstPaymentDueDate" aria-label="First payment due" readonly="@(locked(nameof(PaymentTerm.FirstPaymentDueDate)))" />
                         }
                     </td>
-                    <td class="nowrap">
+                    <td>
                         @if (t.AnnualPercentageRate is { } apr && a.Visible(nameof(PaymentTerm.AnnualPercentageRate)))
                         {
                             <span>APR @apr.ToString("0.000")%</span>
@@ -76,7 +77,7 @@ else
                             <span class="hint"> · @(status == DisclosureStatuses.Pending ? "to be sent" : "sent")</span>
                         }
                     </td>
-                    <td class="nowrap">
+                    <td><div class="row-buttons">
                         @if (a.CanSave && !replaced)
                         {
                             <button type="button" class="small" @onclick="() => CheckAsync(t)">Check</button>
@@ -86,11 +87,12 @@ else
                         {
                             <button type="button" class="small" @onclick="Cancel">Cancel</button>
                         }
-                    </td>
+                    </div></td>
                 </tr>
             }
         </tbody>
     </table>
+    </div>
     @if (_check?.Summary is { } s)
     {
         <section class="panel" aria-label="Payoff check">

@@ -148,6 +148,7 @@ dotnet run -- ui 00000018                             # a billing group, group p
 dotnet run -- bill                                    # a bill for the sample loans
 dotnet run -- letters                                 # disclosure template, lender and program setup, letter run, a request
 dotnet run -- shots                                   # all pictures; or: dotnet run -- shots payments
+dotnet run -- terms 1280                              # check the payment terms row fits, and a reversed payment, at a screen width
 ```
 
 The `ui` step takes the first sample loan's number; `setup` prints it (00000018 in a new database). Drop the `Sls_UiCheck` database afterwards.

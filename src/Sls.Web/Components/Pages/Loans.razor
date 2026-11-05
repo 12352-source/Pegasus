@@ -96,7 +96,7 @@ else
         @if (_detail is { } d)
         {
             var loan = d.Loan;
-            <section class="panel wide">
+            <section class="panel wide@(_tab == TermsTab ? " full" : "")">
                 <h2>Loan @loan.LoanNumber <span class="hint">· @loan.LoanStatus · @d.ProgramName</span></h2>
                 <TabStrip Tabs="Tabs" Selected="@_tab" SelectedChanged="SelectTabAsync" Id="loan" Label="Loan">
 
@@ -303,13 +303,17 @@ else
                             <tbody>
                                 @foreach (var p in d.RecentPayments)
                                 {
-                                    <tr>
+                                    <tr class="@(p.IsReversed ? "reversed" : null)">
                                         <td>@Iso(p.EffectiveDate)</td>
                                         <td class="num">@p.InterestAmount.ToString("C")</td>
                                         <td class="num">@p.LateFeeAmount.ToString("C")</td>
                                         <td class="num">@p.PrincipalAmount.ToString("C")</td>
                                         <td class="num">@p.TotalAmount.ToString("C")</td>
-                                        <td>@(p.IsReversed ? "Yes" : "")</td>
+                                        <td>@if (p.IsReversed)
+                                            {
+                                                <span class="reversed-label">REVERSED</span>
+                                            }
+                                        </td>
                                     </tr>
                                 }
                             </tbody>

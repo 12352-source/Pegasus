@@ -68,7 +68,8 @@ changing terms: saving terms sends one by itself.
   **Paid toward next month**, days and amount past due, and the scheduled payment. View only.
 - **People:** the borrower, cosigner and references, with their roles and account numbers. Click a name to open
   the person on the People page. An identity theft claim shows next to the name.
-- **Payment terms:** the loan's monthly schedule. See the **Payment Terms** guide. Under it, **This loan's
+- **Payment terms:** the loan's monthly schedule. See the **Payment Terms** guide. While this tab is open the loan uses
+  the full width of the page (the search box moves above it), so every row's **Check** and **Add** buttons fit. Under it, **This loan's
   repayment disclosures** opens the Repayment Disclosures page, and **Ask for a repayment disclosure** asks for
   one (see below).
 - **Payments:** the 10 most recent payments. Click **All payments, posting and reversals** to open the Payments page,

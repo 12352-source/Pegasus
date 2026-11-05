@@ -46,7 +46,8 @@ to a whole **billing group** and split it across the group's loans.
 2. Click **Yes, reverse** (or **No** to keep it).
 
 You see **Payment reversed. The loan's balances and any later payments have been recalculated.** The reversed
-payment stays in the list, marked **Reversed**.
+payment stays in the list with its amounts crossed out in red and a bold **REVERSED** label. The Loans page's
+**Payments** tab shows reversed payments the same way.
 
 ## How to post one payment to a billing group
 

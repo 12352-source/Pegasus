@@ -213,7 +213,7 @@ else
                                 <td class="nowrap">
                                     @if (p.IsReversed)
                                     {
-                                        <span class="warn">Reversed</span>
+                                        <span class="reversed-label">REVERSED</span>
                                     }
                                     else if (p.GroupPaymentId is { } groupPaymentId)
                                     {
@@ -305,7 +305,7 @@ else
     {
         if (gp.IsReversed)
         {
-            <span class="warn">Reversed</span>
+            <span class="reversed-label">REVERSED</span>
         }
         else if (Perms.CanUpdate(nameof(GroupPayment), nameof(GroupPayment.IsReversed)) && Perms.CanUpdate(nameof(Payment), nameof(Payment.IsReversed)))
         {
