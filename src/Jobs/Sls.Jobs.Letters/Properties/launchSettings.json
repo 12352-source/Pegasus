@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "Sls.Jobs.Letters": {
+      "commandName": "Project",
+      "environmentVariables": { "DOTNET_ENVIRONMENT": "Development" }
+    }
+  }
+}

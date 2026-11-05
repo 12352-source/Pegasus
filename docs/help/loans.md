@@ -51,13 +51,26 @@ To change the bank details of a loan already on ACH, type the new numbers under 
 
 The loan goes back to paper billing, its bank details are removed and the ACH discount is added back to its rate.
 
+## How to ask for a repayment disclosure
+
+1. Open the loan and click the **Payment terms** tab.
+2. Under **Repayment disclosure**, click **Ask for a repayment disclosure**. You see *"Asked for. Tonight's
+   letter run makes the disclosure and puts it in the print folder."*
+
+For a loan in a billing group, the disclosure covers the whole group. You need **Repayment Disclosure › Add new
+records**; the button only shows for an active loan. Asking twice before the run is refused: *"A repayment
+disclosure has already been asked for on this loan. Tonight's run makes it."* You don't need to ask after
+changing terms: saving terms sends one by itself.
+
 ## How to see the rest of a loan
 
 - **Balances:** original amount, principal, unpaid interest, late fees, last paid date, next payment due, due day,
   **Paid toward next month**, days and amount past due, and the scheduled payment. View only.
 - **People:** the borrower, cosigner and references, with their roles and account numbers. Click a name to open
   the person on the People page. An identity theft claim shows next to the name.
-- **Payment terms:** the loan's monthly schedule. See the **Payment Terms** guide.
+- **Payment terms:** the loan's monthly schedule. See the **Payment Terms** guide. Under it, **This loan's
+  repayment disclosures** opens the Repayment Disclosures page, and **Ask for a repayment disclosure** asks for
+  one (see below).
 - **Payments:** the 10 most recent payments. Click **All payments, posting and reversals** to open the Payments page,
   or **This loan's monthly bills** to see its bills.
 - **Notes:** notes about this loan, newest first. They're added on the person's **Notes** tab on the People page.

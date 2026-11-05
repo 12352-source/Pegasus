@@ -4,9 +4,9 @@
 @inject BillTemplateService TemplateData
 @inject IJSRuntime JS
 
-<PageTitle>Bill templates · Pegasus</PageTitle>
+<PageTitle>Bill and letter templates · Pegasus</PageTitle>
 
-<div class="page-head"><h1>Bill templates</h1><PageHelp Guide="bill-templates" /></div>
+<div class="page-head"><h1>Bill and letter templates</h1><PageHelp Guide="bill-templates" /></div>
 
 @if (!Loaded)
 {
@@ -20,24 +20,26 @@ else
 {
     <Feedback Error="@Error" Message="@Message" Problems="@Problems" />
     <section class="panel">
-        <p class="hint">A bill template is a PDF with named form fields (made in Adobe Acrobat's Prepare Form, for example). Each monthly bill fills
-            the fields with the borrower's and loans' values, then flattens the PDF. The field names are listed in the data model
+        <p class="hint">A template is a PDF with named form fields (made in Adobe Acrobat's Prepare Form, for example), used for the
+            <strong>monthly bill</strong> (field names starting Bill.) or the <strong>repayment disclosure</strong> letter (field names starting TILA.).
+            Each bill or disclosure fills the fields with the borrower's and loans' values, then flattens the PDF. The field names are listed in the data model
             (see How to use this page); a PDF with any other field name is refused, so typos are caught here.
-            Each lender picks its template on the Lenders page, Billing tab.</p>
+            Each lender picks its templates on the Lenders page, Billing tab.</p>
 
         @if (_rows.Count == 0)
         {
-            <p class="hint">No bill templates yet.</p>
+            <p class="hint">No templates yet.</p>
         }
         else
         {
             <table class="grid">
-                <thead><tr><th scope="col">Template</th><th scope="col">Description</th><th scope="col">File</th><th scope="col" class="num">Version</th><th scope="col" class="num">Fields</th><th scope="col">Used by</th><th scope="col">Active</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+                <thead><tr><th scope="col">Template</th><th scope="col">Used for</th><th scope="col">Description</th><th scope="col">File</th><th scope="col" class="num">Version</th><th scope="col" class="num">Fields</th><th scope="col">Used by</th><th scope="col">Active</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
                 <tbody>
                     @foreach (var t in _rows)
                     {
                         <tr>
                             <td>@t.TemplateCode</td>
+                            <td>@UseLabel(t.Use)</td>
                             <td>@t.Description</td>
                             <td>@t.PdfFileName</td>
                             <td class="num">@t.Version</td>
@@ -60,8 +62,14 @@ else
         @if (CanUpload)
         {
             <h2>Upload a template</h2>
-            <p class="hint">Use a new code to add a template, or an existing one to replace its PDF (its version goes up; bills already made keep theirs).</p>
+            <p class="hint">Use a new code to add a template, or an existing one to replace its PDF (its version goes up; bills and disclosures already made keep theirs).</p>
             <div class="form fields">
+                <label>Used for
+                    <select @bind="_use">
+                        <option value="@TemplateUse.Bill">@UseLabel(TemplateUse.Bill)</option>
+                        <option value="@TemplateUse.RepaymentDisclosure">@UseLabel(TemplateUse.RepaymentDisclosure)</option>
+                    </select>
+                </label>
                 <label><span>Template code<HelpTip Entity="@nameof(CorrespondenceTemplate)" Field="@nameof(CorrespondenceTemplate.TemplateCode)" /></span><input @bind="_code" maxlength="20" class="short" /></label>
                 <label><span>Description<HelpTip Entity="@nameof(CorrespondenceTemplate)" Field="@nameof(CorrespondenceTemplate.Description)" /></span><input @bind="_description" maxlength="200" class="long" /></label>
                 <label><span>PDF file</span><InputFile OnChange="PickAsync" accept="application/pdf,.pdf" /></label>
@@ -77,10 +85,10 @@ else
                     }
                     else
                     {
-                        <span>It has every bill field.</span>
+                        <span>It has every field.</span>
                     }
                 </p>
-                @if (check.MissingOptional.Contains("Bill.Statement.PageNumber"))
+                @if (_checkedUse == TemplateUse.Bill && check.MissingOptional.Contains("Bill.Statement.PageNumber"))
                 {
                     <p class="notice">Without the page-number fields (Bill.Statement.PageNumber and Bill.Statement.PageNumber.Page2), bills with more than 8 loans can't be made.</p>
                 }
@@ -98,6 +106,9 @@ else
     private string? _code, _description, _fileName;
     private byte[]? _file;
     private TemplateCheck? _check;
+    private TemplateUse _use = TemplateUse.Bill, _checkedUse;
+
+    private static string UseLabel(TemplateUse use) => use == TemplateUse.Bill ? "Monthly bill" : "Repayment disclosure";
 
     private bool CanUpload => Perms.CanCreate(nameof(CorrespondenceTemplate)) || Perms.CanUpdate(nameof(CorrespondenceTemplate), nameof(CorrespondenceTemplate.PdfTemplate));
 
@@ -110,7 +121,7 @@ else
         _file = null;
         if (e.File.Size > MaxBytes)
         {
-            Error = "That file is more than 10 MB. A bill template is usually well under 1 MB.";
+            Error = "That file is more than 10 MB. A template is usually well under 1 MB.";
             return;
         }
         using var stream = new MemoryStream();
@@ -122,9 +133,10 @@ else
     private async Task UploadAsync()
     {
         TemplateCheck? check = null;
-        if (await Run(async () => check = await TemplateData.UploadAsync(_code ?? "", _description, _fileName ?? "template.pdf", _file!)))
+        if (await Run(async () => check = await TemplateData.UploadAsync(_code ?? "", _description, _fileName ?? "template.pdf", _file!, _use)))
         {
-            Message = $"Bill template {_code?.Trim().ToUpperInvariant()} saved.";
+            Message = $"{UseLabel(_use)} template {_code?.Trim().ToUpperInvariant()} saved.";
+            _checkedUse = _use;
             _check = check;
             _rows = await TemplateData.ListAsync();
         }
@@ -135,7 +147,7 @@ else
         if (await Run(() => TemplateData.SetActiveAsync(t.TemplateCode, t.RowVersion, active)))
         {
             _rows = await TemplateData.ListAsync();
-            Message = active ? $"{t.TemplateCode} switched on." : $"{t.TemplateCode} switched off. Lenders using it can't be billed until they have an active template.";
+            Message = active ? $"{t.TemplateCode} switched on." : $"{t.TemplateCode} switched off. Lenders using it get no bills or disclosures until they have an active template.";
         }
     }
 

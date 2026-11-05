@@ -89,6 +89,9 @@ You can't delete a program that loans use: *"Loans use this program, so it can't
   before it, at most 15.
 - **Bill days before due**: how many days before each due date the monthly bill is made, from 1 to 25
   (usually 21).
+- **Additional repayment terms** and **Additional loan information / notices** (under **Repayment disclosure**)
+  print on the repayment disclosure, in the boxes of the same names. Leave them blank to print nothing. When a
+  disclosure covers loans of several programs, each program's text is printed once.
 - Loans in the same billing group must have programs with the same ACH debit days and bill days, so changing
   these can affect which loans can be grouped.
 - A 0% fixed rate needs **Zero rate allowed** ticked.

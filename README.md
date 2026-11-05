@@ -102,10 +102,30 @@ dotnet run --project src/Jobs/Sls.Jobs.Billing                           # the b
 dotnet run --project src/Jobs/Sls.Jobs.Billing -- --as-of 2026-11-30     # as if it were another day
 ```
 
-Before the first bill, upload a template on **Bill Templates** (the sample is `docs/samples/InstallmentBillTemplate.pdf`)
+Before the first bill, upload a template on **Bill and Letter Templates** (the sample is `docs/samples/InstallmentBillTemplate.pdf`)
 and fill in the lender's **Billing** tab (payment mailing address and template). Development has no print folder
 set, so bills are kept in the database only; download them on **Billing Statements**. A loan is billed once per
 due date, so running it twice makes nothing new. Exit code 1 means some bills couldn't be made; the report says why.
+
+### Letter run (repayment disclosures)
+
+Its own program (`src/Jobs/Sls.Jobs.Letters`, [docs/02-data-model.md](docs/02-data-model.md), "The disclosure run").
+It makes the Loan Repayment Disclosures waiting: new loans, changed payment terms and staff requests, one per
+billing group (or per same-day new loans, or per loan). It fills the lender's disclosure template, saves it, and
+writes it to the print folder (`Letters:PrintFolder`; on helmsdev02 `C:\Services\SlsJobs\print\letters`). Run it
+after the interest job.
+
+```powershell
+$env:DOTNET_ENVIRONMENT = "Development"
+dotnet run --project src/Jobs/Sls.Jobs.Letters -- --dry-run              # work it out, save nothing
+dotnet run --project src/Jobs/Sls.Jobs.Letters                           # what's waiting today
+dotnet run --project src/Jobs/Sls.Jobs.Letters -- --as-of 2026-11-30     # as if it were another day
+```
+
+Before the first disclosure, upload the template on **Bill and Letter Templates** with *Used for* = Repayment
+disclosure (the sample is `docs/samples/LoanConversionToRepayTemplate.pdf`), and pick it on the lender's
+**Billing** tab. Loans' terms are marked sent once disclosed, so running it twice makes nothing new. Exit code 1
+means some couldn't be made; the report says why, and they're tried again the next run.
 
 ### How-to guides (Help)
 
@@ -126,6 +146,7 @@ dotnet $env:TEMP\sls-web-check\Sls.Web.dll --urls http://localhost:5299 --conten
 # back in tools\UiCheck:
 dotnet run -- ui 00000018                             # a billing group, group payment, bill template, lender billing, message
 dotnet run -- bill                                    # a bill for the sample loans
+dotnet run -- letters                                 # disclosure template, lender and program setup, letter run, a request
 dotnet run -- shots                                   # all pictures; or: dotnet run -- shots payments
 ```
 
@@ -261,19 +282,20 @@ their own .NET. On your PC:
 
 On helmsdev02, as an administrator: copy the zip over, unzip it, and run `.\install-jobs.ps1` in that folder.
 It copies the jobs to `C:\Services\SlsJobs`, gives the computer's SYSTEM account read/write on the database,
-and creates three Task Scheduler tasks under **Pegasus**, run as SYSTEM:
+and creates four Task Scheduler tasks under **Pegasus**, run as SYSTEM:
 
 | Task | When | What |
 |------|------|------|
 | Interest accrual | Every night at 00:15 | Charges interest through yesterday |
 | Monthly bills | Every night at 01:00 | Makes the bills due today into `C:\Services\SlsJobs\print\bills` (Q-97) |
+| Repayment disclosures | Every night at 01:30 | Makes the waiting Loan Repayment Disclosures into `C:\Services\SlsJobs\print\letters` (Q-89) |
 | End of day | Every 15 minutes | Once a business day has ended, snapshots balances and runs the cash/non-cash check |
 
 - Run one now: Task Scheduler › Pegasus › right-click › **Run**, or
   `Start-ScheduledTask -TaskPath \Pegasus\ -TaskName 'Interest accrual'`.
 - Logs: `C:\Services\SlsJobs\logs`, one file per job per month. The end-of-day job only logs real runs.
 - Update: build and install again after changing a job or applying a migration (the old programs are replaced,
-  the logs kept). Remove: delete the two tasks in Task Scheduler and `C:\Services\SlsJobs`.
+  the logs kept). Remove: delete the tasks in Task Scheduler and `C:\Services\SlsJobs`.
 - Running a job from your PC as well is safe: interest is never charged twice and each business day is
   checked once.
 

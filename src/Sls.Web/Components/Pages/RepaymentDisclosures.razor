@@ -1,0 +1,163 @@
+@page "/repayment-disclosures"
+@inherits MaintenancePage
+@using Sls.Application.Letters
+@using Sls.Application.Reference
+@inject DisclosureService DisclosureData
+@inject LenderService Lenders
+@inject IJSRuntime JS
+
+<PageTitle>Repayment disclosures · Pegasus</PageTitle>
+
+<div class="page-head"><h1>Repayment disclosures</h1><PageHelp Guide="repayment-disclosures" /></div>
+
+@if (!Loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!CanViewPage)
+{
+    <p class="notice">You don't have access to repayment disclosures. Ask an administrator if you need it.</p>
+}
+else
+{
+    <Feedback Error="@Error" Message="@Message" Problems="@Problems" />
+    <section class="panel">
+        <p class="hint">The Loan Repayment Disclosure (Loan Conversion to Repay) letters. The nightly letter run makes one when loans are added
+            and when payment terms change, and staff can ask for one on the Loans page (Payment terms tab); a <strong>requested</strong> one is made
+            by the next run. A billing group's loans share one disclosure. A <strong>held</strong> disclosure wasn't put in the print folder: fix the
+            reason (usually the borrower's address on the People page), then ask for a new one.</p>
+        <form class="form fields" @onsubmit="SearchAsync" @onsubmit:preventDefault>
+            <label>Borrower account <input @bind="_account" inputmode="numeric" maxlength="10" class="short" /></label>
+            <label>Loan number <input @bind="_loan" inputmode="numeric" maxlength="8" class="short" /></label>
+            <label>Lender
+                <select @bind="_lender">
+                    <option value="">Any</option>
+                    @foreach (var l in _lenders)
+                    {
+                        <option value="@l.LenderId">@l.LenderCode</option>
+                    }
+                </select>
+            </label>
+            <label>Made from <input type="date" @bind="_from" /></label>
+            <label>to <input type="date" @bind="_to" /></label>
+            <label>Status
+                <select @bind="_status">
+                    <option value="">Any</option>
+                    @foreach (var s in DisclosurePrintStatuses.All)
+                    {
+                        <option value="@s">@s</option>
+                    }
+                </select>
+            </label>
+            <button type="submit" class="primary">Search</button>
+        </form>
+
+        @if (_rows is not null)
+        {
+            <table class="grid">
+                <thead>
+                    <tr>
+                        <th scope="col">Document</th><th scope="col">Borrower</th><th scope="col">Lender</th><th scope="col">Loans</th><th scope="col">Reason</th>
+                        <th scope="col">Made</th><th scope="col" class="num">Amount financed</th><th scope="col" class="num">APR</th><th scope="col">Status</th>
+                        <th scope="col"><span class="visually-hidden">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var d in _rows)
+                    {
+                        <tr>
+                            <td>RD-@d.RepaymentDisclosureId.ToString("D8")
+                                @if (d.BillingGroupId is { } groupId)
+                                {
+                                    <br /><span class="hint">group <a href="billing-groups/@groupId">@groupId</a></span>
+                                }
+                            </td>
+                            <td>@d.BorrowerName <span class="hint">@d.AccountNumber</span></td>
+                            <td>@d.LenderName</td>
+                            <td>@d.LoanNumbers</td>
+                            <td>@ReasonLabel(d.Reason)</td>
+                            <td class="nowrap">@(d.DisclosureDate?.ToString("yyyy-MM-dd") ?? $"asked {d.AskedOn:yyyy-MM-dd}")</td>
+                            <td class="num">@d.AmountFinanced?.ToString("C")</td>
+                            <td class="num">@(d.AnnualPercentageRate is { } apr ? $"{apr:0.000}%" : "")</td>
+                            <td>@d.Status @if (d.HeldReason is { } why)
+                                {
+                                    <span class="warn">@why</span>
+                                }
+                            </td>
+                            <td class="nowrap">
+                                @if (CanViewPdf && d.Status != DisclosurePrintStatuses.Requested)
+                                {
+                                    <button type="button" class="small" @onclick="() => DownloadAsync(d)">PDF</button>
+                                }
+                                @if (d.Status is DisclosurePrintStatuses.Ready or DisclosurePrintStatuses.Printed && CanMark)
+                                {
+                                    <button type="button" class="small" @onclick="() => MarkAsync(d, d.Status == DisclosurePrintStatuses.Ready ? DisclosurePrintStatuses.Printed : DisclosurePrintStatuses.Mailed)">
+                                        Mark @(d.Status == DisclosurePrintStatuses.Ready ? "printed" : "mailed")</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (_rows.Count == 0)
+            {
+                <p class="hint">No disclosures match.</p>
+            }
+            else if (_rows.Count == DisclosureService.MaxResults)
+            {
+                <p class="hint">Showing the newest @DisclosureService.MaxResults. Narrow the search to see older ones.</p>
+            }
+        }
+    </section>
+}
+
+@code {
+    protected override string PageName => FieldCatalog.RepaymentDisclosuresPage;
+
+    [SupplyParameterFromQuery(Name = "loan")] public string? LoanQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "status")] public string? StatusQuery { get; set; }
+
+    private List<LenderSummary> _lenders = [];
+    private string? _account, _loan, _status;
+    private string _lender = "";
+    private DateOnly? _from, _to;
+    private List<DisclosureSummary>? _rows;
+
+    private bool CanViewPdf => Perms.CanView(nameof(RepaymentDisclosure), nameof(RepaymentDisclosure.PdfContent));
+    private bool CanMark => Perms.CanUpdate(nameof(RepaymentDisclosure), nameof(RepaymentDisclosure.Status));
+
+    private static string ReasonLabel(string reason) => reason switch
+    {
+        DisclosureReasons.NewLoans => "New loans",
+        DisclosureReasons.Terms => "Changed terms",
+        _ => "Staff request",
+    };
+
+    protected override async Task LoadAsync()
+    {
+        _lenders = await Lenders.SearchAsync(null);
+        _loan = LoanQuery;
+        _status = StatusQuery;
+        if (_loan is not null || _status is not null) await SearchAsync();
+    }
+
+    private Task SearchAsync() => Run(async () =>
+        _rows = await DisclosureData.SearchAsync(new DisclosureSearch(_account, _loan, int.TryParse(_lender, out var id) ? id : null, _from, _to, _status)));
+
+    private async Task DownloadAsync(DisclosureSummary d)
+    {
+        byte[]? pdf = null;
+        if (!await Run(async () => pdf = await DisclosureData.PdfAsync(d.RepaymentDisclosureId))) return;
+        using var stream = new DotNetStreamReference(new MemoryStream(pdf!));
+        await JS.InvokeVoidAsync("slsDownload", $"disclosure-RD-{d.RepaymentDisclosureId:D8}-{d.AccountNumber}.pdf", "application/pdf", stream);
+    }
+
+    private async Task MarkAsync(DisclosureSummary d, string status)
+    {
+        if (await Run(() => DisclosureData.SetStatusAsync(d.RepaymentDisclosureId, d.RowVersion, status)))
+        {
+            await SearchAsync();
+            Message = $"Disclosure RD-{d.RepaymentDisclosureId:D8} marked {status.ToLowerInvariant()}.";
+        }
+    }
+}

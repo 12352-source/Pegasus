@@ -402,10 +402,10 @@ public class BillingService(
     }
 
     /// <summary>A US number (+1 and 10 digits) as (512) 555-0100; anything else as stored.</summary>
-    private static string? Phone(string? number) =>
+    internal static string? Phone(string? number) =>
         number is { Length: 12 } n && n.StartsWith("+1") && n[2..].All(char.IsAsciiDigit) ? $"({n[2..5]}) {n[5..8]}-{n[8..]}" : number;
 
-    private static string BorrowerName(Person p)
+    internal static string BorrowerName(Person p)
     {
         var generation = p.GenerationCode switch
         {
@@ -414,7 +414,7 @@ public class BillingService(
         return string.Join(' ', new[] { p.FirstName, p.MiddleInitial, p.LastName, generation }.Where(x => !string.IsNullOrWhiteSpace(x)));
     }
 
-    private static string AddressText(string? line1, string? line2, string? line3, string? city, string? state, string? postal, string country, string? name)
+    internal static string AddressText(string? line1, string? line2, string? line3, string? city, string? state, string? postal, string country, string? name)
     {
         var cityLine = string.Join(' ', new[] { city is null ? null : city + (state is null ? "" : ","), state, postal }.Where(x => !string.IsNullOrWhiteSpace(x)));
         return string.Join('\n', new[] { name, line1, line2, line3, cityLine, country == "US" ? null : country }.Where(x => !string.IsNullOrWhiteSpace(x)));

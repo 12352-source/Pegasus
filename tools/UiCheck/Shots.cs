@@ -38,6 +38,7 @@ static class Shots
             ("payment-codes", async () => { await Open("payment-codes"); await ClickFirstRow(); }),
             ("bill-messages", async () => { await Open("bill-messages"); await ClickFirstRow(); }),
             ("bill-templates", () => Open("bill-templates")),
+            ("repayment-disclosures", () => Open($"repayment-disclosures?loan={loanNumber}")),
             ("cash-non-cash", () => Open("reports/cash-non-cash")),
             ("users", async () => { await Open("users"); await ClickFirstRow(); }),
             ("permission-templates", async () => { await Open("permission-templates"); await ClickFirstRow(); }),

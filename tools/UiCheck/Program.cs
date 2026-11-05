@@ -14,8 +14,9 @@ using Sls.Infrastructure;
 //   setup   create and migrate the database (SMOKE_DB), load sample data, grant the dev login every field
 //   ui      start a billing group, post a group payment, upload the bill template, set up the lender, add a message
 //   bill    run the billing job for the sample loans
+//   letters upload the repayment disclosure template, pick it for the lender, run the letter job, ask for one on the Loans page
 //   shots   capture one picture per guide into docs/help/images
-// The website must be running on http://localhost:5299 against the same database for ui and shots.
+// The website must be running on http://localhost:5299 against the same database for ui, letters and shots.
 
 var repo = Directory.GetCurrentDirectory();
 while (!File.Exists(Path.Combine(repo, "ScholarshipLoanServicing.sln"))) repo = Path.GetDirectoryName(repo) ?? throw new InvalidOperationException("Run this from inside the repository.");
@@ -205,7 +206,7 @@ switch (args[0])
             await page.Locator("input[type=file]").SetInputFilesAsync(sample);
             await page.WaitForTimeoutAsync(1500);
             await page.GetByRole(AriaRole.Button, new() { Name = "Upload" }).ClickAsync();
-            await page.GetByText("Bill template STANDARD saved.").WaitForAsync();
+            await page.GetByText("template STANDARD saved.").WaitForAsync();
             await Shot("4-bill-templates");
             await Axe(page, "bill templates", axe);
         });
@@ -244,6 +245,117 @@ switch (args[0])
             await Axe(page, "bill messages", axe);
         });
         Console.WriteLine("group " + groupId + "; console errors: " + (errors.Count == 0 ? "none" : string.Join(" | ", errors)));
+        break;
+    }
+    case "letters":
+    {
+        using var pw = await Playwright.CreateAsync();
+        await using var browser = await pw.Chromium.LaunchAsync(new() { Channel = "chrome", Headless = true });
+        var page = await browser.NewPageAsync(new() { ViewportSize = new() { Width = 1400, Height = 1000 }, AcceptDownloads = true });
+        var errors = new List<string>();
+        page.Console += (_, m) => { if (m.Type == "error") errors.Add(m.Text); };
+        var axe = await new HttpClient().GetStringAsync("https://cdnjs.cloudflare.com/ajax/libs/axe-core/4.10.2/axe.min.js");
+        async Task Go(string path) { await page.GotoAsync(BaseUrl + path); await page.Locator("h1").WaitForAsync(new() { Timeout = 30000 }); await page.WaitForTimeoutAsync(1500); }
+        async Task Shot(string name) => await page.ScreenshotAsync(new() { Path = Path.Combine(outDir, name + ".png"), FullPage = true });
+        async Task Step(string name, Func<Task> action)
+        {
+            try { await action(); Console.WriteLine($"OK   {name}"); }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"FAIL {name}: {ex.Message.Split('\n')[0]}");
+                await Shot("fail-" + name.Replace(' ', '-'));
+                Console.WriteLine("     page says: " + string.Join(" / ", await page.Locator(".notice, .error, [role=alert], .warn").AllInnerTextsAsync()));
+                throw;
+            }
+        }
+        var disclosureSample = Path.Combine(repo, "docs", "samples", "LoanConversionToRepayTemplate.pdf");
+
+        await Step("upload disclosure template", async () =>
+        {
+            await Go("bill-templates");
+            await page.Locator("label:has-text('Used for') select").SelectOptionAsync("RepaymentDisclosure");
+            await page.GetByLabel("Template code").FillAsync("REPAYDISC");
+            await page.GetByLabel("Template code").PressAsync("Tab");
+            await page.Locator("input[type=file]").SetInputFilesAsync(disclosureSample);
+            await page.WaitForTimeoutAsync(1500);
+            await page.GetByRole(AriaRole.Button, new() { Name = "Upload" }).ClickAsync();
+            await page.GetByText("Repayment disclosure template REPAYDISC saved.").WaitForAsync();
+            Console.WriteLine("     templates: " + string.Join(" || ", await page.Locator("table.grid tbody tr").AllInnerTextsAsync()).Replace('\t', ' '));
+            await Shot("8-letter-templates");
+            await Axe(page, "bill and letter templates", axe);
+        });
+        await Step("lender disclosure template", async () =>
+        {
+            await Go("lenders");
+            await page.Locator("table.grid tbody button.link").First.ClickAsync();
+            await page.GetByRole(AriaRole.Tab, new() { Name = "Billing" }).ClickAsync();
+            await page.WaitForTimeoutAsync(1500);
+            var select = page.Locator("section.wide label:has-text('Repayment disclosure template') select");
+            Console.WriteLine("     disclosure options: " + string.Join(", ", await select.Locator("option").AllInnerTextsAsync()));
+            await select.SelectOptionAsync("REPAYDISC");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync();
+            await page.GetByText("Lender saved.").WaitForAsync();
+            await Shot("9-lender-disclosure");
+            await Axe(page, "lender billing tab", axe);
+        });
+        await Step("program disclosure text", async () =>
+        {
+            await Go("loan-programs");
+            await page.Locator("table.grid tbody button.link").First.ClickAsync();
+            await page.WaitForTimeoutAsync(1500);
+            var terms = page.Locator("label:has-text('Additional repayment terms') textarea");
+            await terms.FillAsync("You may pay ahead at any time without penalty.");
+            await terms.PressAsync("Tab");
+            var notices = page.Locator("label:has-text('Additional loan information') textarea");
+            await notices.FillAsync("Questions about your loan? Call the number below.");
+            await notices.PressAsync("Tab");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync();
+            await page.GetByText("saved").First.WaitForAsync();
+            await Shot("10-program-disclosure");
+            await Axe(page, "loan programs", axe);
+        });
+        await Step("run the letter job", async () =>
+        {
+            await using var sp = Services();
+            await using var scope = sp.CreateAsyncScope();
+            var summary = await scope.ServiceProvider.GetRequiredService<Sls.Application.Letters.DisclosureService>()
+                .RunAsync(scope.ServiceProvider.GetRequiredService<Sls.Application.Servicing.BusinessClock>().Today, dryRun: false);
+            foreach (var m in summary.Made)
+                Console.WriteLine($"     made RD {m.RepaymentDisclosureId} {m.Reason} {m.AccountNumber} group {m.BillingGroupId} loans {string.Join(",", m.LoanNumbers)} financed {m.AmountFinanced} APR {m.AnnualPercentageRate} {m.Status}");
+            foreach (var p in summary.Problems) Console.WriteLine("     problem: " + p);
+            if (summary.Made.Count == 0) throw new InvalidOperationException("nothing made");
+        });
+        var loanNumber = "";
+        await Step("ask on the loans page", async () =>
+        {
+            await using var sp = Services();
+            await using var scope = sp.CreateAsyncScope();
+            var loan = await scope.ServiceProvider.GetRequiredService<SlsDbContext>().Loans.SingleAsync(l => l.SourceLoanId == "SMK-A");
+            loanNumber = loan.LoanNumber;
+            await Go($"loans/{loan.LoanId}");
+            await page.GetByRole(AriaRole.Tab, new() { Name = "Payment terms" }).ClickAsync();
+            await page.WaitForTimeoutAsync(1500);
+            await page.GetByRole(AriaRole.Button, new() { Name = "Ask for a repayment disclosure" }).ClickAsync();
+            await page.GetByText("Asked for. Tonight's letter run").WaitForAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Ask for a repayment disclosure" }).ClickAsync();
+            await page.GetByText("has already been asked for").WaitForAsync();
+            await Shot("11-loan-ask-disclosure");
+            await Axe(page, "loans payment terms tab", axe);
+        });
+        await Step("repayment disclosures page", async () =>
+        {
+            await Go($"repayment-disclosures?loan={loanNumber}");
+            await page.Locator("table.grid tbody tr").First.WaitForAsync();
+            Console.WriteLine("     rows: " + string.Join(" || ", await page.Locator("table.grid tbody tr").AllInnerTextsAsync()).Replace('\t', ' '));
+            var download = await page.RunAndWaitForDownloadAsync(() => page.GetByRole(AriaRole.Button, new() { Name = "PDF" }).First.ClickAsync());
+            await download.SaveAsAsync(Path.Combine(outDir, "downloaded-disclosure.pdf"));
+            Console.WriteLine("     downloaded " + download.SuggestedFilename);
+            await Axe(page, "repayment disclosures", axe);
+            await page.GetByRole(AriaRole.Button, new() { Name = "Mark printed" }).First.ClickAsync();
+            await page.GetByText("marked printed").WaitForAsync();
+            await Shot("12-repayment-disclosures");
+        });
+        Console.WriteLine("console errors: " + (errors.Count == 0 ? "none" : string.Join(" | ", errors)));
         break;
     }
     case "ui2":

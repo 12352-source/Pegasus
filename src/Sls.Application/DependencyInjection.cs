@@ -36,6 +36,7 @@ public static class DependencyInjection
         services.AddScoped<BillingGroupService>();
         services.AddScoped<Billing.BillingService>();
         services.AddScoped<Billing.BillTemplateService>();
+        services.AddScoped<Letters.DisclosureService>();
         services.AddScoped<Billing.BillMessageService>();
         services.AddScoped<AccrualService>();
         services.AddScoped<Reporting.SystemSettingService>();

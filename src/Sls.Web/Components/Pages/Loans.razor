@@ -10,6 +10,7 @@
 @inject AuditHistoryService History
 @inject PaymentService PaymentData
 @inject PersonNoteService NoteData
+@inject Sls.Application.Letters.DisclosureService DisclosureData
 @inject BusinessClock Business
 
 <PageTitle>Loans · Pegasus</PageTitle>
@@ -215,6 +216,13 @@ else
                 else if (_tab == TermsTab)
                 {
                     <PaymentTermsPanel LoanId="loan.LoanId" Changed="() => SelectAsync(loan.LoanId)" />
+                    <h3>Repayment disclosure</h3>
+                    <p class="hint">Saving terms sends a new disclosure in tonight's letter run@(loan.BillingGroupId is null ? "" : ", for the loan's whole billing group").
+                        <a href="repayment-disclosures?loan=@loan.LoanNumber">This loan's repayment disclosures</a></p>
+                    @if (Perms.CanCreate(nameof(RepaymentDisclosure)) && loan.LoanStatus == LoanStatuses.Active)
+                    {
+                        <button type="button" @onclick="RequestDisclosureAsync">Ask for a repayment disclosure</button>
+                    }
                 }
                 else if (_tab == AchTab)
                 {
@@ -466,6 +474,14 @@ else
             await SelectAsync(id);
             Message = "Loan saved.";
         }
+    }
+
+    private async Task RequestDisclosureAsync()
+    {
+        var loan = _detail!.Loan;
+        if (await Run(() => DisclosureData.RequestAsync(loan.LoanId)))
+            Message = "Asked for. Tonight's letter run makes the disclosure"
+                + (loan.BillingGroupId is null ? "" : " for the whole billing group") + " and puts it in the print folder.";
     }
 
     private async Task SignUpAchAsync()

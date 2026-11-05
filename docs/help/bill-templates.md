@@ -1,10 +1,11 @@
-# Bill Templates
+# Bill and Letter Templates
 
-A bill template is the PDF form that every monthly bill is printed from. It has named boxes (form fields), and
-each night Pegasus fills them with the borrower's and loans' figures, then flattens the PDF so it can't be
-edited. In the left menu this page is under **Correspondence Templates**; its heading is **Bill templates**.
+A template is the PDF form that the **monthly bills** or the **repayment disclosure** letters are printed from.
+It has named boxes (form fields), and each night Pegasus fills them with the borrower's and loans' figures,
+then flattens the PDF so it can't be edited. In the left menu this page is under **Correspondence Templates**;
+its heading is **Bill and letter templates**.
 
-![The Bill templates page with the template list and the upload form](images/bill-templates.png)
+![The Bill and letter templates page with the template list and the upload form](images/bill-templates.png)
 
 ## Before you start
 
@@ -12,9 +13,11 @@ edited. In the left menu this page is under **Correspondence Templates**; its he
 - To upload a **new** template you need **Correspondence Template › Add new records**. To replace an existing
   template's PDF you need **Pdf Template**, **Pdf File Name** and **Description** set to **U**. To switch a
   template on or off you need **Is Active** set to **U**. Ask an administrator if a button is missing.
-- You need the PDF itself, with its form fields named exactly as listed under **Field names** below. See
+- You need the PDF itself, with its form fields named exactly as listed under **Field names** (bills) or
+  **Repayment disclosure field names** below. See
   **How to make a template in Adobe Acrobat**.
-- After uploading, each lender picks its template on the **Lenders** page, **Billing** tab.
+- After uploading, each lender picks its bill template and its repayment disclosure template on the **Lenders**
+  page, **Billing** tab.
 
 ## How to make a template in Adobe Acrobat
 
@@ -29,9 +32,9 @@ edited. In the left menu this page is under **Correspondence Templates**; its he
 6. Save the PDF.
 
 Tips:
-- The design has **two pages**: the bill page (summary, 8 loan rows and the payment coupon) and the
+- A bill design has **two pages**: the bill page (summary, 8 loan rows and the payment coupon) and the
   information page (messages and contact details).
-- You don't need every field. Only the five **required** fields must be there; any others you leave out
+- You don't need every field. Only the **required** fields (marked ✔) must be there; any others you leave out
   print blank.
 - Add the two page-number fields if any borrower might have more than 8 loans on one bill (see **Good to
   know**).
@@ -40,39 +43,40 @@ Tips:
 ## How to upload a new template
 
 1. In the left menu, click **Correspondence Templates**.
-2. Under **Upload a template**, type a **Template code** (1 to 20 letters, digits, - or _; saved in
+2. Under **Upload a template**, choose what it's **Used for**: **Monthly bill** or **Repayment disclosure**.
+3. Type a **Template code** (1 to 20 letters, digits, - or _; saved in
    capitals) that isn't already in the list.
-3. Optionally type a **Description**, such as which lenders it's for.
-4. Under **PDF file**, choose the PDF (at most 10 MB).
-5. Click **Upload**. You see *"Bill template ... saved."*
+4. Optionally type a **Description**, such as which lenders it's for.
+5. Under **PDF file**, choose the PDF (at most 10 MB).
+6. Click **Upload**. You see *"Monthly bill template ... saved."* (or *"Repayment disclosure template ... saved."*)
 
 Under **What was found in** *(file name)*, the page shows how many pages the PDF has, and either *"It has
-every bill field."* or the optional fields it doesn't have, which will be left blank. Check that list: a
+every field."* or the optional fields it doesn't have, which will be left blank. Check that list: a
 field you meant to add but misspelled would be refused, not listed here.
 
 ## How to replace a template's PDF
 
-1. Under **Upload a template**, type the **existing** template code.
+1. Under **Upload a template**, choose the same **Used for** and type the **existing** template code.
 2. Type the **Description** again (what you type replaces the old one; blank clears it).
 3. Choose the new PDF and click **Upload**.
 
-The template's **Version** goes up by 1. Bills already made keep the PDF they were made from. Lenders using
-the template get the new PDF from the next billing run.
+The template's **Version** goes up by 1. Bills and disclosures already made keep the PDF they were made from.
+Lenders using the template get the new PDF from the next night's run.
 
 ## How to check or download a template
 
-The list shows each template's **Description**, **File**, **Version**, how many **Fields** it has, which
+The list shows what each template is **Used for**, its **Description**, **File**, **Version**, how many **Fields** it has, which
 lenders it's **Used by**, and whether it's **Active**. Click **Download** to save a copy of the PDF.
 
 ## How to switch a template off or on
 
-1. Click **Switch off** next to the template. You see *"... switched off. Lenders using it can't be billed
-   until they have an active template."*
+1. Click **Switch off** next to the template. You see *"... switched off. Lenders using it get no bills or
+   disclosures until they have an active template."*
 2. To use it again, click **Switch on**.
 
 ## Field names
 
-The five **required** fields are marked ✔. Fields ending `.Page2` are the same value printed on the
+These are the monthly bill's fields. The five **required** fields are marked ✔. Fields ending `.Page2` are the same value printed on the
 information page; `.Coupon` is the payment coupon.
 
 | Group | Field name | What it prints |
@@ -108,9 +112,36 @@ information page; `.Coupon` is the payment coupon.
 Each loan row has all nine fields for Loan1 to Loan8, for example `Bill.Loans.Loan3.Balance`. Rows for loans
 the bill doesn't have are left blank. Amounts print as $1,234.56, dates as MM/DD/YYYY.
 
+## Repayment disclosure field names
+
+The repayment disclosure (the *Loan Conversion to Repay* letter) has **two pages**: page 1 is the disclosure
+itself, page 2 lists the loans. Its field names start `TILA.`. Required fields are marked ✔. See the
+**Repayment Disclosures** guide for how each figure is worked out.
+
+| Group | Field name | What it prints |
+|-------|-----------|----------------|
+| Page 1 | `TILA.Borrower.Name` ✔, `TILA.Borrower.Id`, `TILA.Borrower.Address` ✔ | Borrower's name, account number and role (e.g. 0000012345-B), address |
+| Page 1 | `TILA.Creditor.Name`, `TILA.Creditor.Address` | Lender's name and address |
+| Page 1 | `TILA.TotalLoanAmount`, `TILA.AmountFinanced` ✔ | Everything owed: principal + unpaid interest + late fees |
+| Page 1 | `TILA.Itemization.AmountPaidToBorrower`, `TILA.Itemization.InitialFinanceCharges` | The principal, and the unpaid interest + late fees |
+| Page 1 | `TILA.InterestRate` | The rate, or "Varies – see page 2" when the loans' rates differ |
+| Page 1 | `TILA.FinanceCharge` ✔, `TILA.TotalOfPayments` ✔, `TILA.APR` ✔ | Interest the payments will charge, all the payments, the APR |
+| Page 1 | `TILA.Rate.Type`, `TILA.Rate.Description` | Fixed / Variable, and a sentence about the rate (and any ACH discount) |
+| Page 1 | `TILA.Fees.Description` | The program's late fee |
+| Schedule | `TILA.Repayment.Row1.NumberOfPayments` ✔, `….AmountOfPayment` ✔, `….BeginningOn` ✔ … `Row6` | e.g. 119 payments of $150.00 beginning 12/01/2026 |
+| Schedule | `TILA.Repayment.PaymentPeriod`, `.LoanTerm`, `.FirstPaymentDate` | "Monthly, due on the 1st of each month", "120 months", the first payment date |
+| Schedule | `TILA.Repayment.AdditionalTerms` | The program's **Additional repayment terms** |
+| Page 2 | `TILA.Borrower.Name.Page2`, `TILA.Borrower.Id.Page2`, `TILA.Borrower.Address.Page2`, `TILA.DisclosureDate.Page2` | Same as page 1, and the date it was made |
+| Loan rows | `TILA.Loans.Loan1.LoanNumber` ✔ … `Loan8`, with `.LoanType`, `.InterestRate`, `.Balance`, `.PastDue`, `.TotalDue` | Each loan: number, program name, rate, principal balance, past due, total due |
+| Page 2 | `TILA.Loans.TotalBalance`, `.TotalPastDue`, `.TotalAmountDue`, `.PaymentDueDate` | All the loans' totals and the next payment due date |
+| Page 2 | `TILA.Loans.AdditionalInformation` | The program's **Additional loan information / notices** |
+| Page 2 | `TILA.Creditor.Phone`, `TILA.Creditor.Website`, `TILA.DocumentId` | Lender's borrower call center phone and website; the disclosure's number, e.g. RD-00000042 |
+
+A disclosure with 9 to 16 loans prints both pages with loans 1–8, then page 2 again with loans 9–16.
+
 ## Good to know
 
-- **Refused uploads:** *"The PDF has fields a bill doesn't fill (check the spelling): ..."* lists the wrong
+- **Refused uploads:** *"The PDF has fields a bill (or the disclosure) doesn't fill (check the spelling): ..."* lists the wrong
   names. *"The PDF needs these fields: ..."* lists missing required ones. Fix the PDF in Acrobat and upload it
   again.
 - **More than 8 loans.** A bill with 9 to 16 loans prints the bill page twice (loans 1–8, then 9–16), then the
@@ -120,5 +151,6 @@ the bill doesn't have are left blank. Amounts print as $1,234.56, dates as MM/DD
 - **Switched-off templates stop bills.** A lender whose template is switched off gets no bills until it has
   an active one. Bills that are due are made on a later night once it's fixed, as long as the due date hasn't
   passed.
-- A template code that belongs to an email or letter template can't be used for a bill template.
+- A template code that's already used for something else (a bill, a disclosure, an email) can't be reused:
+  *"Template ... is already used for something else. Pick another code."*
 - Long values are shrunk to fit their box; addresses and messages wrap onto several lines.

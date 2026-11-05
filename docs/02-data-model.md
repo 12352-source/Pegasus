@@ -128,6 +128,7 @@ Freeform notes staff write about a person: calls, emails, anything worth remembe
 | `Website` | varchar(200) | | ✅ (Q-97) Printed on bills. An `https://` address |
 | `BillReferenceCode` | varchar(30) | | ✅ (Q-97) Printed in the bill's *Reference / Routing Code* box, for example a lockbox or payment processing code |
 | `BillTemplateCode` | varchar(20) FK | | ✅ (Q-97) → CorrespondenceTemplate (a bill template, channel `B`). Needed before the lender's first bill |
+| `DisclosureTemplateCode` | varchar(20) FK | | ✅ (Q-89) → CorrespondenceTemplate (a letter template, channel `L`, using the `TILA.*` field names). Needed before the lender's first [repayment disclosure](#repaymentdisclosure-q-89) |
 | `AchRoutingNumber` | char(9) | | ABA routing number, checksum validated |
 | `AchAccountNumber` | varbinary (encrypted) | | |
 | `AchRateDiscount` | decimal(9,6) | ✔ | Interest-rate reduction for ACH borrowers, e.g. `0.250000` = 0.25%. `0` = no discount |
@@ -201,6 +202,8 @@ effective entry date. HELMS's detail-record "Literal" isn't carried over.
 | `OnTimePaymentPercent` | decimal(9,6) | ✔ | ✅ Share of the scheduled payment that counts as paying a month, e.g. `90.000000` = a payment of at least 90% advances the due date. See [Due date rules](#due-date-rules) |
 | `AchDebitDaysBeforeDue` | tinyint | ✔ | ✅ (R-25) When ACH borrowers are debited: `0` on the due date, or this many days before it (at most 15). Default 0. What happens when that day isn't a banking day is Q-74 |
 | `BillDaysBeforeDue` | tinyint | ✔ | ✅ (Q-97) How many days before each due date its bill is made: 1 to 25. Default 21. See [Monthly bills](#billingstatement-q-97) |
+| `DisclosureRepaymentTerms` | nvarchar(1000) | | ✅ (Q-89) Printed in the repayment disclosure's *Additional repayment terms* box |
+| `DisclosureNotices` | nvarchar(2000) | | ✅ (Q-89) Printed in the repayment disclosure's *Additional loan information / notices* box |
 | `ReportToCreditBureaus` | bit | ✔ | ✅ Whether loans of this type go in the Metro 2 file |
 | `Metro2PortfolioType` | char(1) | | `I` installment. Required when reporting |
 | `Metro2AccountType` | char(2) | | e.g. `12` education loan. Required when reporting |
@@ -340,7 +343,7 @@ Rules enforced by the database: exactly one borrower, at most one cosigner, at m
 | `NumberOfPaymentsLeft` | int | | ✅ (Q-88) How many payments the schedule takes to pay the loan off |
 | `FinalPaymentAmount` | decimal(19,2) | | ✅ (Q-88) The last payment, which can be smaller than the others |
 | `FinalPaymentDueDate` | date | | ✅ (Q-88) When the last payment is due |
-| `DisclosureStatus` | varchar(10) | | ✅ (Q-88) `PENDING` when saved: the nightly letter run sends a Loan Repayment Disclosure and sets `SENT`. Empty on terms saved before 2026-11-04 |
+| `DisclosureStatus` | varchar(10) | | ✅ (Q-88) `PENDING` when saved: the nightly letter run sends a Loan Repayment Disclosure and sets `SENT` (Q-89, [RepaymentDisclosure](#repaymentdisclosure-q-89)). Empty on terms saved before 2026-11-04 |
 
 The last seven columns describe the **whole remaining schedule** (every step, not only this term) as it was
 when this term was saved, so a disclosure prints exactly what was agreed. They're set by the system, never by
@@ -393,7 +396,7 @@ What the staff member sees:
 
 **APR and the disclosure.** When terms are saved, the system also works out the schedule's APR, amount
 financed, finance charge and total of payments, and saves them on the term with `DisclosureStatus = PENDING`.
-The nightly letter run (Phase 7a) sends the **Loan Repayment Disclosure** for every pending term (Q-89). The
+The nightly letter run sends the **Loan Repayment Disclosure** for every pending term (✅ Q-89, see [RepaymentDisclosure](#repaymentdisclosure-q-89)). The
 APR uses the U.S. actuarial method (Regulation Z, Appendix J): the rate, per month, at which the scheduled
 payments add up to the amount financed, with odd days in a first period counted as fractions of a 30-day
 month. *To confirm with Compliance (Q-90).*
@@ -762,6 +765,110 @@ doesn't have are left blank.
 
 ---
 
+## RepaymentDisclosure ✅ (Q-89)
+
+The **Loan Repayment Disclosure** (the *Loan Conversion to Repay* letter, from the staff-made template in
+`docs/samples/LoanConversionToRepayTemplate.pdf`). One covers one borrower's loans with one lender. Never
+changed once made, except its status.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `RepaymentDisclosureId` | int identity PK | ✔ | Printed as the *Document ID*, `RD-` and 8 digits |
+| `PersonId` | int FK | ✔ | The borrower it's addressed to (role `B`) |
+| `LenderId` | int FK | ✔ | |
+| `BillingGroupId` | int FK | | Set when it covers a billing group |
+| `Reason` | varchar(10) | ✔ | `NEW` loans, changed `TERMS`, or a staff `REQUEST` |
+| `RequestedLoanId` | int FK | | `REQUEST` only: the loan staff asked on |
+| `Status` | varchar(10) | ✔ | `REQUESTED` (asked for, made by the next run), `READY` (in the print folder), `PRINTED`, `MAILED`, `HELD` (not put in the folder) |
+| `HeldReason` | nvarchar(200) | | Why it's `HELD`: no address, returned mail, or the print folder couldn't be written |
+| `DisclosureDate` | date | | The business date it was made. Empty while `REQUESTED` |
+| `PersonAddressId` | int FK | | The address it was mailed to |
+| `TemplateCode`, `TemplateVersion` | | | The template used |
+| `AmountPaidToBorrower` | decimal(19,2) | | The loans' principal balance (*Amount paid to you*) |
+| `InitialFinanceCharges` | decimal(19,2) | | Their unpaid interest and late fees |
+| `AmountFinanced` | decimal(19,2) | | The two together: everything owed (also printed as *Total loan amount*) |
+| `FinanceCharge` | decimal(19,2) | | `TotalOfPayments − AmountFinanced` |
+| `TotalOfPayments` | decimal(19,2) | | Every payment left, across the loans |
+| `AnnualPercentageRate` | decimal(9,6) | | The APR of all the loans' payments together |
+| `NumberOfPayments` | int | | Monthly payments in the combined schedule |
+| `FirstPaymentDate`, `FinalPaymentDate` | date | | |
+| `PdfContent` | varbinary(max) | | The filled, flattened PDF, exactly as mailed. Empty while `REQUESTED` |
+
+### RepaymentDisclosureLoan
+
+One row per loan, in the order printed (oldest loan first), with the loan's own figures as of the disclosure
+date: `InterestRate`, `PrincipalBalance`, `InterestAndFees`, `AmountPastDue`, `TotalDue` and `PaymentDueDate`
+(for the next payment due on or after the disclosure date, worked out as on a bill), and the loan's own
+`AmountFinanced`, `FinanceCharge`, `TotalOfPayments` and `AnnualPercentageRate`. Unique on
+(`RepaymentDisclosureId`, `LoanId`).
+
+### The disclosure run
+
+A nightly job (`Sls.Jobs.Letters`, at 01:30 on helmsdev02, after the interest run), for **today** in the
+business time zone:
+
+1. **What's waiting** (✅ Q-89):
+   - every staff request (`REQUESTED`);
+   - every active loan with a payment term whose `DisclosureStatus` is `PENDING`. Terms are marked `PENDING`
+     whenever they're saved: by a loan load or Loan Entry (a **new loan**), or on the Payment Terms page
+     (**changed terms**).
+2. **Which loans share one** (✅ Q-89, "one per loan group"):
+   - A loan in a **billing group**: one disclosure for the group's active loans, whichever loan's terms changed.
+     A staff request on a grouped loan covers the group too.
+   - **New loans** not in a group: those for the same borrower and lender waiting in the same run (normally the
+     same day's loads) share one, up to 16.
+   - Other loans not in a group: one each.
+   - A loan is "new" when it's never been on a disclosure. Every loan in a `NEW` disclosure is new.
+3. **The figures.** Each loan's terms are played forward by the payoff check, as of the disclosure date (see
+   [Payment schedule and payoff check](#payment-schedule-and-payoff-check-q-88)). ✅ (Q-89) For several loans,
+   page 1 is **combined**: amounts are added up; the APR is worked out on all the loans' payments together
+   (same method, Q-90); the interest rate prints if every loan has it, otherwise *Varies – see page 2*.
+   Because it's worked out on the night, the amount financed can differ from the term's saved figures by a
+   day's interest.
+4. **The schedule table** (6 lines): the loans' payments are added up month by month, and months in a row with
+   the same total make one line (*so many payments of $X beginning on <date>*). When a loan pays off, the amount
+   steps down. More than 6 lines: the 6th covers the rest, with the range of amounts.
+5. **Text written by the system:** the rate type and description (fixed; or variable, following its rate
+   schedule, assuming today's rate stays; any ACH discount), the program's late fee, the payment period
+   (*Monthly, due on the 1st of each month*) and loan term (months from the first payment to the last). The
+   program's `DisclosureRepaymentTerms` and `DisclosureNotices` fill the two free-text boxes; several programs'
+   texts are each printed once.
+6. **Address and delivery** (✅ Q-89): mailed to the **borrower** only, at the primary address, written to the
+   print folder (setting `Letters:PrintFolder`) as `<date>_<lender code>_<account number>_RD-<id>.pdf`. Returned
+   mail or no address: kept but `HELD`, as bills are (Q-98). Email comes with Phase 7.
+7. **Afterwards** the loans' `PENDING` terms are marked `SENT`, in the same transaction as the disclosure.
+8. **What stops a disclosure:** the lender has no disclosure template, the template is inactive, or a loan's
+   terms no longer pay it off (for example after late fees). The job lists each; nothing is marked `SENT`, so it's
+   tried again each night. Fixing a loan's terms saves a new `PENDING` term.
+9. More than 8 loans: both pages with loans 1–8, then page 2 again with loans 9–16.
+
+**Staff requests** (✅ Q-68, Q-70, Q-71): on the Loans page, Payment terms tab, staff with *Repayment Disclosure ›
+Add new records* ask for one. It's saved as `REQUESTED` and made by that night's run (not straight away).
+A second request for the same loan or group before then is refused. A held disclosure is sent again by asking
+for a new one after fixing the address.
+
+**Itemization** (✅ Q-89): *Amount paid to you* = principal, *Initial finance charges* = unpaid interest +
+late fees, *Amount financed* = both. *To confirm with Compliance along with the APR method (Q-90).*
+
+### Repayment disclosure template fields
+
+Page 1: `TILA.Borrower.Name` ✔, `TILA.Borrower.Id` (account number and role, e.g. `0000012345-B`),
+`TILA.Borrower.Address` ✔, `TILA.Creditor.Name`, `TILA.Creditor.Address` (the lender's address, or its payment
+address), `TILA.TotalLoanAmount`, `TILA.InterestRate`, `TILA.FinanceCharge` ✔, `TILA.TotalOfPayments` ✔,
+`TILA.Itemization.AmountPaidToBorrower`, `TILA.Itemization.InitialFinanceCharges`, `TILA.AmountFinanced` ✔,
+`TILA.Rate.Type`, `TILA.APR` ✔ (3 decimals), `TILA.Rate.Description`, `TILA.Fees.Description`,
+`TILA.Repayment.Row1`–`Row6` `.NumberOfPayments` / `.AmountOfPayment` / `.BeginningOn` (Row1 ✔),
+`TILA.Repayment.PaymentPeriod`, `.LoanTerm`, `.FirstPaymentDate`, `.AdditionalTerms`.
+
+Page 2: `TILA.Borrower.Name.Page2`, `TILA.Borrower.Id.Page2`, `TILA.DisclosureDate.Page2`,
+`TILA.Borrower.Address.Page2`, `TILA.Loans.Loan1`–`Loan8` `.LoanNumber` (Loan1 ✔) / `.LoanType` (program name) /
+`.InterestRate` / `.Balance` (principal) / `.PastDue` / `.TotalDue`, `TILA.Loans.TotalBalance`, `.TotalPastDue`,
+`.TotalAmountDue`, `.PaymentDueDate`, `.AdditionalInformation`, `TILA.Creditor.Phone`, `TILA.Creditor.Website`,
+`TILA.DocumentId`. ✔ = required. Other names are refused on upload.
+
+
+---
+
 ## LoanDailyInterest ✅ (Q-60)
 
 One row per loan per day of interest: how that day's interest was worked out. Written by the nightly accrual
@@ -1001,7 +1108,7 @@ The emails and letters that late-schedule steps point to through `TemplateCode`.
 | Column | Type | Required | Notes |
 |--------|------|----------|-------|
 | `TemplateCode` | varchar(20) PK | ✔ | |
-| `Channel` | char(1) | ✔ | `E` email, `L` letter, ✅ (Q-97) `B` monthly bill (uses the `Bill.*` field names, see [Bill template fields](#bill-template-fields)) |
+| `Channel` | char(1) | ✔ | `E` email, `L` letter, ✅ (Q-89) a letter whose fields are `TILA.*` is the [repayment disclosure](#repaymentdisclosure-q-89), ✅ (Q-97) `B` monthly bill (uses the `Bill.*` field names, see [Bill template fields](#bill-template-fields)) |
 | `Description` | nvarchar(200) | | |
 | `Subject` | nvarchar(200) | | Email only |
 | `Body` | nvarchar(max) | | Email only. Text with merge fields such as `{AccountNumber}`, `{LoanNumber}`, `{RoleCode}`, `{FirstName}`, `{NextPaymentDueDate}`, `{AmountPastDue}` |

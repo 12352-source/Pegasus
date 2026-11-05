@@ -23,6 +23,7 @@ public static partial class FieldCatalog
     public const string CashNonCashPage = "Cash / Non-Cash Report";
     public const string BillingGroupsPage = "Billing Groups";
     public const string BillingStatementsPage = "Billing Statements";
+    public const string RepaymentDisclosuresPage = "Repayment Disclosures";
 
     /// <summary>Only administrators can change these; they are not on the permission grid.</summary>
     public static readonly IReadOnlySet<string> AdminEntities = new HashSet<string>
@@ -60,6 +61,9 @@ public static partial class FieldCatalog
         (typeof(BillingStatement), BillingStatementsPage, Kind.AppendOnly),
         (typeof(BillingStatementLoan), BillingStatementsPage, Kind.SystemMaintained),
         (typeof(BillMessage), "Bill Messages", Kind.Editable),
+        // Q-89: made by the nightly letter run; Add new records = asking for one. Only the print status changes.
+        (typeof(RepaymentDisclosure), RepaymentDisclosuresPage, Kind.AppendOnly),
+        (typeof(RepaymentDisclosureLoan), RepaymentDisclosuresPage, Kind.SystemMaintained),
         (typeof(LoanDailyInterest), "Loans", Kind.SystemMaintained),
         (typeof(LoanDelinquencyAction), "Delinquency Actions", Kind.SystemMaintained),
         (typeof(LoanCreditReportHistory), "Credit Report History", Kind.SystemMaintained),
@@ -84,6 +88,7 @@ public static partial class FieldCatalog
         new(nameof(LoanDelinquencyAction), nameof(LoanDelinquencyAction.Notes)),
         new(nameof(GeneratedLetter), nameof(GeneratedLetter.PrintStatus)),        // marking letters printed / mailed
         new(nameof(BillingStatement), nameof(BillingStatement.PrintStatus)),      // marking bills printed / mailed (Q-97)
+        new(nameof(RepaymentDisclosure), nameof(RepaymentDisclosure.Status)),     // marking disclosures printed / mailed (Q-89)
         new(nameof(CashNonCashAdvice), nameof(CashNonCashAdvice.Status)),         // marking an advice reviewed
         new(nameof(CashNonCashAdvice), nameof(CashNonCashAdvice.ReviewNote)),
     ];

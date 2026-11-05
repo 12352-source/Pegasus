@@ -307,14 +307,23 @@ else
                             <FieldBox Field="@nameof(Lender.BillTemplateCode)" Label="Bill template">
                                 <select @bind="_lender.BillTemplateCode" disabled="@context">
                                     <option value="">None (no bills yet)</option>
-                                    @foreach (var t in _billTemplates)
+                                    @foreach (var t in _billTemplates.Where(t => t.Use == Sls.Application.Billing.TemplateUse.Bill))
+                                    {
+                                        <option value="@t.TemplateCode">@t.TemplateCode@(t.Description is null ? "" : $" — {t.Description}")@(t.IsActive ? "" : " (inactive)")</option>
+                                    }
+                                </select>
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.DisclosureTemplateCode)" Label="Repayment disclosure template" Hint="Sent for new loans and changed terms">
+                                <select @bind="_lender.DisclosureTemplateCode" disabled="@context">
+                                    <option value="">None (no disclosures yet)</option>
+                                    @foreach (var t in _billTemplates.Where(t => t.Use == Sls.Application.Billing.TemplateUse.RepaymentDisclosure))
                                     {
                                         <option value="@t.TemplateCode">@t.TemplateCode@(t.Description is null ? "" : $" — {t.Description}")@(t.IsActive ? "" : " (inactive)")</option>
                                     }
                                 </select>
                             </FieldBox>
                         </div>
-                        <p class="hint">Bill templates are uploaded on the <a href="bill-templates">Bill Templates</a> page.</p>
+                        <p class="hint">Templates are uploaded on the <a href="bill-templates">Bill and Letter Templates</a> page.</p>
                     }
                     else
                     {

@@ -38,6 +38,11 @@ public class LoanProgram : AuditableEntity
     /// <summary>How many days before each due date its monthly bill is made (Q-97): 1 to 25.</summary>
     public byte BillDaysBeforeDue { get; set; } = BillRules.DefaultBillDaysBeforeDue;
 
+    /// <summary>Printed in the repayment disclosure's "Additional repayment terms" box (Q-89).</summary>
+    public string? DisclosureRepaymentTerms { get; set; }
+    /// <summary>Printed in the repayment disclosure's "Additional loan information / notices" box (Q-89).</summary>
+    public string? DisclosureNotices { get; set; }
+
     public bool ReportToCreditBureaus { get; set; }
     public string? Metro2PortfolioType { get; set; }
     public string? Metro2AccountType { get; set; }

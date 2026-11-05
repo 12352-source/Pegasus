@@ -49,6 +49,8 @@ public class SlsDbContext(DbContextOptions<SlsDbContext> options) : DbContext(op
     public DbSet<BillingStatement> BillingStatements => Set<BillingStatement>();
     public DbSet<BillingStatementLoan> BillingStatementLoans => Set<BillingStatementLoan>();
     public DbSet<BillMessage> BillMessages => Set<BillMessage>();
+    public DbSet<RepaymentDisclosure> RepaymentDisclosures => Set<RepaymentDisclosure>();
+    public DbSet<RepaymentDisclosureLoan> RepaymentDisclosureLoans => Set<RepaymentDisclosureLoan>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

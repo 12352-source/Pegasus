@@ -64,3 +64,6 @@ on its due date, no new late fees, and today's rate (including any ACH discount)
 - A loan in a **billing group** must keep the group's due day. Terms that would move it are refused, with a note to
   take it out of the group first.
 - The **Disclosure** column shows the term's APR and whether its repayment disclosure is **to be sent** or **sent**.
+  The nightly letter run sends it; for a loan in a billing group the disclosure covers the whole group. The
+  letter's figures are worked out again on the night it's made, so its amount financed can differ from the
+  term's by a day's interest. See the **Repayment Disclosures** guide.
