@@ -123,7 +123,11 @@ Freeform notes staff write about a person: calls, emails, anything worth remembe
 | `LenderName` | nvarchar(100) | ✔ | |
 | `CountryCode` … `PostalCode` | — | | Same address columns as PersonAddress (lines 1–3, city, state/province, postal code) |
 | `StaffContactPhone` | varchar(20) | | Contact phone for lending staff |
-| `BorrowerCallCenterPhone` | varchar(20) | | |
+| `BorrowerCallCenterPhone` | varchar(20) | | Printed on bills as the customer service phone |
+| `PaymentAddressLine1` … `PaymentPostalCode` | — | | ✅ (Q-97) Where borrowers mail payments, printed on bills. Same address columns (country, lines 1–3, city, state/province, postal code). Needed before the lender's first bill |
+| `Website` | varchar(200) | | ✅ (Q-97) Printed on bills. An `https://` address |
+| `BillReferenceCode` | varchar(30) | | ✅ (Q-97) Printed in the bill's *Reference / Routing Code* box, for example a lockbox or payment processing code |
+| `BillTemplateCode` | varchar(20) FK | | ✅ (Q-97) → CorrespondenceTemplate (a bill template, channel `B`). Needed before the lender's first bill |
 | `AchRoutingNumber` | char(9) | | ABA routing number, checksum validated |
 | `AchAccountNumber` | varbinary (encrypted) | | |
 | `AchRateDiscount` | decimal(9,6) | ✔ | Interest-rate reduction for ACH borrowers, e.g. `0.250000` = 0.25%. `0` = no discount |
@@ -196,6 +200,7 @@ effective entry date. HELMS's detail-record "Literal" isn't carried over.
 | `LateFeeMaximum` | decimal(19,2) | | ✅ The fee is never more than this. Must be ≥ minimum |
 | `OnTimePaymentPercent` | decimal(9,6) | ✔ | ✅ Share of the scheduled payment that counts as paying a month, e.g. `90.000000` = a payment of at least 90% advances the due date. See [Due date rules](#due-date-rules) |
 | `AchDebitDaysBeforeDue` | tinyint | ✔ | ✅ (R-25) When ACH borrowers are debited: `0` on the due date, or this many days before it (at most 15). Default 0. What happens when that day isn't a banking day is Q-74 |
+| `BillDaysBeforeDue` | tinyint | ✔ | ✅ (Q-97) How many days before each due date its bill is made: 1 to 25. Default 21. See [Monthly bills](#billingstatement-q-97) |
 | `ReportToCreditBureaus` | bit | ✔ | ✅ Whether loans of this type go in the Metro 2 file |
 | `Metro2PortfolioType` | char(1) | | `I` installment. Required when reporting |
 | `Metro2AccountType` | char(2) | | e.g. `12` education loan. Required when reporting |
@@ -296,6 +301,7 @@ are saved together, so ending the current rate and adding the next one is a sing
 | `AchRoutingNumber` | char(9) | | Required when `PaymentMethod = A` |
 | `AchAccountNumber` | varbinary (encrypted) | | Required when `PaymentMethod = A` |
 | `AchRateDiscountApplied` | decimal(9,6) | ✔ | ✅ The ACH discount taken off `CurrentInterestRate` when the borrower signed up for ACH (Q-13). Put back, and reset to 0, when they leave ACH. Default 0 |
+| `BillingGroupId` | int FK | | ✅ (Q-96) → BillingGroup. Empty = billed on its own. While set, the loan's `PaymentMethod` and ACH details come from the group (see [Billing groups](#billinggroup-q-96)) |
 
 The standard columns (`CreatedAtUtc`, `UpdatedAtUtc`, `UpdatedByUserId`) cover "date created", "date last
 updated" and "id of user that last updated loan".
@@ -417,6 +423,7 @@ month. *To confirm with Compliance (Q-90).*
 | `ApplicationCode` | varchar(10) FK | | ✅ (Q-91) → PaymentApplicationCode. Empty = standard |
 | `ApplicationMethod` | varchar(10) | ✔ | ✅ (Q-91) Copied from the code when posted: `STANDARD`, `PRINCIPAL`, `INTEREST` or `LATEFEE`. Default `STANDARD` |
 | `AdvancesDueDate` | bit | ✔ | ✅ (Q-91) Copied from the code when posted. Default yes |
+| `GroupPaymentId` | int FK | | ✅ (Q-96) → GroupPayment. Set when this payment is one loan's piece of a billing group payment |
 
 The payment keeps its own copy of the method and the due date flag, so it's reapplied exactly the same way
 after a backdated payment or a reversal, even if the code is changed later.
@@ -495,6 +502,263 @@ Worked example: scheduled $100.00, on-time 90%, so the threshold is $90.00.
 | $50.00 | $50 | $100 | 1 | $0 | 1 | Jun 1 | $0 |
 | $190.00 | $0 | $190 | 1 | $90 (≥ 90) | 2 | Aug 1 | $0 |
 | $300.00 | $0 | $300 | 3 | $0 | 3 | Nov 1 | $0 |
+
+---
+
+## BillingGroup ✅ (Q-96)
+
+Loans billed together, so a borrower with several loans pays once (one ACH debit, or one check) and the
+money is split across the loans.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `BillingGroupId` | int identity PK | ✔ | Shown to staff as the group number |
+| `PersonId` | int FK | ✔ | The borrower. Every loan in the group has this person as its borrower (`LoanParty.Role = B`) |
+| `LenderId` | int FK | ✔ | Every loan in the group belongs to this lender. One lender, because each lender has its own ACH file |
+| `PaymentDueDay` | tinyint | ✔ | 1–28. Every loan in the group has this due day |
+| `PaymentMethod` | char(1) | ✔ | `A` ACH, `P` Paper bill |
+| `AchRoutingNumber` | char(9) | | Required when `PaymentMethod = A` |
+| `AchAccountNumber` | varbinary (encrypted) | | Required when `PaymentMethod = A`. Masked like every bank account number |
+| `Description` | nvarchar(100) | | Optional note for staff |
+
+### Joining and leaving a group
+
+- **To join**, a loan must be `ACTIVE`, not already in a group, have the group's borrower and lender, and
+  have the group's due day (`PaymentDueDay`). A loan on another day has its terms changed first (Payment
+  Terms page, through the payoff check), then joins.
+- The loans' programs must also have the same ACH pull day (`AchDebitDaysBeforeDue`), so the whole group is
+  debited on one date, and the same bill day (`BillDaysBeforeDue`), so the group gets one bill.
+- ✅ (Q-98) A group holds **at most 16 loans**: two bill pages of 8 (see [Bill template fields](#bill-template-fields)).
+- While a loan is in a group, terms that would change its due day are refused. Staff take it out of the group
+  first.
+- **Payment method and bank account.** While a loan is in a group, its `PaymentMethod`, `AchRoutingNumber` and
+  `AchAccountNumber` are copied from the group, and the system keeps them in step; they can't be edited on the
+  loan. When the group's method changes, each loan gains or loses its ACH rate discount exactly as a loan on
+  its own does (Q-13). A loan joining a group that's on ACH is signed up for ACH; one leaving keeps the method
+  and bank account it had, and can then be changed on its own.
+- **Starting a group.** A group is started from one of the borrower's loans: it takes that loan's borrower,
+  lender, due day, payment method and bank details, so nothing about the loan changes. Its borrower, lender and
+  due day are then fixed.
+- **Leaving.** Staff can take a loan out at any time. A loan that's paid off or closed stays listed in its group
+  but is no longer billed or paid with it, and doesn't count toward the 16. If the payoff is reversed, it's back
+  in the group's bills and payments by itself. A group with no active loans stays on file (its payments point to
+  it) but can't receive payments.
+
+### GroupPayment ✅ (Q-96)
+
+One payment made to a billing group: the single amount the borrower paid. Each loan's piece is an ordinary
+`Payment` row pointing back to it.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `GroupPaymentId` | int identity PK | ✔ | |
+| `BillingGroupId` | int FK | ✔ | |
+| `TotalAmount` | decimal(19,2) | ✔ | What the borrower paid. Always equals the total of its pieces |
+| `EffectiveDate` | date | ✔ | Copied to every piece |
+| `ProcessedDate` | date | ✔ | |
+| `PaymentSource` | char(1) | ✔ | `A` ACH, `C` Check, `O` Other. Copied to every piece |
+| `ApplicationCode` | varchar(10) FK | | → PaymentApplicationCode. Copied to every piece. Empty = standard |
+| `IsReversed` | bit | ✔ | Reversing the group payment reverses every piece |
+| `AchReturnCode` | char(3) | | For a returned ACH debit, as on Payment |
+
+### How a group payment is split
+
+1. **The loans:** the group's loans that are `ACTIVE` on the effective date.
+2. **Each loan's scheduled payment** is the same figure the due date rules use: the amount due on the loan's
+   next due date (the term that date falls in).
+3. **Each share** = payment × (loan's scheduled payment ÷ total of the loans' scheduled payments), rounded
+   **down** to the cent. The cents left over go to the loan with the **largest scheduled payment** (a tie goes
+   to the loan opened first, then the lowest loan number).
+4. **A share bigger than the loan can take** (its payoff on the effective date, or for a single-balance
+   payment code, that balance) is cut to that amount, and the rest is split over the other loans by step 3,
+   repeated until it all fits. A payment bigger than the **whole group's payoff** is refused, as for one loan
+   (Q-63).
+5. **Each piece is posted** as a normal payment on its loan: interest → late fees → principal (or as its code
+   says), its own due date rules, its own journal rows. Each loan's due date moves only by its own piece.
+6. **Reversing** reverses the group payment and every piece together. A piece can't be reversed on its own.
+   An ACH return reverses the whole group payment with its return code.
+7. **Backdating and reapplying** keep each piece's amount: the split isn't worked out again, just as later
+   payments keep their amounts on a single loan.
+8. A loan that's behind still gets only its proportional share. Staff see the split before posting and can
+   still post to one loan on its own (for example to catch up a loan that's behind).
+
+Example: Loan A's scheduled payment is $100.00 and Loan B's is $50.00, so the group's total is $150.00.
+
+| Payment | Loan A (2/3) | Loan B (1/3) | Notes |
+|---------|--------------|--------------|-------|
+| $150.00 | $100.00 | $50.00 | |
+| $90.00 | $60.00 | $30.00 | |
+| $100.00 | $66.67 | $33.33 | $66.66 + $33.33 = $99.99; the leftover cent goes to A, the larger payment |
+| $150.00, B's payoff is $20.00 | $130.00 | $20.00 | B's $50.00 share is cut to its payoff; the $30.00 left goes to A. B becomes PAIDOFF and leaves the group |
+
+---
+
+## BillingStatement ✅ (Q-97)
+
+One monthly bill: a billing group's loans, or one loan on its own, for one due date. Never changed once made;
+a correction is a new bill (below).
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `BillingStatementId` | int identity PK | ✔ | |
+| `PersonId` | int FK | ✔ | The borrower it's addressed to (role `B`) |
+| `LenderId` | int FK | ✔ | |
+| `BillingGroupId` | int FK | | Set when it's a group's bill |
+| `DueDate` | date | ✔ | The due date it bills for (*Date Due*) |
+| `BilledDate` | date | ✔ | The business date it was made (*Date Billed*) |
+| `PeriodStartDate` | date | ✔ | The day after the previous bill's `BilledDate` for any of these loans (the first bill: the earliest loan open date; no payments are on file before a loan is loaded). The payment summary covers this date through `BilledDate` |
+| `BillType` | char(1) | ✔ | `A` automatic debit (ACH), `P` paper bill: the payment method on the billed date |
+| `AmountPastDue` | decimal(19,2) | ✔ | Totals of the loans' rows below |
+| `CurrentDue` | decimal(19,2) | ✔ | |
+| `LateFeesDue` | decimal(19,2) | ✔ | |
+| `TotalDue` | decimal(19,2) | ✔ | `AmountPastDue + CurrentDue + LateFeesDue` |
+| `PaymentsReceived` | decimal(19,2) | ✔ | Payment summary for the period: the total of payments posted |
+| `PrincipalPaid`, `InterestPaid`, `FeesPaid` | decimal(19,2) | ✔ | How those payments were split |
+| `LastPaymentDate` | date | | The latest effective date among those payments. Empty if none |
+| `AchDebitDate` | date | | `A` only: when the debit will be taken (due date − the program's ACH pull days) |
+| `PersonAddressId` | int FK | | The address it was mailed to. Empty if the borrower has no usable address |
+| `BillMessageId` | int FK | | The message printed, if any |
+| `TemplateCode`, `TemplateVersion` | | ✔ | The bill template used |
+| `PdfContent` | varbinary(max) | ✔ | The filled, flattened PDF, exactly as mailed |
+| `PrintStatus` | varchar(10) | ✔ | `READY` (in the print folder), `PRINTED`, `MAILED`, `HELD` (not put in the folder, see below) or `REPLACED` (re-made) |
+| `HeldReason` | nvarchar(200) | | Why it's `HELD`: no address, returned mail, or the print folder couldn't be written |
+| `ReplacesBillingStatementId` | int FK | | Set on a bill re-made by staff; the old one is marked `REPLACED` |
+
+### BillingStatementLoan
+
+One row per loan on a bill, in the order printed. Unique on (`LoanId`, `DueDate`), so a loan is never
+billed twice for one due date (a re-made bill takes the place of the old one's rows).
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `BillingStatementLoanId` | int identity PK | ✔ | |
+| `BillingStatementId` | int FK | ✔ | |
+| `LoanId` | int FK | ✔ | |
+| `DueDate` | date | | Copied from the bill, for the unique rule. Emptied when the bill is replaced, so the re-made bill's row takes its place |
+| `Sequence` | tinyint | ✔ | 1–16, the order printed: loan open date, then loan number. 1–8 go on the first bill page, 9–16 on the second |
+| `Installment` | decimal(19,2) | ✔ | The scheduled payment for the due date (the term it falls in) |
+| `AmountPastDue`, `CurrentDue`, `LateFeesDue`, `TotalDue` | decimal(19,2) | ✔ | This loan's figures (below) |
+| `InterestRate` | decimal(9,6) | ✔ | `CurrentInterestRate` on the billed date |
+| `PrincipalBalance`, `InterestAccrued` | decimal(19,2) | ✔ | On the billed date (interest rounded half up to cents) |
+| `PrincipalPaid`, `InterestPaid`, `FeesPaid`, `PaymentsReceived` | decimal(19,2) | ✔ | This loan's share of the payment summary |
+| `NextPaymentDueDate` | date | ✔ | The loan's next due date on the billed date |
+
+### BillMessage
+
+Messages printed in the bill's *Account Messages* box.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `BillMessageId` | int identity PK | ✔ | |
+| `LenderId` | int FK | ✔ | |
+| `LoanTypeCode` | varchar(10) FK | | Empty = all the lender's programs |
+| `Title` | nvarchar(100) | ✔ | |
+| `Body` | nvarchar(1000) | ✔ | Plain text |
+| `StartDate` | date | ✔ | Printed on bills made from this date… |
+| `EndDate` | date | | …through this date. Empty = until changed |
+
+The bill has room for one message. When several cover a bill's date, the one for the bill's program wins over
+a lender-wide one, then the newest start date. A group's loans can be on different programs: a program
+message is used only if it covers every loan on the bill.
+
+### The billing run
+
+A nightly job (`Sls.Jobs.Billing`, at 01:00 on helmsdev02, after the interest run), for **today** in the business
+time zone (`BilledDate`):
+
+1. **Which due date.** For each `ACTIVE` loan, the bill's due date is the loan's first schedule date (the
+   payment schedule, Q-88) after the billed date. Its bill is due to be made on `DueDate − BillDaysBeforeDue`.
+   A loan in a group is billed with its group; its group's loans share the due day and bill day.
+2. **Catch-up.** A bill is made for every due date whose bill day has come and that has no bill yet, as long
+   as the due date hasn't passed. So a missed night is caught up, and a loan loaded late in the month gets its
+   first bill the next night. Running the job twice makes nothing new.
+3. **Each loan's figures** on the billed date (*S* = the installment for the due date):
+   - Behind (`NextPaymentDueDate` before the due date): past due = the scheduled payments of every due date
+     from `NextPaymentDueDate` up to the bill's due date, less `PartialPaymentAmount`, current = *S*. (Worked out
+     from the schedule, the same rule as `AmountPastDue`, so it doesn't wait for the nightly delinquency job.)
+   - Due on that date (`NextPaymentDueDate` = the due date): past due = 0, current = *S* −
+     `PartialPaymentAmount`, never below 0.
+   - Paid ahead (`NextPaymentDueDate` after the due date): past due = 0, current = 0. ✅ Still billed.
+   - Late fees due = late fees charged − paid − waived (waivers come with Phase 7).
+   - Total due = past due + current + late fees due (✅ Q-97).
+4. **Payment summary** = the bill's loans' payments **processed** from `PeriodStartDate` through `BilledDate`,
+   leaving out reversed ones.
+5. **ACH bills** show the debit instead of asking for a check: *"Your payment of $X will be debited from your
+   account ending 1234 on <date>. Please do not send a payment."* Only the last 4 digits are printed. The
+   coupon's payment amount says `AUTOMATIC DEBIT`. *$X is the bill's total due. ⚠ The ACH file builder (Phase 7b)
+   must debit the same amount; whether a debit includes past-due amounts and late fees is part of Q-75 / Q-76.*
+   A bill with nothing due says instead: *"No payment is due this month. Your next payment of $X is due <date>."*
+6. **Address.** The borrower's primary address. ✅ (Q-98) If it's marked returned mail, or there isn't one,
+   the bill is still made and kept but `HELD` (not put in the print folder) and a staff call is queued, as for
+   letters (Q-33). *Until the call queue is built (Phase 7), held bills are the work list: the Billing
+   Statements page, print status `HELD`.*
+7. Each bill is filled from the lender's bill template, flattened, saved, and written to the print folder
+   (Q-48, setting `Billing:PrintFolder`) as `<billed date>_<lender code>_<account number>_<bill id>.pdf`. If the
+   folder can't be written, the bill is `HELD` with the reason. With no folder set (development), bills are kept
+   in the database only.
+8. **What stops a bill:** the lender has no bill template or payment address, the template is inactive, or a
+   bill of 9–16 loans uses a template without the page-number fields. The job lists each one and makes the bill
+   on a later night once it's fixed (if its due date hasn't passed).
+
+**Re-making a bill.** Staff can re-make one bill (for example after a returned address is fixed, or a
+payment was posted to the wrong loan): it's worked out again as of today, gets a new id, and the old one is
+marked replaced. Old bills are never deleted. It's for the same loans and due date, and is written to the print
+folder like any other.
+
+**Filling the PDF.** Each field's value is drawn into its box (shrunk to fit a narrow box, wrapped onto several
+lines for addresses and messages), then the form fields are removed, so the bill is flat and can't be edited.
+US phone numbers print as (512) 555-0100.
+
+### Bill template fields
+
+The template is a hot-fielded PDF like a letter ([docs/samples/InstallmentBillTemplate.pdf](samples/InstallmentBillTemplate.pdf)),
+saved as a CorrespondenceTemplate with channel `B` (bill). On upload, field names that aren't in this list are
+rejected. Amounts print as `$1,234.56`, dates as `MM/DD/YYYY`, rates as `5.125%`. Rows for loans the bill
+doesn't have are left blank.
+
+**Pages** ✅ (Q-98). The template has two pages: the **bill page** (summary, 8 loan rows, coupon) and the
+**information page** (messages and contact details).
+- Up to 8 loans: the bill page, then the information page: *page 1 of 2, 2 of 2*.
+- 9 to 16 loans: the bill page filled twice, then the information page: *page 1 of 3* (loans 1–8),
+  *2 of 3* (loans 9–16), *3 of 3*. The second bill page repeats the header and the summary. Its coupon says
+  `SEE PAGE 1` and is otherwise left blank, so a borrower can't send two coupons for one payment.
+- Each copy is filled and flattened on its own, then the pages are put together, so the two copies' fields
+  don't clash.
+- The page numbers are fields, `Bill.Statement.PageNumber` and `Bill.Statement.PageNumber.Page2`, filled
+  with `PAGE 1 OF 2` and so on. ⚠ The sample template prints *PAGE 1 OF 2* as fixed text; the template needs
+  those two fields before a bill with more than 8 loans can be made. A template without them still works for
+  bills of up to 8 loans.
+
+| Field | Value |
+|-------|-------|
+| `Bill.Statement.PageNumber`, `….Page2` | `PAGE n OF m` (above) |
+| `Bill.Customer.Name`, `….Page2` | The borrower's name: first, middle initial, last, generation (Jr, Sr, II…) |
+| `Bill.Account.Number`, `….Coupon`, `….Page2` | The borrower's account number and role code, e.g. `0000012345-B` |
+| `Bill.Statement.DateBilled`, `….Page2` | `BilledDate` |
+| `Bill.Statement.DateDue`, `….Coupon`, `….Page2` | `DueDate` |
+| `Bill.Summary.LastPaymentDate` | `LastPaymentDate` (blank if none) |
+| `Bill.Summary.PrincipalPaid`, `.InterestPaid`, `.FeesPaid`, `.PaymentsReceived` | The payment summary since the previous bill |
+| `Bill.Summary.BillType` | `AUTOMATIC DEBIT` or `PAPER BILL` |
+| `Bill.Summary.AmountPastDue`, `.CurrentDue`, `.LateFees` | The bill's totals |
+| `Bill.Summary.PrincipalInterestDue` | `AmountPastDue + CurrentDue` |
+| `Bill.Summary.TotalAmountDue` | `TotalDue` |
+| `Bill.Loans.Loan1` … `Loan8` `.LoanNumber` | The loan number (*LN NBR*) |
+| `….Program` | The loan program's name |
+| `….Status` | The loan status, e.g. `ACTIVE` |
+| `….Owner` | The lender's name |
+| `….MonthlyInstallment` | `Installment` |
+| `….InterestRate` | `InterestRate` |
+| `….Balance` | `PrincipalBalance` |
+| `….AmountPastDue`, `….TotalAmountDue` | The loan's past due and total due |
+| `Bill.Payment.PaymentAmount` | Blank on a paper bill (the borrower writes it in); `AUTOMATIC DEBIT` on an ACH bill |
+| `Bill.Customer.MailingAddress` | The borrower's address, one line per address line |
+| `Bill.Payment.MailingAddress` | The lender's payment mailing address |
+| `Bill.Messages.Title`, `.Body` | The bill message (blank if none) |
+| `Bill.Servicer.Phone` | Lender `BorrowerCallCenterPhone` |
+| `Bill.Servicer.Website` | Lender `Website` |
+| `Bill.Payment.RoutingCode` | Lender `BillReferenceCode` |
+| `Bill.Messages.AdditionalInstructions` | ACH bills: the debit sentence (step 5). Paid ahead: *"No payment is due this month. Your next payment of $X is due <date>."* Otherwise blank |
+
 
 ---
 
@@ -737,7 +1001,7 @@ The emails and letters that late-schedule steps point to through `TemplateCode`.
 | Column | Type | Required | Notes |
 |--------|------|----------|-------|
 | `TemplateCode` | varchar(20) PK | ✔ | |
-| `Channel` | char(1) | ✔ | `E` email, `L` letter |
+| `Channel` | char(1) | ✔ | `E` email, `L` letter, ✅ (Q-97) `B` monthly bill (uses the `Bill.*` field names, see [Bill template fields](#bill-template-fields)) |
 | `Description` | nvarchar(200) | | |
 | `Subject` | nvarchar(200) | | Email only |
 | `Body` | nvarchar(max) | | Email only. Text with merge fields such as `{AccountNumber}`, `{LoanNumber}`, `{RoleCode}`, `{FirstName}`, `{NextPaymentDueDate}`, `{AmountPastDue}` |
@@ -891,3 +1155,10 @@ Lender 1──* LoanProgram 1──* LoanProgramDelinquencyStep
   │        1──* PersonNote *──0..1 Loan                                     │
   └──────────────────────────────────1──*  Metro2File  1──*─────────────────┘
 ```
+
+Billing groups (Q-96): `Person 1──* BillingGroup *──1 Lender`, `BillingGroup 1──* Loan` (optional on the
+loan), `BillingGroup 1──* GroupPayment 1──* Payment` (optional on the payment).
+
+Monthly bills (Q-97): `Person 1──* BillingStatement 1──* BillingStatementLoan *──1 Loan`,
+`BillingStatement *──0..1 BillingGroup`, `Lender 1──* BillMessage`, `Lender *──0..1 CorrespondenceTemplate`
+(the bill template).

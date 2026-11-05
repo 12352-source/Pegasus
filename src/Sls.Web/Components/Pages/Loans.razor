@@ -218,6 +218,11 @@ else
                 }
                 else if (_tab == AchTab)
                 {
+                    @if (loan.BillingGroupId is { } groupId)
+                    {
+                        <p class="notice">This loan is in <a href="billing-groups/@groupId">billing group @groupId</a>, so its payment method and bank
+                            details follow the group's. Change them on the Billing Groups page, or take the loan out of the group first.</p>
+                    }
                     @if (loan.PaymentMethod == PaymentMethods.Ach)
                     {
                         <p>This loan pays by <strong>ACH</strong>.
@@ -248,7 +253,7 @@ else
                         </p>
                     }
 
-                    @if (CanChangeAch)
+                    @if (CanChangeAch && loan.BillingGroupId is null)
                     {
                         <h3>@(loan.PaymentMethod == PaymentMethods.Ach ? "Change bank details" : "Sign up for ACH")</h3>
                         <div class="form fields">
@@ -275,6 +280,10 @@ else
                 }
                 else if (_tab == PaymentsTab)
                 {
+                    @if (Perms.CanViewPage(FieldCatalog.BillingStatementsPage))
+                    {
+                        <p class="hint"><a href="billing-statements?loan=@loan.LoanNumber">This loan's monthly bills</a></p>
+                    }
                     @if (d.RecentPayments.Count == 0)
                     {
                         <p class="hint">No payments yet. <a href="payments/@loan.LoanId">Post one on the Payments page</a>.</p>

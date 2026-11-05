@@ -53,5 +53,19 @@ public class Lender : AuditableEntity
     /// <summary>Banking days between a prenote and the first real debit. At least 3 (NACHA).</summary>
     public byte AchPrenoteWaitDays { get; set; } = NachaRules.MinimumPrenoteWaitDays;
 
+    // What monthly bills print about the lender (Q-97). The payment address and template are needed before its first bill.
+    public string PaymentCountryCode { get; set; } = "US";
+    public string? PaymentAddressLine1 { get; set; }
+    public string? PaymentAddressLine2 { get; set; }
+    public string? PaymentAddressLine3 { get; set; }
+    public string? PaymentCity { get; set; }
+    public string? PaymentStateProvince { get; set; }
+    public string? PaymentPostalCode { get; set; }
+    public string? Website { get; set; }
+    /// <summary>Printed in the bill's Reference / Routing Code box, e.g. a lockbox code.</summary>
+    public string? BillReferenceCode { get; set; }
+    /// <summary>The bill template (a CorrespondenceTemplate on the bill channel).</summary>
+    public string? BillTemplateCode { get; set; }
+
     public List<LoanProgram> Programs { get; set; } = [];
 }

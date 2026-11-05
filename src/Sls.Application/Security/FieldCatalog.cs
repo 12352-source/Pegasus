@@ -21,6 +21,8 @@ public static partial class FieldCatalog
     public const string DeleteField = "_Delete";
     public const string LoanEntryPage = "Loan Entry";
     public const string CashNonCashPage = "Cash / Non-Cash Report";
+    public const string BillingGroupsPage = "Billing Groups";
+    public const string BillingStatementsPage = "Billing Statements";
 
     /// <summary>Only administrators can change these; they are not on the permission grid.</summary>
     public static readonly IReadOnlySet<string> AdminEntities = new HashSet<string>
@@ -52,6 +54,12 @@ public static partial class FieldCatalog
         (typeof(PaymentTerm), "Payment Terms", Kind.Editable),
         (typeof(Payment), "Payments", Kind.AppendOnly),
         (typeof(PaymentApplicationCode), "Payment Codes", Kind.Editable), // Q-91
+        (typeof(BillingGroup), BillingGroupsPage, Kind.Editable),          // Q-96
+        (typeof(GroupPayment), "Payments", Kind.AppendOnly),               // Q-96: reversed as a whole, never edited
+        // Q-97: bills are made by the billing run; Add new records = re-making one. Only the print status changes.
+        (typeof(BillingStatement), BillingStatementsPage, Kind.AppendOnly),
+        (typeof(BillingStatementLoan), BillingStatementsPage, Kind.SystemMaintained),
+        (typeof(BillMessage), "Bill Messages", Kind.Editable),
         (typeof(LoanDailyInterest), "Loans", Kind.SystemMaintained),
         (typeof(LoanDelinquencyAction), "Delinquency Actions", Kind.SystemMaintained),
         (typeof(LoanCreditReportHistory), "Credit Report History", Kind.SystemMaintained),
@@ -69,11 +77,13 @@ public static partial class FieldCatalog
     private static readonly HashSet<FieldKey> StaffUpdatable =
     [
         new(nameof(Payment), nameof(Payment.IsReversed)),                         // reversing a payment
+        new(nameof(GroupPayment), nameof(GroupPayment.IsReversed)),               // reversing a group payment (Q-96)
         new(nameof(LoanDelinquencyAction), nameof(LoanDelinquencyAction.Status)), // recording a call outcome
         new(nameof(LoanDelinquencyAction), nameof(LoanDelinquencyAction.CompletedDate)),
         new(nameof(LoanDelinquencyAction), nameof(LoanDelinquencyAction.Outcome)),
         new(nameof(LoanDelinquencyAction), nameof(LoanDelinquencyAction.Notes)),
         new(nameof(GeneratedLetter), nameof(GeneratedLetter.PrintStatus)),        // marking letters printed / mailed
+        new(nameof(BillingStatement), nameof(BillingStatement.PrintStatus)),      // marking bills printed / mailed (Q-97)
         new(nameof(CashNonCashAdvice), nameof(CashNonCashAdvice.Status)),         // marking an advice reviewed
         new(nameof(CashNonCashAdvice), nameof(CashNonCashAdvice.ReviewNote)),
     ];
@@ -116,6 +126,10 @@ public static partial class FieldCatalog
         // Q-91: payments posted with a code keep their own copy, but a code's meaning still never changes.
         new(nameof(PaymentApplicationCode), nameof(PaymentApplicationCode.ApplicationCode)),
         new(nameof(PaymentApplicationCode), nameof(PaymentApplicationCode.ApplicationMethod)),
+        // Q-96: a group's borrower, lender and due day are set from its first loan and fixed; loans join on that basis.
+        new(nameof(BillingGroup), nameof(BillingGroup.PersonId)),
+        new(nameof(BillingGroup), nameof(BillingGroup.LenderId)),
+        new(nameof(BillingGroup), nameof(BillingGroup.PaymentDueDay)),
     ];
 
     /// <summary>

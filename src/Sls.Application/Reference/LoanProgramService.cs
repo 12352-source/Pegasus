@@ -120,6 +120,8 @@ public class LoanProgramService(IDbContextFactory<SlsDbContext> dbFactory, IFiel
         if (p.DaysToFirstPayment < 0) problems.Add("Days to first payment can't be negative.");
         if (p.AchDebitDaysBeforeDue > NachaRules.MaximumDebitDaysBeforeDue)
             problems.Add($"ACH debit days before the due date can be at most {NachaRules.MaximumDebitDaysBeforeDue}.");
+        if (p.BillDaysBeforeDue is < BillRules.MinBillDaysBeforeDue or > BillRules.MaxBillDaysBeforeDue)
+            problems.Add($"Bill days before the due date must be from {BillRules.MinBillDaysBeforeDue} to {BillRules.MaxBillDaysBeforeDue}.");
         switch (p.RateType)
         {
             case RateTypes.Fixed:

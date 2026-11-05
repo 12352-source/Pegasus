@@ -88,6 +88,25 @@ Schedule it often (for example every 15 minutes): it does nothing until a busine
 (Settings › Business day cutoff), then checks that day once. The **first run ever is a baseline** that only
 records balances. Exit code 1 means advices were found.
 
+### Billing run (monthly bills)
+
+Its own program (`src/Jobs/Sls.Jobs.Billing`, [docs/02-data-model.md](docs/02-data-model.md), "The billing run").
+It makes each loan's (or billing group's) monthly bill the program's *Bill days before due* ahead of the due date,
+fills the lender's bill template, saves it, and writes it to the print folder (`Billing:PrintFolder`; on
+helmsdev02 `C:\Services\SlsJobs\print\bills`). Run it after the interest job.
+
+```powershell
+$env:DOTNET_ENVIRONMENT = "Development"
+dotnet run --project src/Jobs/Sls.Jobs.Billing -- --dry-run              # work it out, save nothing
+dotnet run --project src/Jobs/Sls.Jobs.Billing                           # the bills due today
+dotnet run --project src/Jobs/Sls.Jobs.Billing -- --as-of 2026-11-30     # as if it were another day
+```
+
+Before the first bill, upload a template on **Bill Templates** (the sample is `docs/samples/InstallmentBillTemplate.pdf`)
+and fill in the lender's **Billing** tab (payment mailing address and template). Development has no print folder
+set, so bills are kept in the database only; download them on **Billing Statements**. A loan is billed once per
+due date, so running it twice makes nothing new. Exit code 1 means some bills couldn't be made; the report says why.
+
 ### Loan Load API
 
 The API needs the **SSN matching key** (see [03-security-and-permissions.md](docs/03-security-and-permissions.md)).
@@ -218,11 +237,12 @@ their own .NET. On your PC:
 
 On helmsdev02, as an administrator: copy the zip over, unzip it, and run `.\install-jobs.ps1` in that folder.
 It copies the jobs to `C:\Services\SlsJobs`, gives the computer's SYSTEM account read/write on the database,
-and creates two Task Scheduler tasks under **Pegasus**, run as SYSTEM:
+and creates three Task Scheduler tasks under **Pegasus**, run as SYSTEM:
 
 | Task | When | What |
 |------|------|------|
 | Interest accrual | Every night at 00:15 | Charges interest through yesterday |
+| Monthly bills | Every night at 01:00 | Makes the bills due today into `C:\Services\SlsJobs\print\bills` (Q-97) |
 | End of day | Every 15 minutes | Once a business day has ended, snapshots balances and runs the cash/non-cash check |
 
 - Run one now: Task Scheduler › Pegasus › right-click › **Run**, or

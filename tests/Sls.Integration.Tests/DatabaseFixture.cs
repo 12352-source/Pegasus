@@ -26,6 +26,9 @@ public sealed class DatabaseFixture : IAsyncLifetime
     public ServiceProvider Services { get; private set; } = null!;
     public TestCurrentUser CurrentUser { get; } = new();
 
+    /// <summary>Where the billing run writes bills during the tests (Q-97). Deleted afterwards.</summary>
+    public string PrintFolder { get; } = Path.Combine(Path.GetTempPath(), $"sls-test-bills-{Guid.NewGuid():N}");
+
     public async Task InitializeAsync()
     {
         var services = new ServiceCollection();
@@ -34,6 +37,7 @@ public sealed class DatabaseFixture : IAsyncLifetime
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             [$"{SecurityOptions.Section}:{nameof(SecurityOptions.SsnHmacKey)}"] = Convert.ToBase64String(new byte[32]), // test-only key
+            [Sls.Application.Billing.BillingService.PrintFolderSetting] = PrintFolder,
         }).Build());
         services.AddSlsInfrastructure(_connectionString);
         services.AddSlsApplication();
@@ -48,6 +52,7 @@ public sealed class DatabaseFixture : IAsyncLifetime
         await using (var scope = Services.CreateAsyncScope())
             await scope.ServiceProvider.GetRequiredService<SlsDbContext>().Database.EnsureDeletedAsync();
         await Services.DisposeAsync();
+        if (Directory.Exists(PrintFolder)) Directory.Delete(PrintFolder, recursive: true);
     }
 
     /// <summary>Runs <paramref name="action"/> as <paramref name="userId"/> in a fresh scope (fresh permission cache).</summary>

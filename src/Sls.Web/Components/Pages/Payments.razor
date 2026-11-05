@@ -1,8 +1,10 @@
 @page "/payments"
 @page "/payments/{LoanId:int}"
+@page "/payments/group/{GroupId:int}"
 @inherits MaintenancePage
 @using Sls.Application.Servicing
 @inject PaymentService PaymentData
+@inject BillingGroupService GroupData
 @inject PaymentTermService Terms
 @inject LoanService LoanData
 @inject BusinessClock Business
@@ -27,6 +29,105 @@ else
             <label>Loan number <input @bind="_loanNumber" inputmode="numeric" maxlength="8" class="short" /></label>
             <button type="submit" class="primary">Show payments</button>
         </form>
+        @if (Perms.CanViewPage(FieldCatalog.BillingGroupsPage))
+        {
+            <form class="toolbar" @onsubmit="FindGroupAsync" @onsubmit:preventDefault>
+                <label>Billing group <input type="number" @bind="_groupNumber" min="1" class="short" /></label>
+                <button type="submit">Post to billing group</button>
+            </form>
+        }
+
+        @if (_group is { } g)
+        {
+            <h2>Billing group <a href="billing-groups/@g.Group.BillingGroupId">@g.Group.BillingGroupId</a> <span class="hint">· @g.BorrowerName (@g.BorrowerAccountNumber) · @g.LenderName</span></h2>
+            <p class="hint">One payment for the group's active loans, split by each loan's scheduled payment (Q-96). Each loan gets its piece as an ordinary payment.</p>
+            <table class="grid">
+                <thead><tr><th scope="col">Loan</th><th scope="col">Next due</th><th scope="col" class="num">Scheduled payment</th><th scope="col" class="num">Share</th></tr></thead>
+                <tbody>
+                    @foreach (var l in g.Loans.Where(l => l.LoanStatus == LoanStatuses.Active))
+                    {
+                        <tr><td><a href="payments/@l.LoanId">@l.LoanNumber</a></td><td>@l.NextPaymentDueDate.ToString("yyyy-MM-dd")</td><td class="num">@l.ScheduledPayment.ToString("C")</td><td class="num">@l.Share.ToString("P2")</td></tr>
+                    }
+                </tbody>
+            </table>
+
+            @if (Perms.CanCreate(nameof(GroupPayment)) && Perms.CanCreate(nameof(Payment)))
+            {
+                <h3>Post a group payment</h3>
+                <div class="form fields">
+                    <label><span>Amount ($)<HelpTip Entity="@nameof(GroupPayment)" Field="@nameof(GroupPayment.TotalAmount)" /></span><input type="number" step="0.01" min="0.01" @bind="_amount" @bind:after="ClearPreview" class="short" /></label>
+                    <label><span>Effective date<HelpTip Entity="@nameof(GroupPayment)" Field="@nameof(GroupPayment.EffectiveDate)" /></span><input type="date" @bind="_effective" @bind:after="ClearPreview" max="@Business.Today.ToString("yyyy-MM-dd")" /></label>
+                    <label><span>Source<HelpTip Entity="@nameof(GroupPayment)" Field="@nameof(GroupPayment.PaymentSource)" /></span>
+                        <select @bind="_source">
+                            <option value="@PaymentSources.Check">Check</option>
+                            <option value="@PaymentSources.Ach">ACH</option>
+                            <option value="@PaymentSources.Other">Other</option>
+                        </select>
+                    </label>
+                    @if (_codes.Count > 0)
+                    {
+                        <label><span>Applied as<HelpTip Entity="@nameof(GroupPayment)" Field="@nameof(GroupPayment.ApplicationCode)" /></span>
+                            <select @bind="_code" @bind:after="ClearPreview">
+                                <option value="">Standard: interest, late fees, principal</option>
+                                @foreach (var c in _codes)
+                                {
+                                    <option value="@c.ApplicationCode">@c.ApplicationCode — @c.Description</option>
+                                }
+                            </select>
+                        </label>
+                    }
+                    <button type="button" @onclick="PreviewAsync">Show the split</button>
+                </div>
+                @if (_preview is { } preview)
+                {
+                    <table class="grid">
+                        <thead><tr><th scope="col">Loan</th><th scope="col" class="num">Scheduled</th><th scope="col" class="num">Piece</th><th scope="col" class="num">Interest</th><th scope="col" class="num">Late fee</th><th scope="col" class="num">Principal</th><th scope="col">Due date</th></tr></thead>
+                        <tbody>
+                            @foreach (var p in preview)
+                            {
+                                <tr>
+                                    <td>@p.LoanNumber</td>
+                                    <td class="num">@p.ScheduledPayment.ToString("C")</td>
+                                    <td class="num">@p.Amount.ToString("C")</td>
+                                    <td class="num">@p.Interest.ToString("C")</td>
+                                    <td class="num">@p.LateFee.ToString("C")</td>
+                                    <td class="num">@p.Principal.ToString("C")</td>
+                                    <td class="nowrap">@(p.PaysOff ? "Paid off" : p.DueDateAfter == p.DueDateBefore ? "—" : $"{p.DueDateBefore:yyyy-MM-dd} → {p.DueDateAfter:yyyy-MM-dd}")</td>
+                                </tr>
+                            }
+                        </tbody>
+                        <tfoot><tr><th scope="row" colspan="2">Total</th><td class="num">@preview.Sum(p => p.Amount).ToString("C")</td><td colspan="4"></td></tr></tfoot>
+                    </table>
+                    <div class="actions"><button type="button" class="primary" @onclick="PostGroupAsync">Post group payment</button></div>
+                }
+            }
+
+            <h3>Group payments</h3>
+            @if (_groupPayments.Count == 0)
+            {
+                <p class="hint">No group payments yet.</p>
+            }
+            else
+            {
+                <table class="grid">
+                    <thead><tr><th scope="col">Payment</th><th scope="col">Effective</th><th scope="col">Posted</th><th scope="col">Source</th><th scope="col" class="num">Total</th><th scope="col">Pieces</th><th scope="col"><span class="visually-hidden">Reverse</span></th></tr></thead>
+                    <tbody>
+                        @foreach (var gp in _groupPayments)
+                        {
+                            <tr class="@(gp.Payment.IsReversed ? "reversed" : null)">
+                                <td>@gp.Payment.GroupPaymentId</td>
+                                <td class="nowrap">@gp.Payment.EffectiveDate.ToString("yyyy-MM-dd")</td>
+                                <td class="nowrap">@gp.Payment.ProcessedDate.ToString("yyyy-MM-dd")</td>
+                                <td>@SourceName(gp.Payment.PaymentSource)</td>
+                                <td class="num">@gp.Payment.TotalAmount.ToString("C")</td>
+                                <td>@string.Join(", ", gp.Pieces.Select(p => $"{p.LoanNumber} {p.Amount:C}"))</td>
+                                <td class="nowrap">@ReverseGroupButton(gp.Payment)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        }
 
         @if (_loan is { } loan)
         {
@@ -114,6 +215,14 @@ else
                                     {
                                         <span class="warn">Reversed</span>
                                     }
+                                    else if (p.GroupPaymentId is { } groupPaymentId)
+                                    {
+                                        <span class="hint">Piece of group payment @groupPaymentId.</span>
+                                        @if (p.GroupPayment is { } piece)
+                                        {
+                                            <a href="payments/group/@piece.BillingGroupId">Reverse it there</a>
+                                        }
+                                    }
                                     else if (Perms.CanUpdate(nameof(Payment), nameof(Payment.IsReversed)))
                                     {
                                         @if (_confirmReverse == p.PaymentId)
@@ -139,8 +248,87 @@ else
 
 @code {
     [Parameter] public int? LoanId { get; set; }
+    [Parameter] public int? GroupId { get; set; }
 
     protected override string PageName => "Payments";
+
+    private int? _groupNumber;
+    private BillingGroupDetail? _group;
+    private List<GroupPaymentView> _groupPayments = [];
+    private List<GroupPieceView>? _preview;
+    private int? _confirmReverseGroup;
+
+    private async Task FindGroupAsync()
+    {
+        ClearFeedback();
+        if (_groupNumber is { } id) await ShowGroupAsync(id);
+    }
+
+    private async Task ShowGroupAsync(int groupId)
+    {
+        _group = await GroupData.GetAsync(groupId);
+        if (_group is null)
+        {
+            Error = $"There's no billing group {groupId}.";
+            return;
+        }
+        _groupNumber = groupId;
+        _loan = null;
+        _payments = [];
+        _groupPayments = await GroupData.ListPaymentsAsync(groupId);
+        _preview = null;
+        _confirmReverseGroup = null;
+    }
+
+    private void ClearPreview() => _preview = null;
+
+    private async Task PreviewAsync()
+    {
+        var id = _group!.Group.BillingGroupId;
+        await Run(async () => _preview = await GroupData.PreviewPaymentAsync(id, _amount, _effective, _code));
+    }
+
+    private async Task PostGroupAsync()
+    {
+        var id = _group!.Group.BillingGroupId;
+        if (await Run(() => GroupData.PostPaymentAsync(id, _amount, _effective, _source, _code)))
+        {
+            var amount = _amount;
+            _amount = 0;
+            _code = "";
+            await ShowGroupAsync(id);
+            Message = $"Group payment of {amount:C} posted and split across the group's loans.";
+        }
+    }
+
+    private RenderFragment ReverseGroupButton(GroupPayment gp) => __builder =>
+    {
+        if (gp.IsReversed)
+        {
+            <span class="warn">Reversed</span>
+        }
+        else if (Perms.CanUpdate(nameof(GroupPayment), nameof(GroupPayment.IsReversed)) && Perms.CanUpdate(nameof(Payment), nameof(Payment.IsReversed)))
+        {
+            if (_confirmReverseGroup == gp.GroupPaymentId)
+            {
+                <button type="button" class="small danger" @onclick="() => ReverseGroupAsync(gp)">Yes, reverse every piece</button>
+                <button type="button" class="small" @onclick="() => _confirmReverseGroup = null">No</button>
+            }
+            else
+            {
+                <button type="button" class="small" @onclick="() => _confirmReverseGroup = gp.GroupPaymentId">Reverse</button>
+            }
+        }
+    };
+
+    private async Task ReverseGroupAsync(GroupPayment gp)
+    {
+        if (await Run(() => GroupData.ReversePaymentAsync(gp.GroupPaymentId, gp.RowVersion)))
+        {
+            await ShowGroupAsync(gp.BillingGroupId);
+            Message = "Group payment reversed on every loan. Their balances and any later payments have been recalculated.";
+        }
+    }
 
     private string? _loanNumber;
     private Loan? _loan;
@@ -158,6 +346,7 @@ else
         _effective = Business.Today;
         _codes = await PaymentData.ActiveCodesAsync();
         if (LoanId is { } id) await ShowAsync(id);
+        else if (GroupId is { } groupId && Perms.CanViewPage(FieldCatalog.BillingGroupsPage)) await ShowGroupAsync(groupId);
     }
 
     private async Task FindAsync()
@@ -177,6 +366,7 @@ else
             return;
         }
         _loanNumber = _loan.LoanNumber;
+        _group = null;
         _payments = await PaymentData.ListAsync(loanId);
         _confirmReverse = null;
         await QuoteAsync();

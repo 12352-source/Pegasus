@@ -176,7 +176,31 @@ USING (VALUES
     ('Loan', 'SourceAgencyCode', N'The agency that sent the loan, from its Loan Load API key. On the Loan Entry page, pick the agency the loan comes from; the loan is recorded as sent by it. Can''t be changed later.'),
     ('Loan', 'SourceLoanId', N'The loan''s ID on the agency''s system. Required, up to 50 characters. It must be new for that agency: a loan whose ID is already loaded is reported as already on file, and nothing changes.'),
     ('Loan', 'SourceAccountNumber', N'The account number the agency''s system uses for this loan. Optional, up to 50 characters. If given, no other loan from the same agency can have it. Can''t be changed later.'),
-    ('LoanLoadBatch', 'BatchId', N'A label for this batch in the batch log, up to 50 characters. Optional on the Loan Entry page: left blank, it''s SCREEN- and the date and time. It doesn''t have to be unique.')
+    ('LoanLoadBatch', 'BatchId', N'A label for this batch in the batch log, up to 50 characters. Optional on the Loan Entry page: left blank, it''s SCREEN- and the date and time. It doesn''t have to be unique.'),
+    -- Billing Groups page and group payments (Q-96)
+    ('BillingGroup', 'Description', N'A note for staff about the group, for example why it was set up. Optional, up to 100 characters. It isn''t printed on bills.'),
+    ('BillingGroup', 'AchRoutingNumber', N'The bank''s 9-digit ABA routing number, for the one ACH debit that pays every loan in the group. The check digit is checked. Saving it puts every loan in the group on ACH with these details, and takes the lender''s ACH discount off each loan''s rate the first time.'),
+    ('BillingGroup', 'AchAccountNumber', N'The borrower''s bank account number, 4 to 17 digits. Stored encrypted and shown masked. Every loan in the group is debited from this account, in one debit.'),
+    ('GroupPayment', 'TotalAmount', N'The amount the borrower paid, in dollars and cents. It''s split across the group''s active loans by each loan''s scheduled payment; leftover cents go to the loan with the largest one. A share bigger than its loan''s payoff pays that loan off and the rest goes to the others. Can''t be more than the whole group owes on the effective date.'),
+    ('GroupPayment', 'EffectiveDate', N'The day the payment counts for, on every loan: it pays interest through the day before. Can''t be in the future or before any of the loans opened.'),
+    ('GroupPayment', 'PaymentSource', N'Where the money came from: check, ACH or other. Every loan''s piece records the same source.'),
+    ('GroupPayment', 'ApplicationCode', N'Optional. A payment code applies every loan''s piece the same way: to one balance, or the standard way (interest, late fees, principal). A loan''s piece can''t be more than that balance; the rest goes to the other loans.'),
+    -- Monthly bills (Q-97): lender Billing tab, program, bill templates and messages
+    ('LoanProgram', 'BillDaysBeforeDue', N'How many days before each due date the monthly bill is made, from 1 to 25. Usually 21. Loans in the same billing group must have the same number, so the group gets one bill.'),
+    ('Lender', 'PaymentAddressLine1', N'Where borrowers mail their payments, printed on every bill. Needed, with the city, before the lender''s first bill.'),
+    ('Lender', 'PaymentCity', N'The payment mailing address''s city. Needed when there''s a payment address.'),
+    ('Lender', 'PaymentCountryCode', N'The payment mailing address''s country, as 2 capital letters. US for the United States; the country isn''t printed for a US address.'),
+    ('Lender', 'Website', N'Printed in the bill''s Website box. Optional. Must be a full https:// address, for example https://www.example.org.'),
+    ('Lender', 'BillReferenceCode', N'Printed in the bill''s Reference / Routing Code box, for example a lockbox or payment processing code. Optional, up to 30 characters.'),
+    ('Lender', 'BillTemplateCode', N'The PDF the lender''s monthly bills are filled from, uploaded on the Bill Templates page. Needed before the lender''s first bill. An inactive template stops the lender''s bills until another is chosen.'),
+    ('CorrespondenceTemplate', 'TemplateCode', N'A short name for the template: 1 to 20 letters, digits, - or _. Uploading a PDF with a code that''s already used replaces that template''s PDF and raises its version.'),
+    ('CorrespondenceTemplate', 'Description', N'What the template is for. Optional, up to 200 characters.'),
+    ('BillMessage', 'LenderId', N'The lender whose bills print this message.'),
+    ('BillMessage', 'LoanTypeCode', N'Optional. A program''s message is printed instead of an all-programs message on bills whose loans are all in that program.'),
+    ('BillMessage', 'Title', N'The message''s heading on the bill. Required, up to 100 characters.'),
+    ('BillMessage', 'Body', N'The message, as plain text. Required, up to 1,000 characters. Long messages are printed smaller to fit the box.'),
+    ('BillMessage', 'StartDate', N'The first bill date the message is printed on. Required.'),
+    ('BillMessage', 'EndDate', N'The last bill date the message is printed on. Blank means until it''s changed. Can''t be before the start date.')
 ) AS s (EntityName, FieldName, HelpText)
 ON t.EntityName = s.EntityName AND t.FieldName = s.FieldName
 WHEN MATCHED AND t.HelpText COLLATE Latin1_General_BIN2 <> s.HelpText COLLATE Latin1_General_BIN2 THEN

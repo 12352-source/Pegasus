@@ -1,0 +1,148 @@
+@page "/bill-templates"
+@inherits MaintenancePage
+@using Sls.Application.Billing
+@inject BillTemplateService TemplateData
+@inject IJSRuntime JS
+
+<PageTitle>Bill templates · Pegasus</PageTitle>
+
+<h1>Bill templates</h1>
+
+@if (!Loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!CanViewPage)
+{
+    <p class="notice">You don't have access to correspondence templates. Ask an administrator if you need it.</p>
+}
+else
+{
+    <Feedback Error="@Error" Message="@Message" Problems="@Problems" />
+    <section class="panel">
+        <p class="hint">A bill template is a PDF with named form fields (made in Adobe Acrobat's Prepare Form, for example). Each monthly bill fills
+            the fields with the borrower's and loans' values, then flattens the PDF. The field names are listed in the data model
+            (docs/02-data-model.md, "Bill template fields"); a PDF with any other field name is refused, so typos are caught here.
+            Each lender picks its template on the Lenders page, Billing tab.</p>
+
+        @if (_rows.Count == 0)
+        {
+            <p class="hint">No bill templates yet.</p>
+        }
+        else
+        {
+            <table class="grid">
+                <thead><tr><th scope="col">Template</th><th scope="col">Description</th><th scope="col">File</th><th scope="col" class="num">Version</th><th scope="col" class="num">Fields</th><th scope="col">Used by</th><th scope="col">Active</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+                <tbody>
+                    @foreach (var t in _rows)
+                    {
+                        <tr>
+                            <td>@t.TemplateCode</td>
+                            <td>@t.Description</td>
+                            <td>@t.PdfFileName</td>
+                            <td class="num">@t.Version</td>
+                            <td class="num">@t.Fields.Count</td>
+                            <td>@(t.LenderCodes.Count == 0 ? "—" : string.Join(", ", t.LenderCodes))</td>
+                            <td>@(t.IsActive ? "Yes" : "No")</td>
+                            <td class="nowrap">
+                                <button type="button" class="small" @onclick="() => DownloadAsync(t.TemplateCode)">Download</button>
+                                @if (Perms.CanUpdate(nameof(CorrespondenceTemplate), nameof(CorrespondenceTemplate.IsActive)))
+                                {
+                                    <button type="button" class="small" @onclick="() => SetActiveAsync(t, !t.IsActive)">@(t.IsActive ? "Switch off" : "Switch on")</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+
+        @if (CanUpload)
+        {
+            <h2>Upload a template</h2>
+            <p class="hint">Use a new code to add a template, or an existing one to replace its PDF (its version goes up; bills already made keep theirs).</p>
+            <div class="form fields">
+                <label><span>Template code<HelpTip Entity="@nameof(CorrespondenceTemplate)" Field="@nameof(CorrespondenceTemplate.TemplateCode)" /></span><input @bind="_code" maxlength="20" class="short" /></label>
+                <label><span>Description<HelpTip Entity="@nameof(CorrespondenceTemplate)" Field="@nameof(CorrespondenceTemplate.Description)" /></span><input @bind="_description" maxlength="200" class="long" /></label>
+                <label><span>PDF file</span><InputFile OnChange="PickAsync" accept="application/pdf,.pdf" /></label>
+                <button type="button" class="primary" disabled="@(_file is null)" @onclick="UploadAsync">Upload</button>
+            </div>
+            @if (_check is { } check)
+            {
+                <h3>What was found in @_fileName</h3>
+                <p>@check.Pages page(s).
+                    @if (check.MissingOptional.Count > 0)
+                    {
+                        <span>These optional fields aren't in it, so they'll be left blank: @string.Join(", ", check.MissingOptional).</span>
+                    }
+                    else
+                    {
+                        <span>It has every bill field.</span>
+                    }
+                </p>
+                @if (check.MissingOptional.Contains("Bill.Statement.PageNumber"))
+                {
+                    <p class="notice">Without the page-number fields (Bill.Statement.PageNumber and Bill.Statement.PageNumber.Page2), bills with more than 8 loans can't be made.</p>
+                }
+            }
+        }
+    </section>
+}
+
+@code {
+    private const long MaxBytes = 10 * 1024 * 1024;
+
+    protected override string PageName => "Correspondence Templates";
+
+    private List<BillTemplateSummary> _rows = [];
+    private string? _code, _description, _fileName;
+    private byte[]? _file;
+    private TemplateCheck? _check;
+
+    private bool CanUpload => Perms.CanCreate(nameof(CorrespondenceTemplate)) || Perms.CanUpdate(nameof(CorrespondenceTemplate), nameof(CorrespondenceTemplate.PdfTemplate));
+
+    protected override async Task LoadAsync() => _rows = await TemplateData.ListAsync();
+
+    private async Task PickAsync(InputFileChangeEventArgs e)
+    {
+        ClearFeedback();
+        _check = null;
+        _file = null;
+        if (e.File.Size > MaxBytes)
+        {
+            Error = "That file is more than 10 MB. A bill template is usually well under 1 MB.";
+            return;
+        }
+        using var stream = new MemoryStream();
+        await e.File.OpenReadStream(MaxBytes).CopyToAsync(stream);
+        _file = stream.ToArray();
+        _fileName = e.File.Name;
+    }
+
+    private async Task UploadAsync()
+    {
+        TemplateCheck? check = null;
+        if (await Run(async () => check = await TemplateData.UploadAsync(_code ?? "", _description, _fileName ?? "template.pdf", _file!)))
+        {
+            Message = $"Bill template {_code?.Trim().ToUpperInvariant()} saved.";
+            _check = check;
+            _rows = await TemplateData.ListAsync();
+        }
+    }
+
+    private async Task SetActiveAsync(BillTemplateSummary t, bool active)
+    {
+        if (await Run(() => TemplateData.SetActiveAsync(t.TemplateCode, t.RowVersion, active)))
+        {
+            _rows = await TemplateData.ListAsync();
+            Message = active ? $"{t.TemplateCode} switched on." : $"{t.TemplateCode} switched off. Lenders using it can't be billed until they have an active template.";
+        }
+    }
+
+    private async Task DownloadAsync(string code)
+    {
+        if (await TemplateData.PdfAsync(code) is not { Length: > 0 } pdf) return;
+        using var stream = new DotNetStreamReference(new MemoryStream(pdf));
+        await JS.InvokeVoidAsync("slsDownload", $"{code}.pdf", "application/pdf", stream);
+    }
+}

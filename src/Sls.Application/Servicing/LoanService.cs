@@ -99,6 +99,11 @@ public class LoanService(
         }
         else if (loan.VariableRateScheduleId is not null) problems.Add("A fixed-rate loan doesn't use a rate schedule.");
         if (loan.LoanClosedDate < loan.LoanOpenDate) problems.Add("Closed date can't be before the open date.");
+        // Q-96: loans join and leave groups on the Billing Groups page, which checks the rules; a grouped loan pays the group's way.
+        if (entry.Property(l => l.BillingGroupId).IsModified) problems.Add("Add a loan to a billing group, or take it out, on the Billing Groups page.");
+        if (loan.BillingGroupId is not null && new[] { nameof(Loan.PaymentMethod), nameof(Loan.AchRoutingNumber), nameof(Loan.AchAccountNumber) }
+                .Any(f => entry.Property(f).IsModified))
+            problems.Add("This loan is in a billing group, so its payment method and bank details follow the group.");
         EntityEditing.CheckColumnSizes(entry, problems);
         EntityEditing.ThrowIfAny(problems);
 
@@ -124,16 +129,8 @@ public class LoanService(
 
         await ChangeAchAsync(loanId, rowVersion, async (db, loan) =>
         {
-            if (loan.PaymentMethod != PaymentMethods.Ach)
-            {
-                var discount = await db.Lenders.Where(l => l.LenderId == loan.LenderId).Select(l => l.AchRateDiscount).SingleAsync(ct);
-                var newRate = Math.Max(0m, loan.CurrentInterestRate - discount);
-                loan.AchRateDiscountApplied = loan.CurrentInterestRate - newRate; // never below 0%
-                loan.CurrentInterestRate = newRate;
-                loan.PaymentMethod = PaymentMethods.Ach;
-            }
-            loan.AchRoutingNumber = routingNumber;
-            loan.AchAccountNumber = protector.Protect(accountNumber);
+            var discount = await db.Lenders.Where(l => l.LenderId == loan.LenderId).Select(l => l.AchRateDiscount).SingleAsync(ct);
+            LoanAch.SignUp(loan, discount, routingNumber, protector.Protect(accountNumber));
         }, ct);
     }
 
@@ -142,11 +139,7 @@ public class LoanService(
         ChangeAchAsync(loanId, rowVersion, (_, loan) =>
         {
             if (loan.PaymentMethod != PaymentMethods.Ach) throw new ValidationException("This loan isn't on ACH.");
-            loan.CurrentInterestRate += loan.AchRateDiscountApplied;
-            loan.AchRateDiscountApplied = 0;
-            loan.PaymentMethod = PaymentMethods.PaperBill;
-            loan.AchRoutingNumber = null;
-            loan.AchAccountNumber = null;
+            LoanAch.Leave(loan);
             return Task.CompletedTask;
         }, ct);
 
@@ -164,8 +157,10 @@ public class LoanService(
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var loan = await db.Loans.SingleOrDefaultAsync(l => l.LoanId == loanId, ct) ?? throw new ValidationException("This loan has been deleted.");
         db.Entry(loan).Property(l => l.RowVersion).OriginalValue = rowVersion;
+        if (loan.BillingGroupId is { } groupId)
+            throw new ValidationException($"This loan is in billing group {groupId}, so it pays the group's way. Change the group's ACH on the Billing Groups page, or take the loan out of the group first.");
         await change(db, loan);
-        using (allowances.Allow(new(nameof(Loan), nameof(Loan.CurrentInterestRate)), new(nameof(Loan), nameof(Loan.AchRateDiscountApplied))))
+        using (allowances.Allow(LoanAch.RateFields))
             await EntityEditing.SaveAsync(db, ct);
     }
 

@@ -15,7 +15,7 @@ public class PaymentService(
     public async Task<List<Payment>> ListAsync(int loanId, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        return await db.Payments.AsNoTracking().Where(p => p.LoanId == loanId)
+        return await db.Payments.AsNoTracking().Include(p => p.GroupPayment).Where(p => p.LoanId == loanId)
             .OrderByDescending(p => p.EffectiveDate).ThenByDescending(p => p.PaymentId).ToListAsync(ct);
     }
 
@@ -87,9 +87,11 @@ public class PaymentService(
         if (!set.CanUpdate(nameof(Payment), nameof(Payment.IsReversed))) throw new FieldPermissionException(["update Payment › Is Reversed"]);
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var found = await db.Payments.AsNoTracking().Where(p => p.PaymentId == paymentId).Select(p => new { p.LoanId, p.EffectiveDate, p.IsReversed })
+        var found = await db.Payments.AsNoTracking().Where(p => p.PaymentId == paymentId).Select(p => new { p.LoanId, p.EffectiveDate, p.IsReversed, p.GroupPaymentId })
             .SingleOrDefaultAsync(ct) ?? throw new ValidationException("This payment isn't on file.");
         if (found.IsReversed) throw new ValidationException("This payment has already been reversed.");
+        if (found.GroupPaymentId is { } group)
+            throw new ValidationException($"This payment is one loan's piece of group payment {group}. It's reversed with the whole group payment (Q-96).");
 
         var ledger = (await LoanLedger.LoadAsync(db, found.LoanId, found.EffectiveDate, ct))!;
         var payment = await db.Payments.SingleAsync(p => p.PaymentId == paymentId, ct); // the same tracked row the ledger loaded

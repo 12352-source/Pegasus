@@ -1,0 +1,351 @@
+@page "/billing-groups"
+@page "/billing-groups/{GroupId:int}"
+@inherits MaintenancePage
+@using Sls.Application.Editing
+@using Sls.Application.Servicing
+@inject BillingGroupService GroupData
+@inject PaymentTermService Terms
+@inject RevealService Reveal
+
+<PageTitle>Billing groups · Pegasus</PageTitle>
+
+<h1>Billing groups</h1>
+
+@if (!Loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!CanViewPage)
+{
+    <p class="notice">You don't have access to any billing group fields. Ask an administrator if you need it.</p>
+}
+else
+{
+    <Feedback Error="@Error" Message="@Message" Problems="@Problems" />
+
+    <div class="split">
+        <section class="panel">
+            <h2>Find a group</h2>
+            <form class="form fields" @onsubmit="SearchAsync" @onsubmit:preventDefault>
+                <label>Group number <input type="number" @bind="_findNumber" min="1" class="short" /></label>
+                <label>Borrower account <input @bind="_findAccount" inputmode="numeric" maxlength="10" class="short" /></label>
+                <label>Borrower name <input @bind="_findName" maxlength="50" /><span class="field-hint">Start of first or last name</span></label>
+                <button type="submit" class="primary">Search</button>
+            </form>
+
+            @if (_rows is not null)
+            {
+                <table class="grid selectable">
+                    <thead><tr><th scope="col">Group</th><th scope="col">Borrower</th><th scope="col">Lender</th><th scope="col" class="num">Due day</th><th scope="col">Pays by</th><th scope="col" class="num">Loans</th></tr></thead>
+                    <tbody>
+                        @foreach (var row in _rows)
+                        {
+                            <tr class="@(row.BillingGroupId == _detail?.Group.BillingGroupId ? "selected" : null)">
+                                <td><a href="billing-groups/@row.BillingGroupId">@row.BillingGroupId</a> <span class="hint">@row.Description</span></td>
+                                <td>@row.BorrowerName <span class="hint">@row.BorrowerAccountNumber</span></td>
+                                <td>@row.LenderName</td>
+                                <td class="num">@row.PaymentDueDay</td>
+                                <td>@MethodName(row.PaymentMethod)</td>
+                                <td class="num">@row.ActiveLoans</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                @if (_rows.Count == 0)
+                {
+                    <p class="hint">No billing groups match.</p>
+                }
+            }
+
+            @if (CanJoin && Perms.CanCreate(nameof(BillingGroup)))
+            {
+                <h2>Start a group</h2>
+                <p class="hint">Start from one of the borrower's loans. The group takes that loan's borrower, lender, due day, payment method and bank details,
+                    so nothing about the loan changes. Then add the borrower's other loans.</p>
+                <div class="form fields">
+                    <label>Loan number <input @bind="_newLoanNumber" inputmode="numeric" maxlength="8" class="short" /></label>
+                    <label><span>Description<HelpTip Entity="@nameof(BillingGroup)" Field="@nameof(BillingGroup.Description)" /></span><input @bind="_newDescription" maxlength="100" /></label>
+                    <button type="button" class="primary" @onclick="CreateAsync">Start group</button>
+                </div>
+            }
+        </section>
+
+        @if (_detail is { } d)
+        {
+            var group = d.Group;
+            <section class="panel wide">
+                <h2>Billing group @group.BillingGroupId <span class="hint">· @d.BorrowerName (@d.BorrowerAccountNumber) · @d.LenderName</span></h2>
+                <dl class="facts">
+                    <dt>Borrower</dt><dd>@d.BorrowerName <span class="hint">account @d.BorrowerAccountNumber</span></dd>
+                    <dt>Lender</dt><dd>@d.LenderCode — @d.LenderName</dd>
+                    <dt>Due day</dt><dd>@group.PaymentDueDay <span class="hint">every loan in the group is due on this day</span></dd>
+                    <dt>Pays by</dt><dd>@MethodName(group.PaymentMethod)</dd>
+                </dl>
+                @if (Perms.CanUpdate(nameof(BillingGroup), nameof(BillingGroup.Description)))
+                {
+                    <div class="form fields">
+                        <label><span>Description<HelpTip Entity="@nameof(BillingGroup)" Field="@nameof(BillingGroup.Description)" /></span><input @bind="_description" maxlength="100" /></label>
+                        <button type="button" @onclick="SaveDescriptionAsync">Save description</button>
+                    </div>
+                }
+                else if (group.Description is not null)
+                {
+                    <p>@group.Description</p>
+                }
+
+                <h3>Loans</h3>
+                @if (d.Loans.Count == 0)
+                {
+                    <p class="hint">No loans yet.</p>
+                }
+                else
+                {
+                    <table class="grid">
+                        <thead><tr><th scope="col">Loan</th><th scope="col">Program</th><th scope="col">Status</th><th scope="col">Next due</th><th scope="col" class="num">Scheduled payment</th><th scope="col" class="num">Share of a payment</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead>
+                        <tbody>
+                            @foreach (var l in d.Loans)
+                            {
+                                <tr>
+                                    <td><a href="loans/@l.LoanId">@l.LoanNumber</a></td>
+                                    <td>@l.LoanTypeCode</td>
+                                    <td>@l.LoanStatus</td>
+                                    <td class="nowrap">@l.NextPaymentDueDate.ToString("yyyy-MM-dd")</td>
+                                    <td class="num">@(l.LoanStatus == LoanStatuses.Active ? l.ScheduledPayment.ToString("C") : "—")</td>
+                                    <td class="num">@(l.LoanStatus == LoanStatuses.Active ? l.Share.ToString("P2") : "not billed")</td>
+                                    <td class="nowrap">
+                                        @if (CanJoin)
+                                        {
+                                            @if (_confirmRemove == l.LoanId)
+                                            {
+                                                <button type="button" class="small danger" @onclick="() => RemoveAsync(l.LoanId)">Yes, take out</button>
+                                                <button type="button" class="small" @onclick="() => _confirmRemove = null">No</button>
+                                            }
+                                            else
+                                            {
+                                                <button type="button" class="small" @onclick="() => _confirmRemove = l.LoanId">Take out</button>
+                                            }
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                        <tfoot><tr><th scope="row" colspan="4">Group total</th><td class="num">@d.Loans.Where(l => l.LoanStatus == LoanStatuses.Active).Sum(l => l.ScheduledPayment).ToString("C")</td><td colspan="2"></td></tr></tfoot>
+                    </table>
+                    <p class="hint">A group payment is split by these shares. A loan that's paid off or closed isn't billed or paid with the group.
+                        <a href="payments/group/@group.BillingGroupId">Post a payment to this group</a></p>
+                }
+
+                @if (CanJoin && d.Candidates.Count > 0)
+                {
+                    <h3>Add a loan</h3>
+                    <p class="hint">The borrower's other active loans with this lender.</p>
+                    <table class="grid">
+                        <thead><tr><th scope="col">Loan</th><th scope="col">Program</th><th scope="col">Can it join?</th><th scope="col"><span class="visually-hidden">Add</span></th></tr></thead>
+                        <tbody>
+                            @foreach (var c in d.Candidates)
+                            {
+                                <tr>
+                                    <td><a href="loans/@c.LoanId">@c.LoanNumber</a></td>
+                                    <td>@c.LoanTypeCode</td>
+                                    <td>@(c.Problems.Count == 0 ? "Yes" : string.Join(" ", c.Problems))</td>
+                                    <td>
+                                        @if (c.Problems.Count == 0)
+                                        {
+                                            <button type="button" class="small primary" @onclick="() => AddAsync(c.LoanId)">Add</button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    @if (group.PaymentMethod == PaymentMethods.Ach)
+                    {
+                        <p class="hint">The group pays by ACH, so a loan that joins goes on ACH with the group's bank account (and gets the lender's ACH discount).</p>
+                    }
+                }
+
+                <h3>ACH</h3>
+                @if (group.PaymentMethod == PaymentMethods.Ach)
+                {
+                    <p>The group pays by <strong>ACH</strong>: one debit for all its loans.</p>
+                    <div class="form fields">
+                        @if (Perms.CanView(nameof(BillingGroup), nameof(BillingGroup.AchRoutingNumber)))
+                        {
+                            <label><span>Routing number</span><input value="@group.AchRoutingNumber" readonly class="short" /></label>
+                        }
+                        @if (Perms.CanView(nameof(BillingGroup), nameof(BillingGroup.AchAccountNumber)))
+                        {
+                            <SensitiveField @key="@($"gach{group.BillingGroupId}")" Label="Account number" Masked="@_maskedAch" OnReveal="RevealAchAsync" />
+                        }
+                    </div>
+                }
+                else
+                {
+                    <p>The group is on <strong>paper billing</strong>.
+                        @if (d.LenderAchDiscount > 0)
+                        {
+                            <span>Signing up for ACH takes @d.LenderAchDiscount.ToString("0.######")% off each loan's rate.</span>
+                        }
+                    </p>
+                }
+                @if (CanChangeAch)
+                {
+                    <div class="form fields">
+                        <label><span>Routing number<HelpTip Entity="@nameof(BillingGroup)" Field="@nameof(BillingGroup.AchRoutingNumber)" /></span><input @bind="_achRouting" maxlength="9" inputmode="numeric" autocomplete="off" class="short" /></label>
+                        <label><span>Account number<HelpTip Entity="@nameof(BillingGroup)" Field="@nameof(BillingGroup.AchAccountNumber)" /></span><input @bind="_achAccount" maxlength="17" inputmode="numeric" autocomplete="off" /></label>
+                    </div>
+                    <div class="actions">
+                        <button type="button" class="primary" @onclick="SignUpAchAsync">@(group.PaymentMethod == PaymentMethods.Ach ? "Save bank details" : "Sign up for ACH")</button>
+                        @if (group.PaymentMethod == PaymentMethods.Ach)
+                        {
+                            @if (_confirmLeave)
+                            {
+                                <span class="confirm">Take the group off ACH? Every loan goes to paper billing and its rate goes back up by the discount.</span>
+                                <button type="button" class="danger" @onclick="LeaveAchAsync">Yes, take off ACH</button>
+                                <button type="button" @onclick="() => _confirmLeave = false">No</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="danger" @onclick="() => _confirmLeave = true">Take off ACH</button>
+                            }
+                        }
+                    </div>
+                }
+            </section>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public int? GroupId { get; set; }
+
+    protected override string PageName => FieldCatalog.BillingGroupsPage;
+
+    private int? _findNumber;
+    private string? _findAccount, _findName;
+    private List<BillingGroupSummary>? _rows;
+    private string? _newLoanNumber, _newDescription;
+
+    private BillingGroupDetail? _detail;
+    private string? _description, _maskedAch, _achRouting, _achAccount;
+    private int? _confirmRemove;
+    private bool _confirmLeave;
+    private int? _shownId;
+
+    private bool CanJoin => Perms.CanUpdate(nameof(Loan), nameof(Loan.BillingGroupId));
+
+    private bool CanChangeAch => new[] { nameof(BillingGroup.PaymentMethod), nameof(BillingGroup.AchRoutingNumber), nameof(BillingGroup.AchAccountNumber) }
+        .All(f => Perms.CanUpdate(nameof(BillingGroup), f));
+
+    protected override Task LoadAsync() => Task.CompletedTask;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        if (CanViewPage && GroupId is { } id) await SelectAsync(id);
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Loaded || !CanViewPage) return;
+        if (GroupId is { } id && id != _shownId) await SelectAsync(id);
+    }
+
+    private Task SearchAsync() => Run(async () =>
+    {
+        _rows = await GroupData.SearchAsync(_findNumber, _findAccount, _findName);
+        if (_rows.Count == 1) await SelectAsync(_rows[0].BillingGroupId);
+    });
+
+    private async Task SelectAsync(int groupId)
+    {
+        ClearFeedback();
+        _shownId = groupId;
+        _detail = await GroupData.GetAsync(groupId);
+        if (_detail is null)
+        {
+            Error = "That billing group isn't on file.";
+            return;
+        }
+        _description = _detail.Group.Description;
+        _maskedAch = Perms.CanView(nameof(BillingGroup), nameof(BillingGroup.AchAccountNumber)) ? GroupData.MaskedAchAccountNumber(_detail.Group) : null;
+        _achRouting = _achAccount = null;
+        _confirmRemove = null;
+        _confirmLeave = false;
+    }
+
+    private async Task CreateAsync()
+    {
+        int id = 0;
+        if (await Run(async () =>
+            {
+                var loanId = await Terms.FindLoanIdAsync(_newLoanNumber ?? "") ?? throw new ValidationException($"There's no loan {_newLoanNumber?.Trim()}.");
+                id = await GroupData.CreateAsync(loanId, _newDescription);
+            }))
+        {
+            _newLoanNumber = _newDescription = null;
+            await SelectAsync(id);
+            Message = $"Billing group {id} started. Add the borrower's other loans below.";
+        }
+    }
+
+    private async Task SaveDescriptionAsync()
+    {
+        var group = _detail!.Group;
+        if (await Run(() => GroupData.SaveDescriptionAsync(group.BillingGroupId, group.RowVersion, _description)))
+        {
+            await SelectAsync(group.BillingGroupId);
+            Message = "Description saved.";
+        }
+    }
+
+    private async Task AddAsync(int loanId)
+    {
+        var id = _detail!.Group.BillingGroupId;
+        if (await Run(() => GroupData.AddLoanAsync(id, loanId)))
+        {
+            await SelectAsync(id);
+            Message = "Loan added to the group.";
+        }
+    }
+
+    private async Task RemoveAsync(int loanId)
+    {
+        var id = _detail!.Group.BillingGroupId;
+        if (await Run(() => GroupData.RemoveLoanAsync(id, loanId)))
+        {
+            await SelectAsync(id);
+            Message = "Loan taken out of the group. It keeps its payment method and bank details, which can now be changed on the Loans page.";
+        }
+    }
+
+    private async Task SignUpAchAsync()
+    {
+        var group = _detail!.Group;
+        var wasAch = group.PaymentMethod == PaymentMethods.Ach;
+        if (await Run(() => GroupData.SignUpAchAsync(group.BillingGroupId, group.RowVersion, _achRouting ?? "", _achAccount ?? "")))
+        {
+            await SelectAsync(group.BillingGroupId);
+            Message = wasAch ? "Bank details saved on the group and its loans." : "The group and its loans are on ACH. Each loan's ACH discount has been taken off its rate.";
+        }
+    }
+
+    private async Task LeaveAchAsync()
+    {
+        var group = _detail!.Group;
+        if (await Run(() => GroupData.LeaveAchAsync(group.BillingGroupId, group.RowVersion)))
+        {
+            await SelectAsync(group.BillingGroupId);
+            Message = "The group and its loans are on paper billing. Each loan's discount has been put back.";
+        }
+    }
+
+    private async Task<string?> RevealAchAsync()
+    {
+        string? value = null;
+        await Run(async () => value = await Reveal.RevealAsync<BillingGroup>(_detail!.Group.BillingGroupId, nameof(BillingGroup.AchAccountNumber)));
+        return value;
+    }
+
+    private static string MethodName(string method) => method == PaymentMethods.Ach ? "ACH" : "Paper bill";
+}

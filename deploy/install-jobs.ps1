@@ -7,8 +7,9 @@
     What it does (safe to run again; each run replaces the programs and the schedule):
       - copies the jobs to C:\Services\SlsJobs (logs go to C:\Services\SlsJobs\logs, one file per job per month)
       - gives the computer's SYSTEM account read/write on the database (jobs-login.sql)
-      - creates two Task Scheduler tasks under \Pegasus, run as SYSTEM:
+      - creates three Task Scheduler tasks under \Pegasus, run as SYSTEM:
           Interest accrual   every night at 00:15: charges interest through yesterday
+          Monthly bills      every night at 01:00: makes the bills due today (Q-97) into C:\Services\SlsJobs\print\bills
           End of day         every 15 minutes: checks a business day once it has ended (cash/non-cash)
     The jobs use the local database (appsettings.Test.json). To run one now, use Task Scheduler's Run, or:
         Start-ScheduledTask -TaskPath \Pegasus\ -TaskName 'Interest accrual'
@@ -23,7 +24,7 @@ Write-Host "Installing from $PSScriptRoot"
 Write-Host "  $(if (Test-Path $buildInfo) { Get-Content $buildInfo } else { 'a package with no build label' })"
 
 # 1. Copy the programs, keeping the logs. A job that's running right now is waited for.
-foreach ($name in 'Interest accrual', 'End of day') {
+foreach ($name in 'Interest accrual', 'End of day', 'Monthly bills') {
     $task = Get-ScheduledTask -TaskPath $taskPath -TaskName $name -ErrorAction SilentlyContinue
     if ($task) {
         $task | Disable-ScheduledTask | Out-Null
@@ -31,7 +32,7 @@ foreach ($name in 'Interest accrual', 'End of day') {
     }
 }
 New-Item -ItemType Directory -Force $installPath | Out-Null
-foreach ($job in 'Accrual', 'EndOfDay') {
+foreach ($job in 'Accrual', 'EndOfDay', 'Billing') {
     & robocopy (Join-Path $PSScriptRoot $job) (Join-Path $installPath $job) /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "Copying $job to $installPath failed (robocopy $LASTEXITCODE)." }
 }
@@ -60,6 +61,9 @@ function Register-Job([string]$name, [string]$job, $trigger, [string]$descriptio
 
 Register-Job 'Interest accrual' 'Accrual' (New-ScheduledTaskTrigger -Daily -At '00:15') `
     'Pegasus: charges every active loan''s daily interest through yesterday. Safe to run again.'
+
+Register-Job 'Monthly bills' 'Billing' (New-ScheduledTaskTrigger -Daily -At '01:00') `
+    'Pegasus: makes the monthly bills due today, after the interest run, into C:\Services\SlsJobs\print\bills. Safe to run again.'
 
 # Every 15 minutes, all day: a daily trigger that repeats (works on Windows Server 2016's PowerShell 5.1).
 $every15 = New-ScheduledTaskTrigger -Daily -At '00:05'

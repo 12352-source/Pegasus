@@ -1,0 +1,184 @@
+@page "/billing-statements"
+@inherits MaintenancePage
+@using Sls.Application.Billing
+@using Sls.Application.Reference
+@inject BillingService BillData
+@inject LenderService Lenders
+@inject IJSRuntime JS
+
+<PageTitle>Billing statements · Pegasus</PageTitle>
+
+<h1>Billing statements</h1>
+
+@if (!Loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!CanViewPage)
+{
+    <p class="notice">You don't have access to billing statements. Ask an administrator if you need it.</p>
+}
+else
+{
+    <Feedback Error="@Error" Message="@Message" Problems="@Problems" />
+    <section class="panel">
+        <p class="hint">The monthly bills (Q-97). The nightly billing run makes each one a set number of days before its due date (the loan program's
+            Bill days before due) and puts it in the print folder. A <strong>held</strong> bill wasn't put there: fix the reason (usually the
+            borrower's address on the People page), then <strong>Re-make</strong> it. Bills are never changed or deleted; a re-made bill replaces the old one.</p>
+        <form class="form fields" @onsubmit="SearchAsync" @onsubmit:preventDefault>
+            <label>Borrower account <input @bind="_account" inputmode="numeric" maxlength="10" class="short" /></label>
+            <label>Loan number <input @bind="_loan" inputmode="numeric" maxlength="8" class="short" /></label>
+            <label>Lender
+                <select @bind="_lender">
+                    <option value="">Any</option>
+                    @foreach (var l in _lenders)
+                    {
+                        <option value="@l.LenderId">@l.LenderCode</option>
+                    }
+                </select>
+            </label>
+            <label>Billed from <input type="date" @bind="_from" /></label>
+            <label>to <input type="date" @bind="_to" /></label>
+            <label>Print status
+                <select @bind="_status">
+                    <option value="">Any</option>
+                    @foreach (var s in BillPrintStatuses.All)
+                    {
+                        <option value="@s">@s</option>
+                    }
+                </select>
+            </label>
+            <button type="submit" class="primary">Search</button>
+        </form>
+
+        @if (_rows is not null)
+        {
+            <table class="grid">
+                <thead>
+                    <tr>
+                        <th scope="col">Bill</th><th scope="col">Borrower</th><th scope="col">Lender</th><th scope="col">Loans</th><th scope="col">Billed</th><th scope="col">Due</th>
+                        <th scope="col">Type</th><th scope="col" class="num">Total due</th><th scope="col">Print status</th><th scope="col"><span class="visually-hidden">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var b in _rows)
+                    {
+                        <tr class="@(b.PrintStatus == BillPrintStatuses.Replaced ? "reversed" : null)">
+                            <td>@b.BillingStatementId
+                                @if (b.BillingGroupId is { } groupId)
+                                {
+                                    <span class="hint">group <a href="billing-groups/@groupId">@groupId</a></span>
+                                }
+                            </td>
+                            <td>@b.BorrowerName <span class="hint">@b.AccountNumber</span></td>
+                            <td>@b.LenderName</td>
+                            <td>@b.LoanNumbers</td>
+                            <td class="nowrap">@b.BilledDate.ToString("yyyy-MM-dd")</td>
+                            <td class="nowrap">@b.DueDate.ToString("yyyy-MM-dd")</td>
+                            <td>@(b.BillType == BillTypes.Ach ? "ACH" : "Paper")</td>
+                            <td class="num">@b.TotalDue.ToString("C")</td>
+                            <td>@b.PrintStatus @if (b.HeldReason is { } why)
+                                {
+                                    <span class="warn">@why</span>
+                                }
+                            </td>
+                            <td class="nowrap">
+                                @if (CanViewPdf)
+                                {
+                                    <button type="button" class="small" @onclick="() => DownloadAsync(b)">PDF</button>
+                                }
+                                @if (b.PrintStatus is BillPrintStatuses.Ready or BillPrintStatuses.Printed && CanMark)
+                                {
+                                    <button type="button" class="small" @onclick="() => MarkAsync(b, b.PrintStatus == BillPrintStatuses.Ready ? BillPrintStatuses.Printed : BillPrintStatuses.Mailed)">
+                                        Mark @(b.PrintStatus == BillPrintStatuses.Ready ? "printed" : "mailed")</button>
+                                }
+                                @if (b.PrintStatus != BillPrintStatuses.Replaced && Perms.CanCreate(nameof(BillingStatement)))
+                                {
+                                    @if (_confirmRemake == b.BillingStatementId)
+                                    {
+                                        <button type="button" class="small danger" @onclick="() => RemakeAsync(b)">Yes, re-make as of today</button>
+                                        <button type="button" class="small" @onclick="() => _confirmRemake = null">No</button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="small" @onclick="() => _confirmRemake = b.BillingStatementId">Re-make</button>
+                                    }
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (_rows.Count == 0)
+            {
+                <p class="hint">No bills match.</p>
+            }
+            else if (_rows.Count == BillingService.MaxResults)
+            {
+                <p class="hint">Showing the newest @BillingService.MaxResults. Narrow the search to see older ones.</p>
+            }
+        }
+    </section>
+}
+
+@code {
+    protected override string PageName => FieldCatalog.BillingStatementsPage;
+
+    [SupplyParameterFromQuery(Name = "loan")] public string? LoanQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "status")] public string? StatusQuery { get; set; }
+
+    private List<LenderSummary> _lenders = [];
+    private string? _account, _loan, _status;
+    private string _lender = "";
+    private DateOnly? _from, _to;
+    private List<BillSummary>? _rows;
+    private int? _confirmRemake;
+
+    private bool CanViewPdf => Perms.CanView(nameof(BillingStatement), nameof(BillingStatement.PdfContent));
+    private bool CanMark => Perms.CanUpdate(nameof(BillingStatement), nameof(BillingStatement.PrintStatus));
+
+    protected override async Task LoadAsync()
+    {
+        _lenders = await Lenders.SearchAsync(null);
+        _loan = LoanQuery;
+        _status = StatusQuery;
+        if (_loan is not null || _status is not null) await SearchAsync();
+    }
+
+    private Task SearchAsync() => Run(async () =>
+    {
+        _rows = await BillData.SearchAsync(new BillSearch(_account, _loan, int.TryParse(_lender, out var id) ? id : null, _from, _to, _status));
+        _confirmRemake = null;
+    });
+
+    private async Task DownloadAsync(BillSummary b)
+    {
+        byte[]? pdf = null;
+        if (!await Run(async () => pdf = await BillData.PdfAsync(b.BillingStatementId))) return;
+        using var stream = new DotNetStreamReference(new MemoryStream(pdf!));
+        await JS.InvokeVoidAsync("slsDownload", $"bill-{b.BillingStatementId}-{b.AccountNumber}-{b.BilledDate:yyyy-MM-dd}.pdf", "application/pdf", stream);
+    }
+
+    private async Task MarkAsync(BillSummary b, string status)
+    {
+        var bill = await BillData.GetAsync(b.BillingStatementId);
+        if (bill is null) return;
+        if (await Run(() => BillData.SetPrintStatusAsync(b.BillingStatementId, bill.RowVersion, status)))
+        {
+            await SearchAsync();
+            Message = $"Bill {b.BillingStatementId} marked {status.ToLowerInvariant()}.";
+        }
+    }
+
+    private async Task RemakeAsync(BillSummary b)
+    {
+        var bill = await BillData.GetAsync(b.BillingStatementId);
+        if (bill is null) return;
+        int id = 0;
+        if (await Run(async () => id = await BillData.RemakeAsync(b.BillingStatementId, bill.RowVersion)))
+        {
+            await SearchAsync();
+            Message = $"Bill {b.BillingStatementId} re-made as bill {id}.";
+        }
+    }
+}

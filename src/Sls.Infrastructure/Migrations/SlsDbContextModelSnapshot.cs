@@ -291,6 +291,411 @@ namespace Sls.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Sls.Domain.BillMessage", b =>
+                {
+                    b.Property<int>("BillMessageId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("BillMessageId"));
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly?>("EndDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("LenderId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("LoanTypeCode")
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)")
+                        .IsFixedLength(false);
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("BillMessageId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("LoanTypeCode");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.HasIndex("LenderId", "StartDate");
+
+                    b.ToTable("BillMessages", t =>
+                        {
+                            t.HasCheckConstraint("CK_BillMessage_Dates", "[EndDate] IS NULL OR [EndDate] >= [StartDate]");
+                        });
+                });
+
+            modelBuilder.Entity("Sls.Domain.BillingGroup", b =>
+                {
+                    b.Property<int>("BillingGroupId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("BillingGroupId"));
+
+                    b.Property<byte[]>("AchAccountNumber")
+                        .HasMaxLength(256)
+                        .HasColumnType("varbinary(256)");
+
+                    b.Property<string>("AchRoutingNumber")
+                        .HasMaxLength(9)
+                        .IsUnicode(false)
+                        .HasColumnType("char(9)")
+                        .IsFixedLength();
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("LenderId")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("PaymentDueDay")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("PaymentMethod")
+                        .IsRequired()
+                        .HasMaxLength(1)
+                        .IsUnicode(false)
+                        .HasColumnType("char(1)")
+                        .IsFixedLength();
+
+                    b.Property<int>("PersonId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("BillingGroupId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("LenderId");
+
+                    b.HasIndex("PersonId");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.ToTable("BillingGroups", t =>
+                        {
+                            t.HasCheckConstraint("CK_BillingGroup_AchDetails", "[PaymentMethod] <> 'A' OR ([AchRoutingNumber] IS NOT NULL AND [AchAccountNumber] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_BillingGroup_PaymentDueDay", "[PaymentDueDay] BETWEEN 1 AND 28");
+
+                            t.HasCheckConstraint("CK_BillingGroup_PaymentMethod", "[PaymentMethod] IN ('A', 'P')");
+                        });
+                });
+
+            modelBuilder.Entity("Sls.Domain.BillingStatement", b =>
+                {
+                    b.Property<int>("BillingStatementId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("BillingStatementId"));
+
+                    b.Property<DateOnly?>("AchDebitDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("AmountPastDue")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<int?>("BillMessageId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("BillType")
+                        .IsRequired()
+                        .HasMaxLength(1)
+                        .IsUnicode(false)
+                        .HasColumnType("char(1)")
+                        .IsFixedLength();
+
+                    b.Property<DateOnly>("BilledDate")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("BillingGroupId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("CurrentDue")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<DateOnly>("DueDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("FeesPaid")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<string>("HeldReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<decimal>("InterestPaid")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<DateOnly?>("LastPaymentDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("LateFeesDue")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<int>("LenderId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("PaymentsReceived")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<byte[]>("PdfContent")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<DateOnly>("PeriodStartDate")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("PersonAddressId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PersonId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("PrincipalPaid")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<string>("PrintStatus")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)")
+                        .IsFixedLength(false);
+
+                    b.Property<int?>("ReplacesBillingStatementId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("TemplateCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)")
+                        .IsFixedLength(false);
+
+                    b.Property<int>("TemplateVersion")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("TotalDue")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("BillingStatementId");
+
+                    b.HasIndex("BillMessageId");
+
+                    b.HasIndex("BillingGroupId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("LenderId");
+
+                    b.HasIndex("PersonAddressId");
+
+                    b.HasIndex("ReplacesBillingStatementId");
+
+                    b.HasIndex("TemplateCode");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.HasIndex("PersonId", "BilledDate");
+
+                    b.HasIndex("PrintStatus", "BilledDate");
+
+                    b.ToTable("BillingStatements", t =>
+                        {
+                            t.HasCheckConstraint("CK_BillingStatement_BillType", "[BillType] IN ('A', 'P')");
+
+                            t.HasCheckConstraint("CK_BillingStatement_PrintStatus", "[PrintStatus] IN ('READY', 'PRINTED', 'MAILED', 'HELD', 'REPLACED')");
+
+                            t.HasCheckConstraint("CK_BillingStatement_TotalDue", "[TotalDue] = [AmountPastDue] + [CurrentDue] + [LateFeesDue]");
+                        });
+                });
+
+            modelBuilder.Entity("Sls.Domain.BillingStatementLoan", b =>
+                {
+                    b.Property<int>("BillingStatementLoanId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("BillingStatementLoanId"));
+
+                    b.Property<decimal>("AmountPastDue")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<int>("BillingStatementId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("CurrentDue")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<DateOnly?>("DueDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("FeesPaid")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<decimal>("Installment")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<decimal>("InterestAccrued")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<decimal>("InterestPaid")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<decimal>("InterestRate")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<decimal>("LateFeesDue")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<int>("LoanId")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("NextPaymentDueDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("PaymentsReceived")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<decimal>("PrincipalBalance")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<decimal>("PrincipalPaid")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<byte>("Sequence")
+                        .HasColumnType("tinyint");
+
+                    b.Property<decimal>("TotalDue")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("BillingStatementLoanId");
+
+                    b.HasIndex("BillingStatementId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.HasIndex("LoanId", "DueDate")
+                        .IsUnique()
+                        .HasFilter("[DueDate] IS NOT NULL");
+
+                    b.ToTable("BillingStatementLoans", t =>
+                        {
+                            t.HasCheckConstraint("CK_BillingStatementLoan_Sequence", "[Sequence] BETWEEN 1 AND 16");
+                        });
+                });
+
             modelBuilder.Entity("Sls.Domain.CashNonCashAdvice", b =>
                 {
                     b.Property<int>("CashNonCashAdviceId")
@@ -525,7 +930,7 @@ namespace Sls.Infrastructure.Migrations
 
                     b.ToTable("CorrespondenceTemplates", t =>
                         {
-                            t.HasCheckConstraint("CK_CorrespondenceTemplate_Channel", "[Channel] IN ('E', 'L')");
+                            t.HasCheckConstraint("CK_CorrespondenceTemplate_Channel", "[Channel] IN ('E', 'L', 'B')");
 
                             t.HasCheckConstraint("CK_CorrespondenceTemplate_EmailBody", "[Channel] <> 'E' OR ([Subject] IS NOT NULL AND [Body] IS NOT NULL)");
                         });
@@ -715,6 +1120,79 @@ namespace Sls.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Sls.Domain.GroupPayment", b =>
+                {
+                    b.Property<int>("GroupPaymentId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("GroupPaymentId"));
+
+                    b.Property<string>("ApplicationCode")
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)")
+                        .IsFixedLength(false);
+
+                    b.Property<int>("BillingGroupId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("EffectiveDate")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("IsReversed")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("PaymentSource")
+                        .IsRequired()
+                        .HasMaxLength(1)
+                        .IsUnicode(false)
+                        .HasColumnType("char(1)")
+                        .IsFixedLength();
+
+                    b.Property<DateOnly>("ProcessedDate")
+                        .HasColumnType("date");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("GroupPaymentId");
+
+                    b.HasIndex("ApplicationCode");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.HasIndex("BillingGroupId", "EffectiveDate");
+
+                    b.ToTable("GroupPayments", t =>
+                        {
+                            t.HasCheckConstraint("CK_GroupPayment_PaymentSource", "[PaymentSource] IN ('A', 'C', 'O')");
+
+                            t.HasCheckConstraint("CK_GroupPayment_TotalAmount", "[TotalAmount] > 0");
+                        });
+                });
+
             modelBuilder.Entity("Sls.Domain.Lender", b =>
                 {
                     b.Property<int>("LenderId")
@@ -832,6 +1310,16 @@ namespace Sls.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<string>("BillReferenceCode")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("BillTemplateCode")
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)")
+                        .IsFixedLength(false);
+
                     b.Property<string>("BorrowerCallCenterPhone")
                         .HasMaxLength(20)
                         .IsUnicode(false)
@@ -917,6 +1405,39 @@ namespace Sls.Infrastructure.Migrations
                         .HasColumnType("varchar(10)")
                         .IsFixedLength(false);
 
+                    b.Property<string>("PaymentAddressLine1")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("PaymentAddressLine2")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("PaymentAddressLine3")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("PaymentCity")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("PaymentCountryCode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(2)
+                        .IsUnicode(false)
+                        .HasColumnType("char(2)")
+                        .HasDefaultValue("US")
+                        .IsFixedLength();
+
+                    b.Property<string>("PaymentPostalCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("PaymentStateProvince")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
                     b.Property<string>("PostalCode")
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
@@ -943,7 +1464,13 @@ namespace Sls.Infrastructure.Migrations
                     b.Property<int>("UpdatedByUserId")
                         .HasColumnType("int");
 
+                    b.Property<string>("Website")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.HasKey("LenderId");
+
+                    b.HasIndex("BillTemplateCode");
 
                     b.HasIndex("CreatedByUserId");
 
@@ -989,6 +1516,9 @@ namespace Sls.Infrastructure.Migrations
                     b.Property<decimal>("AmountPastDue")
                         .HasPrecision(19, 2)
                         .HasColumnType("decimal(19,2)");
+
+                    b.Property<int?>("BillingGroupId")
+                        .HasColumnType("int");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
@@ -1135,6 +1665,8 @@ namespace Sls.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("LoanId");
+
+                    b.HasIndex("BillingGroupId");
 
                     b.HasIndex("CreatedByUserId");
 
@@ -1742,6 +2274,11 @@ namespace Sls.Infrastructure.Migrations
                     b.Property<byte>("AchDebitDaysBeforeDue")
                         .HasColumnType("tinyint");
 
+                    b.Property<byte>("BillDaysBeforeDue")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint")
+                        .HasDefaultValue((byte)21);
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -1846,6 +2383,8 @@ namespace Sls.Infrastructure.Migrations
                     b.ToTable("LoanPrograms", t =>
                         {
                             t.HasCheckConstraint("CK_LoanProgram_AchDebitDaysBeforeDue", "[AchDebitDaysBeforeDue] <= 15");
+
+                            t.HasCheckConstraint("CK_LoanProgram_BillDaysBeforeDue", "[BillDaysBeforeDue] BETWEEN 1 AND 25");
 
                             t.HasCheckConstraint("CK_LoanProgram_DaysToFirstPayment", "[DaysToFirstPayment] >= 0");
 
@@ -2126,6 +2665,9 @@ namespace Sls.Infrastructure.Migrations
                     b.Property<DateOnly>("EffectiveDate")
                         .HasColumnType("date");
 
+                    b.Property<int?>("GroupPaymentId")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("InterestAmount")
                         .HasPrecision(19, 2)
                         .HasColumnType("decimal(19,2)");
@@ -2188,6 +2730,8 @@ namespace Sls.Infrastructure.Migrations
                     b.HasIndex("ApplicationCode");
 
                     b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("GroupPaymentId");
 
                     b.HasIndex("UpdatedByUserId");
 
@@ -3035,6 +3579,159 @@ namespace Sls.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Sls.Domain.BillMessage", b =>
+                {
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.Lender", "Lender")
+                        .WithMany()
+                        .HasForeignKey("LenderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.LoanProgram", null)
+                        .WithMany()
+                        .HasForeignKey("LoanTypeCode")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Lender");
+                });
+
+            modelBuilder.Entity("Sls.Domain.BillingGroup", b =>
+                {
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.Lender", "Lender")
+                        .WithMany()
+                        .HasForeignKey("LenderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.Person", "Person")
+                        .WithMany()
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Lender");
+
+                    b.Navigation("Person");
+                });
+
+            modelBuilder.Entity("Sls.Domain.BillingStatement", b =>
+                {
+                    b.HasOne("Sls.Domain.BillMessage", "BillMessage")
+                        .WithMany()
+                        .HasForeignKey("BillMessageId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sls.Domain.BillingGroup", "BillingGroup")
+                        .WithMany()
+                        .HasForeignKey("BillingGroupId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.Lender", "Lender")
+                        .WithMany()
+                        .HasForeignKey("LenderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.PersonAddress", "PersonAddress")
+                        .WithMany()
+                        .HasForeignKey("PersonAddressId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sls.Domain.Person", "Person")
+                        .WithMany()
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.BillingStatement", null)
+                        .WithMany()
+                        .HasForeignKey("ReplacesBillingStatementId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sls.Domain.CorrespondenceTemplate", null)
+                        .WithMany()
+                        .HasForeignKey("TemplateCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("BillMessage");
+
+                    b.Navigation("BillingGroup");
+
+                    b.Navigation("Lender");
+
+                    b.Navigation("Person");
+
+                    b.Navigation("PersonAddress");
+                });
+
+            modelBuilder.Entity("Sls.Domain.BillingStatementLoan", b =>
+                {
+                    b.HasOne("Sls.Domain.BillingStatement", "BillingStatement")
+                        .WithMany("Loans")
+                        .HasForeignKey("BillingStatementId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.Loan", "Loan")
+                        .WithMany()
+                        .HasForeignKey("LoanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("BillingStatement");
+
+                    b.Navigation("Loan");
+                });
+
             modelBuilder.Entity("Sls.Domain.CashNonCashAdvice", b =>
                 {
                     b.HasOne("Sls.Domain.CashNonCashRun", "Run")
@@ -3174,8 +3871,41 @@ namespace Sls.Infrastructure.Migrations
                     b.Navigation("Template");
                 });
 
+            modelBuilder.Entity("Sls.Domain.GroupPayment", b =>
+                {
+                    b.HasOne("Sls.Domain.PaymentApplicationCode", null)
+                        .WithMany()
+                        .HasForeignKey("ApplicationCode")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sls.Domain.BillingGroup", "BillingGroup")
+                        .WithMany()
+                        .HasForeignKey("BillingGroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("BillingGroup");
+                });
+
             modelBuilder.Entity("Sls.Domain.Lender", b =>
                 {
+                    b.HasOne("Sls.Domain.CorrespondenceTemplate", null)
+                        .WithMany()
+                        .HasForeignKey("BillTemplateCode")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Sls.Domain.AppUser", null)
                         .WithMany()
                         .HasForeignKey("CreatedByUserId")
@@ -3191,6 +3921,11 @@ namespace Sls.Infrastructure.Migrations
 
             modelBuilder.Entity("Sls.Domain.Loan", b =>
                 {
+                    b.HasOne("Sls.Domain.BillingGroup", "BillingGroup")
+                        .WithMany("Loans")
+                        .HasForeignKey("BillingGroupId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Sls.Domain.AppUser", null)
                         .WithMany()
                         .HasForeignKey("CreatedByUserId")
@@ -3225,6 +3960,8 @@ namespace Sls.Infrastructure.Migrations
                         .HasPrincipalKey("LoanTypeCode", "LenderId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("BillingGroup");
 
                     b.Navigation("CurrentPaymentTerm");
 
@@ -3570,6 +4307,11 @@ namespace Sls.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Sls.Domain.GroupPayment", "GroupPayment")
+                        .WithMany("Pieces")
+                        .HasForeignKey("GroupPaymentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Sls.Domain.Loan", "Loan")
                         .WithMany("Payments")
                         .HasForeignKey("LoanId")
@@ -3583,6 +4325,8 @@ namespace Sls.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Code");
+
+                    b.Navigation("GroupPayment");
 
                     b.Navigation("Loan");
                 });
@@ -3838,6 +4582,21 @@ namespace Sls.Infrastructure.Migrations
             modelBuilder.Entity("Sls.Domain.AppUser", b =>
                 {
                     b.Navigation("FieldPermissions");
+                });
+
+            modelBuilder.Entity("Sls.Domain.BillingGroup", b =>
+                {
+                    b.Navigation("Loans");
+                });
+
+            modelBuilder.Entity("Sls.Domain.BillingStatement", b =>
+                {
+                    b.Navigation("Loans");
+                });
+
+            modelBuilder.Entity("Sls.Domain.GroupPayment", b =>
+                {
+                    b.Navigation("Pieces");
                 });
 
             modelBuilder.Entity("Sls.Domain.Lender", b =>

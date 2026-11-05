@@ -3,7 +3,7 @@
     Run on the developer's PC: builds the scheduled jobs for helmsdev02 into artifacts\sls-jobs.zip.
 
 .DESCRIPTION
-    The nightly interest job and the end-of-day (cash/non-cash) job, each carrying its own copy of .NET
+    The nightly interest job, the end-of-day (cash/non-cash) job and the nightly billing run, each carrying its own copy of .NET
     (self-contained), so helmsdev02 needs nothing installed. Copy the zip to the server, unzip it, and run
     install-jobs.ps1 from it as an administrator (README, "Scheduled jobs on helmsdev02"). Run both again after
     every change to the jobs, and after applying a migration.
@@ -14,7 +14,7 @@ $out = Join-Path $repo 'artifacts\sls-jobs'
 $zip = Join-Path $repo 'artifacts\sls-jobs.zip'
 
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
-foreach ($job in 'Accrual', 'EndOfDay') {
+foreach ($job in 'Accrual', 'EndOfDay', 'Billing') {
     & dotnet publish (Join-Path $repo "src\Jobs\Sls.Jobs.$job") -c Release -r win-x64 --self-contained -o (Join-Path $out $job)
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish of $job failed." }
 }

@@ -67,6 +67,7 @@ public class PaymentTermService(
         if (problems.Count > 0) return new TermCheck(problems, null, null);
         var plan = Plan(edited, loan, others);
         problems.AddRange(PlanProblems(plan, edited, program));
+        problems.AddRange(await GroupProblemsAsync(db, plan, loan, ct));
         return problems.Count > 0 ? new TermCheck(problems, null, null) : new TermCheck(problems, plan.Warning, Summarize(plan));
     }
 
@@ -87,7 +88,7 @@ public class PaymentTermService(
         EntityEditing.CheckColumnSizes(entry, problems);
         EntityEditing.ThrowIfAny(problems);
         var plan = Plan(term, loan, others);
-        EntityEditing.ThrowIfAny(PlanProblems(plan, term, program));
+        EntityEditing.ThrowIfAny([.. PlanProblems(plan, term, program), .. await GroupProblemsAsync(db, plan, loan, ct)]);
         plan.Stamp(term);
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -141,6 +142,16 @@ public class PaymentTermService(
             return [$"A newer term starting {newer:yyyy-MM-dd} replaces this one, so it would never be used. Change the newer term instead."];
         }
         return plan.Problems(program);
+    }
+
+    /// <summary>A loan in a billing group keeps the group's due day (Q-96): terms that move it are refused until it leaves.</summary>
+    private static async Task<List<string>> GroupProblemsAsync(SlsDbContext db, TermPlan plan, Loan loan, CancellationToken ct)
+    {
+        if (loan.BillingGroupId is not { } groupId) return [];
+        var day = await db.BillingGroups.Where(g => g.BillingGroupId == groupId).Select(g => g.PaymentDueDay).SingleAsync(ct);
+        return BillingGroupService.FutureDueDayProblem(plan.Schedule, loan.LoanNumber, plan.NextDue, day) is { } problem
+            ? [problem + $" It's in billing group {groupId}; take it out of the group first."]
+            : [];
     }
 
     private static TermSummary? Summarize(TermPlan plan)

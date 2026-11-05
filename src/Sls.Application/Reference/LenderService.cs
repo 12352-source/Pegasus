@@ -97,6 +97,18 @@ public class LenderService(
             problems.Add("Metro 2 program revision date can't be before the program date.");
         problems.AddRange(NachaRules.Normalize(l));
 
+        // Q-97: what bills print about the lender.
+        if (l.PaymentCountryCode.Length != 2 || !l.PaymentCountryCode.All(char.IsAsciiLetterUpper))
+            problems.Add("Payment address country code must be 2 capital letters, e.g. US.");
+        var anyPaymentLine = new[] { l.PaymentAddressLine2, l.PaymentAddressLine3, l.PaymentCity, l.PaymentStateProvince, l.PaymentPostalCode }.Any(x => x is not null);
+        if (l.PaymentAddressLine1 is null && anyPaymentLine) problems.Add("Enter line 1 of the payment mailing address.");
+        if (l.PaymentAddressLine1 is not null && l.PaymentCity is null) problems.Add("Enter the payment mailing address's city.");
+        if (l.Website is { } site && !(Uri.TryCreate(site, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps))
+            problems.Add("Website must be a full https:// address, e.g. https://www.example.org.");
+        if (l.BillTemplateCode is { } template
+            && !await db.CorrespondenceTemplates.AnyAsync(t => t.TemplateCode == template && t.Channel == CorrespondenceChannels.Bill, ct))
+            problems.Add($"There's no bill template {template}. Upload it on the Bill Templates page first.");
+
         if (l.LenderId != 0 && await db.LoanPrograms.AnyAsync(p => p.LenderId == l.LenderId && p.ReportToCreditBureaus, ct)
             && Metro2Rules.MissingLenderFields(l) is { Count: > 0 } missing)
             problems.Add("This lender has programs that report to the credit bureaus, so it needs: " + string.Join(", ", missing) + ".");

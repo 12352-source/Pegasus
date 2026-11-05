@@ -55,6 +55,8 @@ public class LoanConfiguration : IEntityTypeConfiguration<Loan>
         b.Property(l => l.AchRateDiscountApplied).Rate();
         b.Check("AchRateDiscountApplied", "[AchRateDiscountApplied] >= 0");
         b.Check("AchDetails", "[PaymentMethod] <> 'A' OR ([AchRoutingNumber] IS NOT NULL AND [AchAccountNumber] IS NOT NULL)");
+
+        b.HasOne(l => l.BillingGroup).WithMany(g => g.Loans).HasForeignKey(l => l.BillingGroupId); // Q-96
     }
 }
 
@@ -125,6 +127,8 @@ public class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         b.CheckIn(nameof(Payment.ApplicationMethod), ApplicationMethods.All);
         // The default is for payments posted before codes existed. True is the sentinel, so a false is always sent.
         b.Property(p => p.AdvancesDueDate).HasDefaultValue(true).HasSentinel(true);
+
+        b.HasOne(p => p.GroupPayment).WithMany(g => g.Pieces).HasForeignKey(p => p.GroupPaymentId); // Q-96
     }
 }
 

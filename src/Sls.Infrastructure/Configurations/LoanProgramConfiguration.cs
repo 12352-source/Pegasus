@@ -37,6 +37,9 @@ public class LoanProgramConfiguration : IEntityTypeConfiguration<LoanProgram>
         b.Property(p => p.OnTimePaymentPercent).Rate();
         b.Check("OnTimePaymentPercent", "[OnTimePaymentPercent] > 0 AND [OnTimePaymentPercent] <= 100");
         b.Check(nameof(LoanProgram.AchDebitDaysBeforeDue), $"[AchDebitDaysBeforeDue] <= {NachaRules.MaximumDebitDaysBeforeDue}");
+        // Q-97. The default fills in existing programs; a new program always sends its own value.
+        b.Property(p => p.BillDaysBeforeDue).HasDefaultValue(BillRules.DefaultBillDaysBeforeDue).HasSentinel((byte)0);
+        b.Check(nameof(LoanProgram.BillDaysBeforeDue), $"[BillDaysBeforeDue] BETWEEN {BillRules.MinBillDaysBeforeDue} AND {BillRules.MaxBillDaysBeforeDue}");
 
         b.Property(p => p.Metro2PortfolioType).Code(1, fixedLength: true);
         b.Property(p => p.Metro2AccountType).Code(2, fixedLength: true);

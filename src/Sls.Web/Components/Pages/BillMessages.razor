@@ -1,0 +1,193 @@
+@page "/bill-messages"
+@inherits MaintenancePage
+@using Sls.Application.Billing
+@using Sls.Application.Reference
+@inject BillMessageService MessageData
+@inject LenderService Lenders
+@inject LoanProgramService Programs
+@inject Sls.Application.Servicing.BusinessClock Business
+
+<PageTitle>Bill messages · Pegasus</PageTitle>
+
+<h1>Bill messages</h1>
+
+@if (!Loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!CanViewPage)
+{
+    <p class="notice">You don't have access to bill messages. Ask an administrator if you need it.</p>
+}
+else
+{
+    <Feedback Error="@Error" Message="@Message" Problems="@Problems" />
+    <div class="split">
+        <section class="panel">
+            <p class="hint">Printed in the Account Messages box of the lender's bills made between the start and end dates. One message fits:
+                a message for the bill's program wins over one for all the lender's programs, then the newest start date.</p>
+            <div class="toolbar">
+                <label>Lender
+                    <select @bind="_lenderFilter" @bind:after="LoadListAsync">
+                        <option value="">All</option>
+                        @foreach (var l in _lenders)
+                        {
+                            <option value="@l.LenderId">@l.LenderCode</option>
+                        }
+                    </select>
+                </label>
+                <label class="check"><input type="checkbox" @bind="_activeOnly" @bind:after="LoadListAsync" /> Printing today</label>
+                @if (Perms.CanCreate(nameof(BillMessage)))
+                {
+                    <button type="button" class="primary" @onclick="New">Add a message</button>
+                }
+            </div>
+            @foreach (var overlap in BillMessageService.Overlaps(_rows))
+            {
+                <p class="notice">@overlap</p>
+            }
+            <table class="grid selectable">
+                <thead><tr><th scope="col">Lender</th><th scope="col">Program</th><th scope="col">Title</th><th scope="col">From</th><th scope="col">To</th></tr></thead>
+                <tbody>
+                    @foreach (var row in _rows)
+                    {
+                        <tr class="@(row.BillMessageId == _edit?.BillMessageId ? "selected" : null)">
+                            <td>@row.Lender.LenderCode</td>
+                            <td>@(row.LoanTypeCode ?? "All")</td>
+                            <td><button type="button" class="link" @onclick="() => Select(row)">@row.Title</button></td>
+                            <td class="nowrap">@row.StartDate.ToString("yyyy-MM-dd")</td>
+                            <td class="nowrap">@(row.EndDate?.ToString("yyyy-MM-dd") ?? "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (_rows.Count == 0)
+            {
+                <p class="hint">No messages.</p>
+            }
+        </section>
+
+        @if (_edit is { } m)
+        {
+            <section class="panel wide">
+                <h2>@(m.BillMessageId == 0 ? "New message" : m.Title)</h2>
+                <CascadingValue Value="_access">
+                    <div class="form fields">
+                        <FieldBox Field="@nameof(BillMessage.LenderId)" Label="Lender" Required="true">
+                            <select @bind="m.LenderId" @bind:after="LoadProgramsAsync" disabled="@context">
+                                <option value="0">Choose…</option>
+                                @foreach (var l in _lenders)
+                                {
+                                    <option value="@l.LenderId">@l.LenderCode — @l.LenderName</option>
+                                }
+                            </select>
+                        </FieldBox>
+                        <FieldBox Field="@nameof(BillMessage.LoanTypeCode)" Label="Program">
+                            <select @bind="m.LoanTypeCode" disabled="@context">
+                                <option value="">All the lender's programs</option>
+                                @foreach (var p in _programs)
+                                {
+                                    <option value="@p">@p</option>
+                                }
+                            </select>
+                        </FieldBox>
+                        <FieldBox Field="@nameof(BillMessage.StartDate)" Label="From" Required="true">
+                            <input type="date" @bind="m.StartDate" readonly="@context" />
+                        </FieldBox>
+                        <FieldBox Field="@nameof(BillMessage.EndDate)" Label="To" Hint="Blank = until changed">
+                            <input type="date" @bind="m.EndDate" readonly="@context" />
+                        </FieldBox>
+                    </div>
+                    <div class="form">
+                        <FieldBox Field="@nameof(BillMessage.Title)" Label="Title" Required="true">
+                            <input @bind="m.Title" readonly="@context" maxlength="100" class="long" />
+                        </FieldBox>
+                        <FieldBox Field="@nameof(BillMessage.Body)" Label="Message" Required="true" Hint="Plain text, up to 1,000 characters">
+                            <textarea @bind="m.Body" readonly="@context" maxlength="1000" rows="6" class="long"></textarea>
+                        </FieldBox>
+                    </div>
+                </CascadingValue>
+                <div class="actions">
+                    @if (_access.CanSave)
+                    {
+                        <button type="button" class="primary" @onclick="SaveAsync">@(m.BillMessageId == 0 ? "Add message" : "Save")</button>
+                    }
+                    <button type="button" @onclick="() => _edit = null">Close</button>
+                    @if (m.BillMessageId != 0 && Perms.CanDelete(nameof(BillMessage)))
+                    {
+                        <button type="button" class="danger" @onclick="DeleteAsync">Delete</button>
+                    }
+                </div>
+            </section>
+        }
+    </div>
+}
+
+@code {
+    protected override string PageName => "Bill Messages";
+
+    private List<LenderSummary> _lenders = [];
+    private List<string> _programs = [];
+    private List<BillMessage> _rows = [];
+    private string _lenderFilter = "";
+    private bool _activeOnly;
+    private BillMessage? _edit;
+    private EditAccess _access = null!;
+
+    protected override async Task LoadAsync()
+    {
+        _lenders = await Lenders.SearchAsync(null);
+        await LoadListAsync();
+    }
+
+    private async Task LoadListAsync() =>
+        _rows = await MessageData.ListAsync(int.TryParse(_lenderFilter, out var id) ? id : null, _activeOnly ? Business.Today : null);
+
+    private async Task LoadProgramsAsync()
+    {
+        var lenderCode = _lenders.FirstOrDefault(l => l.LenderId == _edit?.LenderId)?.LenderCode;
+        _programs = lenderCode is null ? [] : (await Programs.SearchAsync(null)).Where(p => p.LenderCode == lenderCode).Select(p => p.LoanTypeCode).ToList();
+        if (_edit is not null && !_programs.Contains(_edit.LoanTypeCode ?? "")) _edit.LoanTypeCode = null;
+    }
+
+    private async Task New()
+    {
+        ClearFeedback();
+        _edit = new BillMessage { StartDate = Business.Today, LenderId = int.TryParse(_lenderFilter, out var id) ? id : 0 };
+        _access = new EditAccess(Perms, nameof(BillMessage), true);
+        await LoadProgramsAsync();
+    }
+
+    private async Task Select(BillMessage m)
+    {
+        ClearFeedback();
+        _edit = new BillMessage
+        {
+            BillMessageId = m.BillMessageId, LenderId = m.LenderId, LoanTypeCode = m.LoanTypeCode, Title = m.Title, Body = m.Body,
+            StartDate = m.StartDate, EndDate = m.EndDate, RowVersion = m.RowVersion,
+        };
+        _access = new EditAccess(Perms, nameof(BillMessage), false);
+        await LoadProgramsAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        var added = _edit!.BillMessageId == 0;
+        if (await Run(() => MessageData.SaveAsync(_edit)))
+        {
+            _edit = null;
+            await LoadListAsync();
+            Message = added ? "Message added." : "Message saved.";
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (await Run(() => MessageData.DeleteAsync(_edit!.BillMessageId, _edit.RowVersion)))
+        {
+            _edit = null;
+            await LoadListAsync();
+            Message = "Message deleted.";
+        }
+    }
+}

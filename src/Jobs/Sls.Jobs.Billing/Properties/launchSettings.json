@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "Sls.Jobs.Billing": {
+      "commandName": "Project",
+      "environmentVariables": { "DOTNET_ENVIRONMENT": "Development" }
+    }
+  }
+}

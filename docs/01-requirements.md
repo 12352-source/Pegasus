@@ -30,6 +30,8 @@ payment terms, payments, fees, delinquency, credit reporting and the people tied
 | R-35 | ✅ (Q-88) **Terms must pay off the loan.** When terms are saved, the system plays every remaining payment forward (paid on its due date, interest → late fees → principal, no new late fees, at the loan's current rate including any ACH discount). Terms that leave money owing aren't saved; the user is shown the payment, or the number of payments, that would pay it off. Terms that pay off early are saved with a warning. A loan can have several term steps (for example a lower payment first, or a change of due day), with no more than 2 months between payments. |
 | R-36 | ✅ (Q-88) Payment terms are **optional** in a loan load. Missing terms are made up (the program's maximum term, level payment, at least the minimum). Terms sent that don't pay off are accepted with the payment raised until they do; the response says so. |
 | R-37 | ✅ (Q-88) Every change of terms creates a **Loan Repayment Disclosure**, sent in the nightly letter run. Its APR, amount financed, finance charge and total of payments are worked out and saved when the terms are saved. |
+| R-39 | ✅ (Q-96) **Billing groups.** A borrower with several loans can have them billed together: a billing group holds one payment method, one bank account and one due day for its loans. A loan can be in at most one group, and a group holds at most 16 loans (Q-98). Every loan in a group has the same borrower and the same lender, and the same due day. |
+| R-40 | ✅ (Q-96) **Group payments.** Staff can post one payment to a billing group. The system splits it across the group's loans in proportion to each loan's scheduled payment, shows the split before it's posted, and posts each piece as an ordinary payment on its loan. Leftover cents go to the loan with the largest scheduled payment. A share bigger than its loan's payoff pays that loan off and the rest is split over the other loans. A group payment is reversed as a whole. |
 
 ### Delinquency
 | ID | Requirement |
@@ -51,6 +53,14 @@ payment terms, payments, fees, delinquency, credit reporting and the people tied
 | R-18 | Each lender stores the information needed for the Metro 2 Header Record (bureau program IDs, reporter name, address and phone, furnisher ID). |
 | R-19 | Every monthly reporting cycle saves a snapshot of what was reported for each loan. At least the latest **24 months** are kept and form the Metro 2 Payment History Profile. |
 
+### Monthly bills ✅ (Q-97, in scope since 2026-11-05)
+| ID | Requirement |
+|----|-------------|
+| R-42 | A nightly **billing run** makes a monthly bill for every active loan. A billing group gets **one bill** listing its loans; a loan that isn't in a group gets its own. Borrowers on ACH get one too, marked as an automatic debit, so they know what will be taken and when. |
+| R-43 | Each loan program sets how many days before the due date its bills are made (**default 21**). A paid-ahead borrower still gets a bill, showing $0.00 due and their next due date. |
+| R-44 | Bills are filled from a staff-made **hot-fielded PDF template** (the `Bill.*` field names in [docs/samples/InstallmentBillTemplate.pdf](samples/InstallmentBillTemplate.pdf)), flattened, kept, and put in the network print folder (Q-48) to be mailed. **Total due = amount past due + this month's installment + unpaid late fees.** The payment summary covers activity **since the previous bill**. |
+| R-45 | Each lender stores what the bill prints about it: a payment mailing address, website, bill reference code and bill template. Staff keep **bill messages** per lender (optionally per program) with start and end dates. |
+
 ### ACH (NACHA) files ✅ (Q-72, in scope since 2026-11-03)
 | ID | Requirement |
 |----|-------------|
@@ -58,6 +68,7 @@ payment terms, payments, fees, delinquency, credit reporting and the people tied
 | R-25 | The pull date is a loan program setting: on the due date, or a set number of days before it. |
 | R-26 | Optional per lender: a **balanced file** (an offsetting credit to the lender's own ACH account) and **prenotes** ($0 test entries before a borrower's first real debit, with a wait of at least 3 banking days). |
 | R-27 | The system writes the file; sending it to the bank is done outside this system. |
+| R-41 | ✅ (Q-96) A billing group on ACH is debited as **one entry**: the total of its loans' scheduled payments. The debit is posted as a group payment (R-40), and a return reverses every loan's piece. |
 | R-28 | An ACH payment that the bank returns (R01 insufficient funds, R02 account closed, …) is reversed with its NACHA return code. Staff enter returns on the Payments page; importing the bank's return file may come later. |
 | R-29 | Each loan records which **agency** sent it (its source), taken from the Loan Load API key. A source loan ID only has to be unique within its agency. |
 | R-30 | ✅ (Q-80) Staff can key in new loans on a **Loan Entry** page, in test and in production, as if the agency had sent them through the Loan Load API: same checks, duplicate protection, person matching and batch log. They pick the agency (one of the API keys), and either fill in a form for one loan or paste a batch in the API's JSON format. The loans, people and batch log record the staff member who keyed them. Needs its own permission. |
@@ -92,7 +103,7 @@ payment terms, payments, fees, delinquency, credit reporting and the people tied
 - Originating loans, or converting a scholarship to a loan. The originating system does this before
   sending the loan here.
 - Sending ACH (NACHA) files to the bank (building them is in scope: R-24 – R-28).
-- Monthly billing statements.
+- Emailing monthly bills (they're mailed; R-44). Year-end tax statements.
 - Collections beyond the late schedule, deferment, forbearance and handling credit-report disputes.
 - A borrower-facing self-service portal.
 

@@ -71,8 +71,21 @@ public static class PaymentSources
 
 public static class CorrespondenceChannels
 {
-    public const string Email = "E", Letter = "L";
-    public static readonly string[] All = [Email, Letter];
+    public const string Email = "E", Letter = "L", Bill = "B"; // Q-97: a monthly bill template
+    public static readonly string[] All = [Email, Letter, Bill];
+}
+
+public static class BillTypes
+{
+    public const string Ach = "A", Paper = "P";
+    public static readonly string[] All = [Ach, Paper];
+}
+
+/// <summary>A monthly bill's place in printing (Q-97). HELD: kept but not put in the print folder (no usable address).</summary>
+public static class BillPrintStatuses
+{
+    public const string Ready = "READY", Printed = "PRINTED", Mailed = "MAILED", Held = "HELD", Replaced = "REPLACED";
+    public static readonly string[] All = [Ready, Printed, Mailed, Held, Replaced];
 }
 
 /// <summary>Field permission levels: N none, I inquiry (view only), U update.</summary>

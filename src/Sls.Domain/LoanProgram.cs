@@ -35,6 +35,9 @@ public class LoanProgram : AuditableEntity
     /// <summary>When ACH borrowers are debited (R-25): 0 = on the due date, else this many days before it.</summary>
     public byte AchDebitDaysBeforeDue { get; set; }
 
+    /// <summary>How many days before each due date its monthly bill is made (Q-97): 1 to 25.</summary>
+    public byte BillDaysBeforeDue { get; set; } = BillRules.DefaultBillDaysBeforeDue;
+
     public bool ReportToCreditBureaus { get; set; }
     public string? Metro2PortfolioType { get; set; }
     public string? Metro2AccountType { get; set; }

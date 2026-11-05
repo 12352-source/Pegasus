@@ -170,6 +170,9 @@ else
                             <FieldBox Field="@nameof(LoanProgram.AchDebitDaysBeforeDue)" Label="ACH debit days before due" Required="true" Hint="0 = on the due date">
                                 <input type="number" step="1" min="0" max="@NachaRules.MaximumDebitDaysBeforeDue" @bind="_program.AchDebitDaysBeforeDue" readonly="@context" class="short" />
                             </FieldBox>
+                            <FieldBox Field="@nameof(LoanProgram.BillDaysBeforeDue)" Label="Bill days before due" Required="true" Hint="When the monthly bill is made, e.g. 21">
+                                <input type="number" step="1" min="@BillRules.MinBillDaysBeforeDue" max="@BillRules.MaxBillDaysBeforeDue" @bind="_program.BillDaysBeforeDue" readonly="@context" class="short" />
+                            </FieldBox>
                             <FieldBox Field="@nameof(LoanProgram.OnTimePaymentPercent)" Label="On-time payment (%)" Required="true"
                                       Hint="Share of the scheduled payment that counts as paying a month, e.g. 90">
                                 <input type="number" step="any" min="0" max="100" @bind="_program.OnTimePaymentPercent" readonly="@context" class="short" />

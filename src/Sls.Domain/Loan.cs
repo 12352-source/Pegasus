@@ -54,6 +54,10 @@ public class Loan : AuditableEntity
     /// <summary>The discount taken off CurrentInterestRate at ACH sign-up; put back when they leave (Q-13).</summary>
     public decimal AchRateDiscountApplied { get; set; }
 
+    /// <summary>Billed with these loans (Q-96). While set, the payment method and bank details follow the group's.</summary>
+    public int? BillingGroupId { get; set; }
+    public BillingGroup? BillingGroup { get; set; }
+
     public List<LoanParty> Parties { get; set; } = [];
     public List<PaymentTerm> PaymentTerms { get; set; } = [];
     public List<Payment> Payments { get; set; } = [];
@@ -137,6 +141,10 @@ public class Payment : AuditableEntity
     public PaymentApplicationCode? Code { get; set; }
     public string ApplicationMethod { get; set; } = ApplicationMethods.Standard;
     public bool AdvancesDueDate { get; set; } = true;
+
+    /// <summary>Set when this is one loan's piece of a billing group payment (Q-96). Reversed only with the whole group payment.</summary>
+    public int? GroupPaymentId { get; set; }
+    public GroupPayment? GroupPayment { get; set; }
 
     // What this payment did to the due date, so a reversal can undo it exactly.
     public int MonthsAdvanced { get; set; }

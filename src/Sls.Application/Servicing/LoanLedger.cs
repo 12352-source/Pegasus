@@ -236,6 +236,25 @@ internal sealed class LoanLedger
         return PaymentSplit.Payoff(Loan.InterestAccrued, Loan.LateFeeAssessed - Loan.LateFeePaid, Loan.PrincipalBalance);
     }
 
+    /// <summary>
+    /// The most a payment effective on <paramref name="day"/> can be (Q-63, Q-91): the payoff, or for a single-balance
+    /// method, that balance. Changes the tracked loan without saving, so use a context that isn't saved afterwards.
+    /// </summary>
+    public decimal LimitOn(DateOnly day, string method)
+    {
+        var payoff = PayoffOn(day);
+        return method switch
+        {
+            ApplicationMethods.PrincipalOnly => Loan.PrincipalBalance,
+            ApplicationMethods.InterestOnly => Math.Max(0m, InterestMath.ToCents(Loan.InterestAccrued)),
+            ApplicationMethods.LateFeeOnly => Math.Max(0m, Loan.LateFeeAssessed - Loan.LateFeePaid),
+            _ => payoff,
+        };
+    }
+
+    /// <summary>The scheduled payment for the loan's next due date: what the due date rules count against (Q-88).</summary>
+    public decimal ScheduledPayment => _schedule.AmountDue(Loan.NextPaymentDueDate);
+
     /// <summary>Takes back the payments and interest days from <paramref name="from"/> on, newest first. Returns the payments to reapply.</summary>
     private List<(Payment Payment, decimal Amount)> Undo(DateOnly from, DateOnly today)
     {

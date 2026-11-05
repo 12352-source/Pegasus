@@ -53,5 +53,18 @@ public class LenderConfiguration : IEntityTypeConfiguration<Lender>
         b.Property(l => l.AchPrenoteWaitDays).HasDefaultValue(NachaRules.MinimumPrenoteWaitDays);
         b.Check(nameof(Lender.AchPrenoteWaitDays),
             $"[AchPrenoteWaitDays] BETWEEN {NachaRules.MinimumPrenoteWaitDays} AND {NachaRules.MaximumPrenoteWaitDays}");
+
+        // Q-97: what monthly bills print about the lender.
+        b.Property(l => l.PaymentCountryCode).Code(2, fixedLength: true).HasDefaultValue("US");
+        b.Property(l => l.PaymentAddressLine1).HasMaxLength(100);
+        b.Property(l => l.PaymentAddressLine2).HasMaxLength(100);
+        b.Property(l => l.PaymentAddressLine3).HasMaxLength(100);
+        b.Property(l => l.PaymentCity).HasMaxLength(60);
+        b.Property(l => l.PaymentStateProvince).HasMaxLength(60);
+        b.Property(l => l.PaymentPostalCode).HasMaxLength(20);
+        b.Property(l => l.Website).HasMaxLength(200);
+        b.Property(l => l.BillReferenceCode).HasMaxLength(30);
+        b.Property(l => l.BillTemplateCode).Code(20);
+        b.HasOne<CorrespondenceTemplate>().WithMany().HasForeignKey(l => l.BillTemplateCode);
     }
 }

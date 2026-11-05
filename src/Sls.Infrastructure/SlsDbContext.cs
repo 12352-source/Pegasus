@@ -44,6 +44,11 @@ public class SlsDbContext(DbContextOptions<SlsDbContext> options) : DbContext(op
     public DbSet<CashNonCashRun> CashNonCashRuns => Set<CashNonCashRun>();
     public DbSet<CashNonCashAdvice> CashNonCashAdvices => Set<CashNonCashAdvice>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
+    public DbSet<BillingGroup> BillingGroups => Set<BillingGroup>();
+    public DbSet<GroupPayment> GroupPayments => Set<GroupPayment>();
+    public DbSet<BillingStatement> BillingStatements => Set<BillingStatement>();
+    public DbSet<BillingStatementLoan> BillingStatementLoans => Set<BillingStatementLoan>();
+    public DbSet<BillMessage> BillMessages => Set<BillMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

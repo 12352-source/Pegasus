@@ -4,6 +4,7 @@
 @using Sls.Application.Reference
 @inject LenderService LenderData
 @inject AuditHistoryService History
+@inject Sls.Application.Billing.BillTemplateService BillTemplates
 
 <PageTitle>Lenders · Pegasus</PageTitle>
 
@@ -267,6 +268,54 @@ else
                             </FieldBox>
                         </div>
                     }
+                    else if (_tab == BillingTab)
+                    {
+                        <p class="hint">What this lender's monthly bills print (Q-97). The payment mailing address and the bill template are needed
+                            before its first bill. The customer service phone is the borrower call center phone on the Details tab.</p>
+                        <h3>Payment mailing address</h3>
+                        <div class="form fields">
+                            <FieldBox Field="@nameof(Lender.PaymentAddressLine1)" Label="Address line 1">
+                                <input @bind="_lender.PaymentAddressLine1" readonly="@context" maxlength="100" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.PaymentAddressLine2)" Label="Address line 2">
+                                <input @bind="_lender.PaymentAddressLine2" readonly="@context" maxlength="100" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.PaymentAddressLine3)" Label="Address line 3">
+                                <input @bind="_lender.PaymentAddressLine3" readonly="@context" maxlength="100" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.PaymentCity)" Label="City">
+                                <input @bind="_lender.PaymentCity" readonly="@context" maxlength="60" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.PaymentStateProvince)" Label="State / province">
+                                <input @bind="_lender.PaymentStateProvince" readonly="@context" maxlength="60" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.PaymentPostalCode)" Label="Postal code">
+                                <input @bind="_lender.PaymentPostalCode" readonly="@context" maxlength="20" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.PaymentCountryCode)" Label="Country" Required="true" Hint="2 letters, e.g. US">
+                                <input @bind="_lender.PaymentCountryCode" readonly="@context" maxlength="2" class="short" />
+                            </FieldBox>
+                        </div>
+                        <h3>On the bill</h3>
+                        <div class="form fields">
+                            <FieldBox Field="@nameof(Lender.Website)" Label="Website" Hint="https://…">
+                                <input type="url" @bind="_lender.Website" readonly="@context" maxlength="200" class="long" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.BillReferenceCode)" Label="Bill reference code" Hint="The Reference / Routing Code box, e.g. a lockbox code">
+                                <input @bind="_lender.BillReferenceCode" readonly="@context" maxlength="30" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(Lender.BillTemplateCode)" Label="Bill template">
+                                <select @bind="_lender.BillTemplateCode" disabled="@context">
+                                    <option value="">None (no bills yet)</option>
+                                    @foreach (var t in _billTemplates)
+                                    {
+                                        <option value="@t.TemplateCode">@t.TemplateCode@(t.Description is null ? "" : $" — {t.Description}")@(t.IsActive ? "" : " (inactive)")</option>
+                                    }
+                                </select>
+                            </FieldBox>
+                        </div>
+                        <p class="hint">Bill templates are uploaded on the <a href="bill-templates">Bill Templates</a> page.</p>
+                    }
                     else
                     {
                         <HistoryTable Lines="_history" />
@@ -303,9 +352,10 @@ else
 }
 
 @code {
-    private const string DetailsTab = "Details", Metro2Tab = "Metro 2", NachaTab = "NACHA", HistoryTab = "History";
-    private static readonly string[] AllTabs = [DetailsTab, Metro2Tab, NachaTab, HistoryTab];
-    private static readonly string[] NewTabs = [DetailsTab, Metro2Tab, NachaTab];
+    private const string DetailsTab = "Details", Metro2Tab = "Metro 2", NachaTab = "NACHA", BillingTab = "Billing", HistoryTab = "History";
+    private static readonly string[] AllTabs = [DetailsTab, Metro2Tab, NachaTab, BillingTab, HistoryTab];
+    private static readonly string[] NewTabs = [DetailsTab, Metro2Tab, NachaTab, BillingTab];
+    private List<Sls.Application.Billing.BillTemplateSummary> _billTemplates = [];
 
     protected override string PageName => "Lenders";
 
@@ -321,7 +371,11 @@ else
     private string? _maskedAch, _newAch;
     private List<HistoryLine>? _history;
 
-    protected override Task LoadAsync() => SearchAsync();
+    protected override async Task LoadAsync()
+    {
+        _billTemplates = await BillTemplates.ListAsync();
+        await SearchAsync();
+    }
 
     private async Task SearchAsync()
     {

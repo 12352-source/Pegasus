@@ -73,6 +73,9 @@ server caps them:
 | Keys, account numbers, loan numbers, source loan ID, payment total, created/updated columns | I |
 | Set when the record is added, then fixed: lender code (Q-56), loan type code, a program's lender, and the link from a late schedule step or rate entry to its parent | I (anyone with `_Create` fills them in when adding) |
 | Payments (they're reversed, never edited) | I, except **Is Reversed** = U (reversing a payment) |
+| Monthly bills and their loan rows (Q-97; made by the billing run) | I, except **Print Status** = U. Re-making a bill needs Billing Statement `_Create` |
+| Group payments (Q-96) | I, except **Is Reversed** = U (reverses every piece). Posting one needs `_Create` on both Group Payment and Payment |
+| A billing group's borrower and lender; a loan's payment method and ACH details while it's in a group (Q-96) | I. Set when the group is added. The loan's copies follow the group. A loan joins or leaves a group through **Loan › Billing Group** = U |
 | Person notes (Q-66: permanent) | I. Staff with `_Create` add notes; nobody can edit them |
 | Loan load batch log (Q-80) | I. `_Create` = U allows keying loans in on the Loan Entry page, which adds the loan and its people as the API would |
 | Loan balances and due dates (Q-59): original amount, principal, interest accrued and paid, late fees, last accrual and paid dates, next due date, due day, partial payment, days and amount past due, first delinquency date, ACH discount applied | I. They change through payments, reversals and nightly jobs |
