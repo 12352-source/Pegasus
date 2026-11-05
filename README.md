@@ -37,6 +37,7 @@ dotnet test                              # unit tests
 $env:ASPNETCORE_ENVIRONMENT = "Development"
 dotnet ef database update -p src/Sls.Infrastructure -s src/Sls.Api      # create/upgrade the tables
 dotnet run --project src/Sls.Api -- --seed-dev-data                      # sample lender, programs, admin user (dev only)
+dotnet run --project src/Sls.Api -- --load-sample-loans                  # 25 made-up borrowers, 51 loans (dev only)
 dotnet run --project src/Sls.Api                                         # then browse to https://localhost:7180/swagger
 ```
 
@@ -56,6 +57,12 @@ dotnet run --project src/Sls.Web --launch-profile https-second-admin   # signs y
 Open **Users**, select your own account, apply a template or set fields, and select **Save permissions**.
 Stop the site (Ctrl+C) and start it again with `--launch-profile https` to be yourself.
 If you seeded before this account existed, run `--seed-dev-data` again: it adds just this account.
+
+**Sample loans.** `--load-sample-loans` loads 25 made-up borrowers with 1 to 4 loans each (51 loans, 6 with a
+cosigner) on the DEMO lender's two programs, through the real loan load (agency `SAMPLE`), so they get account and
+loan numbers, terms and pending repayment disclosures. The SSNs are 999-00-xxxx (never issued), phones 555-01xx,
+emails at example.com. It's the same list every time, so running it again adds nothing. Loaded on helmsdev02 on
+2026-11-05.
 
 ### Nightly interest job
 

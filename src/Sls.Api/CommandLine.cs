@@ -6,6 +6,7 @@ namespace Sls.Api;
 /// <summary>
 /// Developer and operations tasks run as <c>dotnet run --project src/Sls.Api -- &lt;task&gt;</c>:
 ///   --seed-dev-data                 sample lender, programs and admin users (Development only)
+///   --load-sample-loans [people]    up to 25 made-up borrowers with 1-4 loans each, through the loan load (Development only)
 ///   --create-api-key "&lt;name&gt;" --agency &lt;CODE&gt;   a new API client for an agency (R-29); prints its key once
 ///   --list-api-keys                 the API clients, with key prefixes (never the keys)
 ///   --deactivate-api-key "&lt;name&gt;"  switches a client's key off
@@ -31,6 +32,17 @@ public static class CommandLine
                 var seeded = await DevDataSeeder.SeedAsync(services.GetRequiredService<SlsDbContext>(), $@"{Environment.UserDomainName}\{Environment.UserName}");
                 Console.WriteLine(seeded ? "Dev seed data loaded." : "Dev seed data already present; nothing changed.");
                 Console.WriteLine($@"Second administrator for development: {DevDataSeeder.SecondAdminLogin} (website launch profile ""https-second-admin"").");
+                break;
+
+            case "--load-sample-loans":
+                if (!app.Environment.IsDevelopment())
+                    throw new InvalidOperationException("Sample loans can only be loaded in the Development environment.");
+                var people = int.TryParse(value, out var n) ? n : 25;
+                var result = await SampleLoans.LoadAsync(services, people);
+                foreach (var r in result.Results)
+                    Console.WriteLine($"{r.SourceLoanId,-14} {r.Status,-10} loan {r.LoanNumber ?? "-",-9} account {r.BorrowerAccountNumber ?? "-",-11} "
+                        + string.Join("; ", r.Errors.Concat(r.Warnings).Select(e => $"{e.Field}: {e.Message}")));
+                Console.WriteLine($"{result.Received} sent: {result.Loaded} loaded, {result.Duplicates} already there, {result.Rejected} rejected.");
                 break;
 
             case "--create-api-key":
@@ -68,7 +80,7 @@ public static class CommandLine
         return true;
     }
 
-    private static readonly HashSet<string> Tasks = ["--seed-dev-data", "--create-api-key", "--list-api-keys", "--deactivate-api-key", "--move-keys-to-database"];
+    private static readonly HashSet<string> Tasks = ["--seed-dev-data", "--load-sample-loans", "--create-api-key", "--list-api-keys", "--deactivate-api-key", "--move-keys-to-database"];
 
     private static string Required(string? value, string task) =>
         string.IsNullOrWhiteSpace(value) || value.StartsWith("--", StringComparison.Ordinal)
