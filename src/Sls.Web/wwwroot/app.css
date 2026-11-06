@@ -194,8 +194,11 @@ body.help-dismissed .help-bubble { width: 1px !important; height: 1px !important
 .help-guide th, .help-guide td { border: 1px solid var(--border); padding: 0.3rem 0.6rem; text-align: left; vertical-align: top; }
 .help-guide code { background: var(--bg); padding: 0 0.25em; border-radius: 3px; }
 .help-list { columns: 2 16rem; }
+.help-video { margin: 0.5rem 0 1.25rem; }
+.help-video video { width: 100%; max-width: 48rem; aspect-ratio: 16 / 10; background: #000; border-radius: 4px; display: block; }
+.help-video figcaption { color: var(--muted); font-size: 0.9rem; margin-top: 0.35rem; }
 @media print {
-    .sidebar, .topbar, .help-tools, .breadcrumb { display: none !important; }
+    .sidebar, .topbar, .help-tools, .breadcrumb, .help-video { display: none !important; }
     .help-guide { border: none; box-shadow: none; }
 }
 

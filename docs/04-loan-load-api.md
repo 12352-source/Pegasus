@@ -112,7 +112,6 @@ are matched by SSN and credit reporting needs it. References without an SSN are 
     { "sourceLoanId": "SCH-000123", "status": "LOADED",
       "loanNumber": "00000018",
       "borrowerAccountNumber": "0000000018",
-      "borrowerAlreadyExisted": false,
       "errors": [],
       "warnings": [
         { "field": "loans[0].paymentTerm.expectedPaymentAmount",
@@ -149,8 +148,14 @@ are matched by SSN and credit reporting needs it. References without an SSN are 
   start date.
 - **Payment terms** ✅ (Q-88), below.
 - **Balances** of interest, fees and amounts past due start at 0.
-- **Person matching** ✅ (Q-12): if a person with the same SSN already exists, the existing person is linked
+- **Person matching** ✅ (Q-12, Q-99): if a person with the same SSN already exists, the existing person is linked
   to the new loan and nothing about them changes. Otherwise a new person is added with a new account number.
+  The match only counts if the **first and last name** agree (ignoring capitals, spaces, hyphens, apostrophes
+  and periods; middle initial and generation don't matter) **or the date of birth** agrees. If neither does,
+  the loan is rejected with `{ "field": "loans[0].borrower.ssn", "message": "doesn't match the person on file
+  with this SSN: the name and date of birth are different. Check the SSN, or contact servicing" }` (or the
+  cosigner's or a reference's `ssn`). This catches a mistyped SSN before the loan joins a stranger's account.
+  The reply doesn't say whether a person already existed, so a sender can't use it to test SSNs.
 - **Billing** ✅ (Q-13): every loan starts on paper billing (`P`). The sender doesn't send bank details; borrowers
   sign up for ACH later in this system, which is when the lender's ACH rate discount starts.
 - SSN and driver license numbers are encrypted before they're saved.

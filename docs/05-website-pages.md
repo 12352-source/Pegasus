@@ -55,6 +55,11 @@ The top bar shows the signed-in user.
   updated in the same change, and its picture re-captured (README, "How-to guides"). A test checks every guide
   exists, renders, and makes a PDF.
 - Screenshots use sample data only (a throwaway database), never real borrower data.
+- **Videos (2026-11-06, first one: Lenders):** a guide can have a narrated walk-through video
+  (`docs/help/videos/<guide>.mp4`), shown at the top of its Help page, under the title. A pointer and yellow
+  outline show each thing on the page while a caption explains it and a computer voice reads the caption, so it
+  works with the sound off too. Recorded by `tools/UiCheck` with sample data only (README, "Walk-through videos"),
+  so a changed page is re-recorded instead of re-filmed. Videos aren't in the PDFs and are hidden when printing.
 
 ## Look and feel
 

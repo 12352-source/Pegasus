@@ -39,6 +39,23 @@ public class HelpLibraryTests
     }
 
     [Fact]
+    public void Videos_belong_to_a_guide_and_only_mp4s_in_the_videos_folder_are_served()
+    {
+        var folder = Path.Combine(HelpFolder(), "videos");
+        var orphans = (Directory.Exists(folder) ? Directory.GetFiles(folder, "*.mp4") : [])
+            .Select(Path.GetFileNameWithoutExtension).Except(HelpLibrary.Catalog.Select(g => g.Slug)).ToList();
+        Assert.Empty(orphans); // a video named after no guide would never be shown
+
+        var library = Library();
+        Assert.Null(library.VideoUrl("no-such-guide"));
+        Assert.Null(library.Video("../lenders.md"));
+        Assert.Null(library.Video("lenders.md"));
+        Assert.Null(library.Video("..\\videos\\lenders.mp4"));
+        if (File.Exists(Path.Combine(folder, "lenders.mp4")))
+            Assert.Equal("help/videos/lenders.mp4", library.VideoUrl("lenders"));
+    }
+
+    [Fact]
     public void One_guide_and_the_whole_handbook_make_pdfs()
     {
         var library = Library();

@@ -99,6 +99,18 @@ public class ReferenceDataTests(DatabaseFixture fixture)
         Assert.Contains(ex.Problems, p => p.Contains("6 decimal places"));
     }
 
+    [Theory]
+    [InlineData(@"..\..\x")]
+    [InlineData("A/B")]
+    [InlineData("A B")]
+    public async Task A_lender_code_can_only_have_letters_digits_hyphens_and_underscores(string code)
+    {
+        var full = await AddUserAsync(typeof(Lender));
+        var ex = await Assert.ThrowsAsync<ValidationException>(() =>
+            As(full, sp => sp.GetRequiredService<LenderService>().SaveAsync(NewLender(code), AchAccountChange.None)));
+        Assert.Contains(ex.Problems, p => p.Contains("letters, digits, - and _"));
+    }
+
     [Fact]
     public async Task Ach_account_number_is_encrypted_masked_and_never_audited_in_full()
     {

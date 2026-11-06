@@ -137,3 +137,28 @@ to it: the load's own validation decides what it may save.
 `Security:SsnHmacKey` (base64, at least 32 bytes). In development it's a .NET user secret; in test and
 production it comes from Google Secret Manager. It must never change once people are loaded (every stored
 hash would stop matching), and it is never kept in source code or the database.
+
+## Security check ✅ (2026-11-06)
+
+A review of the whole system (sign-in and permissions, injection and files, the browser side and settings) plus a
+scan of every package for published vulnerabilities. Nothing critical was found. Fixed:
+
+- **Packages:** `System.Security.Cryptography.Pkcs` and `.Xml` (12 High, 1 Moderate advisories, pulled in by Data
+  Protection and Microsoft.Identity.Web) are pinned to 9.0.22 in Sls.Infrastructure. Re-check before each release:
+  `dotnet list package --vulnerable --include-transitive`.
+- **Browser headers** on every website response: `Content-Security-Policy: frame-ancestors 'none'` and
+  `X-Frame-Options: DENY` (no other site may show Pegasus in a frame, so a hidden frame can't trick a signed-in
+  user into clicking), `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin`.
+- **Print file names:** lender codes allow only letters, digits, `-` and `_`, and a bill or disclosure whose file
+  name would land outside the print folder is held instead (`PrintFiles.PathIn`).
+- **Template PDFs:** a form field's parent chain is followed at most 32 levels, so a crafted PDF can't hang the site.
+- **Help guides:** raw HTML in a guide is shown as text, and only relative, `http(s)` and `mailto` links are kept.
+- **Spreadsheet downloads:** values starting with a tab or carriage return are also kept from being read as a formula.
+- **Admin pages:** listing users, permissions and templates re-checks that the caller is still an active
+  administrator (permissions are cached for a minute), not only when the page opens.
+- **Loan load person matching (Q-99):** an SSN match also needs the name or date of birth, and the reply no longer
+  says whether the person already existed ([04](04-loan-load-api.md)).
+
+Still to do before going live: rate limiting and a smaller request size on the loan load API; Entra ID locked to
+Nelnet's single tenant; the Cloud SQL connection checking the server certificate (no `TrustServerCertificate`);
+a separate development database, so developers can't act as other users on the shared test site.

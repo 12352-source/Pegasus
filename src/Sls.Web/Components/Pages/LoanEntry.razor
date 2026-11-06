@@ -255,8 +255,7 @@ else
         var response = await LoadAsync(new LoanLoadRequest { BatchId = BatchLabel(null), Loans = [item] });
         if (response?.Results[0] is { Status: LoanLoadStatuses.Loaded } loaded)
         {
-            Message = $"Loan {loaded.LoanNumber} loaded, borrower account {loaded.BorrowerAccountNumber}" +
-                (loaded.BorrowerAlreadyExisted == true ? " (the borrower was already on file)." : ".");
+            Message = $"Loan {loaded.LoanNumber} loaded, borrower account {loaded.BorrowerAccountNumber}.";
             ClearForm(); // the SSNs typed in don't stay on the page
         }
     }
@@ -292,7 +291,7 @@ else
 
     private static string StatusText(LoanLoadItemResult r) => r.Status switch
     {
-        LoanLoadStatuses.Loaded => r.BorrowerAlreadyExisted == true ? "Loaded (borrower already on file)" : "Loaded",
+        LoanLoadStatuses.Loaded => "Loaded",
         LoanLoadStatuses.Duplicate => "Already on file",
         _ => "Rejected",
     };

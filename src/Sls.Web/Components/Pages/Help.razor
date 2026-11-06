@@ -13,7 +13,16 @@
         <button type="button" @onclick="() => DownloadAsync(guide)">Download PDF</button>
     </div>
     <article class="panel help-guide">
-        @((MarkupString)_html)
+        @* The video goes just under the guide's title. Its captions are part of the picture, so it works with the sound off. *@
+        @((MarkupString)_title)
+        @if (_video is not null)
+        {
+            <figure class="help-video">
+                <video controls preload="metadata" src="@_video" aria-label="Video: what you can do on the @guide.Title page"></video>
+                <figcaption>Watch a short walk-through of this page, with spoken narration and captions. The written steps are below.</figcaption>
+            </figure>
+        }
+        @((MarkupString)_body)
     </article>
 }
 else
@@ -48,11 +57,17 @@ else
 
     private HelpGuide? _guide;
     private string? _html;
+    private string _title = "", _body = "";
+    private string? _video;
 
     protected override void OnParametersSet()
     {
         _guide = Slug is null ? null : Library.Find(Slug);
         _html = _guide is null ? null : Library.Html(_guide.Slug);
+        _video = _guide is null ? null : Library.VideoUrl(_guide.Slug);
+        // split after the guide's title (its first heading) so the video can sit under it
+        var end = _html?.IndexOf("</h1>", StringComparison.Ordinal) ?? -1;
+        (_title, _body) = end < 0 ? ("", _html ?? "") : (_html![..(end + 5)], _html[(end + 5)..]);
     }
 
     private Task DownloadAsync(HelpGuide guide) => SendAsync(Library.Pdf([guide], guide.Title), $"Pegasus help - {guide.Title.Replace('/', '-')}.pdf");

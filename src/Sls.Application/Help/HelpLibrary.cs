@@ -50,7 +50,8 @@ public sealed class HelpLibrary(IFileProvider files)
     /// <summary>Where the website serves the pictures from (wwwroot/help/images).</summary>
     public const string ImageUrlPrefix = "help/images/";
 
-    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().UsePipeTables().UseAutoIdentifiers().Build();
+    // Raw HTML in a guide is shown as text, never run (security check, 2026-11-06): the guides are shown inside the signed-in site.
+    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().UsePipeTables().UseAutoIdentifiers().DisableHtml().Build();
 
     /// <summary>A picture from docs/help/images (PNG only), or null.</summary>
     public byte[]? Image(string name)
@@ -63,6 +64,20 @@ public sealed class HelpLibrary(IFileProvider files)
         stream.CopyTo(memory);
         return memory.ToArray();
     }
+
+    /// <summary>Where the website serves the walk-through videos from (docs/help/videos/&lt;slug&gt;.mp4).</summary>
+    public const string VideoUrlPrefix = "help/videos/";
+
+    /// <summary>A guide's walk-through video (MP4 only), or null when it has none. Made by tools/UiCheck with sample data only.</summary>
+    public IFileInfo? Video(string name)
+    {
+        if (!name.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase) || name.Contains('/') || name.Contains('\\') || name.Contains("..")) return null;
+        var file = files.GetFileInfo("videos/" + name);
+        return file.Exists ? file : null;
+    }
+
+    /// <summary>The address of the guide's video, or null when it has none.</summary>
+    public string? VideoUrl(string slug) => Video(slug + ".mp4") is null ? null : VideoUrlPrefix + slug + ".mp4";
 
     public IReadOnlyList<HelpGuide> Available() => Catalog.Where(g => files.GetFileInfo(g.Slug + ".md").Exists).ToList();
 
@@ -82,13 +97,21 @@ public sealed class HelpLibrary(IFileProvider files)
         if (Markdown(slug) is not { } text) return null;
         var document = Markdig.Markdown.Parse(text, Pipeline);
         foreach (var link in document.Descendants<LinkInline>())
+        {
             if (link.Url is { } url && url.StartsWith("images/", StringComparison.Ordinal)) link.Url = ImageUrlPrefix + url["images/".Length..];
+            else if (!SafeLink(link.Url)) link.Url = "#"; // no javascript: or data: links
+        }
         using var writer = new StringWriter();
         var renderer = new Markdig.Renderers.HtmlRenderer(writer);
         Pipeline.Setup(renderer);
         renderer.Render(document);
         return writer.ToString();
     }
+
+    /// <summary>A link a guide may use: a page in the site, an anchor, or an http(s) or mailto address.</summary>
+    public static bool SafeLink(string? url) =>
+        url is null || !url.Contains(':') || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+        || url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>One guide, or every guide (a handbook with a contents page), as a PDF.</summary>
     public byte[] Pdf(IReadOnlyList<HelpGuide> guides, string documentTitle)

@@ -113,7 +113,7 @@ public class LoanLoadService(
                 return (Rejected(sourceLoanId, [new($"{path}.sourceAccountNumber", "another loan from this agency already has this account number")]), null);
             try
             {
-                return await SaveAsync(item, agency, sourceLoanId, sourceAccountNumber, reference, terms, ct);
+                return await SaveAsync(item, path, agency, sourceLoanId, sourceAccountNumber, reference, terms, ct);
             }
             catch (DbUpdateException ex)
             {
@@ -137,7 +137,7 @@ public class LoanLoadService(
             })
             .SingleOrDefaultAsync(ct);
         return loan is null ? null
-            : (new LoanLoadItemResult(sourceLoanId, LoanLoadStatuses.Duplicate, loan.LoanNumber, loan.Borrower, null, [], [], null), loan.LoanId);
+            : (new LoanLoadItemResult(sourceLoanId, LoanLoadStatuses.Duplicate, loan.LoanNumber, loan.Borrower, [], [], null), loan.LoanId);
     }
 
     private async Task<bool> AccountNumberTakenAsync(string agency, string sourceAccountNumber, CancellationToken ct)
@@ -147,7 +147,7 @@ public class LoanLoadService(
     }
 
     private static LoanLoadItemResult Rejected(string sourceLoanId, List<LoadError> errors) =>
-        new(sourceLoanId, LoanLoadStatuses.Rejected, null, null, null, errors, [], null);
+        new(sourceLoanId, LoanLoadStatuses.Rejected, null, null, errors, [], null);
 
     private sealed record PlannedTerms(PaymentTerm Term, List<LoadError> Warnings, LoadError? Error);
 
@@ -202,7 +202,7 @@ public class LoanLoadService(
     }
 
     /// <summary>Saves the loan, its people and its payment term in one transaction.</summary>
-    private async Task<(LoanLoadItemResult, int?)> SaveAsync(LoanLoadItem item, string agency, string sourceLoanId,
+    private async Task<(LoanLoadItemResult, int?)> SaveAsync(LoanLoadItem item, string path, string agency, string sourceLoanId,
         string? sourceAccountNumber, ReferenceData reference, PlannedTerms terms, CancellationToken ct)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
@@ -210,7 +210,19 @@ public class LoanLoadService(
         var numbers = new NumberAssigner(db);
         var program = reference.ProgramsByCode[item.LoanTypeCode!.Trim()];
 
-        var (borrower, borrowerExisted) = await FindOrAddPersonAsync(db, numbers, item.Borrower!, ct);
+        // Each person: the one on file with this SSN (only if the name or date of birth agrees, Q-99) or a new one.
+        // Nothing is saved before the last person is found, so a refusal leaves nothing behind.
+        var people = new List<(PersonDetails Details, string Path)> { (item.Borrower!, $"{path}.borrower") };
+        if (item.Cosigner is not null) people.Add((item.Cosigner, $"{path}.cosigner"));
+        people.AddRange((item.References ?? []).Select((r, i) => (r, $"{path}.references[{i}]")));
+        var found = new List<Person>();
+        foreach (var (details, personPath) in people)
+        {
+            if (await FindOrAddPersonAsync(db, numbers, details, ct) is not { } person)
+                return (Rejected(sourceLoanId, [new($"{personPath}.ssn", "doesn't match the person on file with this SSN: the name and date of birth are different. Check the SSN, or contact servicing")]), null);
+            found.Add(person);
+        }
+        var borrower = found[0];
         // A fresh copy each attempt, so a failed attempt's context leaves nothing on it.
         var p = terms.Term;
         var term = new PaymentTerm
@@ -246,11 +258,10 @@ public class LoanLoadService(
         };
 
         loan.Parties.Add(new LoanParty { Person = borrower, Role = PartyRoles.Borrower, Sequence = 1 });
-        if (item.Cosigner is not null)
-            loan.Parties.Add(new LoanParty { Person = (await FindOrAddPersonAsync(db, numbers, item.Cosigner, ct)).Person, Role = PartyRoles.Cosigner, Sequence = 1 });
+        if (item.Cosigner is not null) loan.Parties.Add(new LoanParty { Person = found[1], Role = PartyRoles.Cosigner, Sequence = 1 });
         var sequence = (byte)1;
-        foreach (var person in item.References ?? [])
-            loan.Parties.Add(new LoanParty { Person = (await FindOrAddPersonAsync(db, numbers, person, ct)).Person, Role = PartyRoles.Reference, Sequence = sequence++ });
+        foreach (var referencePerson in found.Skip(item.Cosigner is null ? 1 : 2))
+            loan.Parties.Add(new LoanParty { Person = referencePerson, Role = PartyRoles.Reference, Sequence = sequence++ });
 
         term.Loan = loan;
         db.Loans.Add(loan);
@@ -267,15 +278,16 @@ public class LoanLoadService(
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
 
-        return (new LoanLoadItemResult(sourceLoanId, LoanLoadStatuses.Loaded, loan.LoanNumber, borrower.AccountNumber, borrowerExisted, [],
+        return (new LoanLoadItemResult(sourceLoanId, LoanLoadStatuses.Loaded, loan.LoanNumber, borrower.AccountNumber, [],
             terms.Warnings, new LoadedPaymentTerm(term.ExpectedPaymentAmount, term.NumberOfPayments, term.FirstPaymentDueDate)), loan.LoanId);
     }
 
     /// <summary>
-    /// The person with this SSN if there is one, unchanged (Q-12: our data is kept). Otherwise a new
-    /// person with a new account number. People without an SSN (some references) are always new.
+    /// The person with this SSN if there is one, unchanged (Q-12: our data is kept), but only if the first and last
+    /// name or the date of birth agree (Q-99); null when neither does. Otherwise a new person with a new account
+    /// number. People without an SSN (some references) are always new.
     /// </summary>
-    private async Task<(Person Person, bool Existed)> FindOrAddPersonAsync(SlsDbContext db, NumberAssigner numbers, PersonDetails d, CancellationToken ct)
+    private async Task<Person?> FindOrAddPersonAsync(SlsDbContext db, NumberAssigner numbers, PersonDetails d, CancellationToken ct)
     {
         var ssn = d.Ssn?.Trim();
         byte[]? hash = string.IsNullOrEmpty(ssn) ? null : ssnHasher.Hash(ssn);
@@ -283,7 +295,7 @@ public class LoanLoadService(
         {
             var existing = db.People.Local.FirstOrDefault(p => p.SsnHmac is not null && p.SsnHmac.SequenceEqual(hash))
                 ?? await db.People.SingleOrDefaultAsync(p => p.SsnHmac == hash, ct);
-            if (existing is not null) return (existing, true);
+            if (existing is not null) return SamePerson(existing, d) ? existing : null;
         }
 
         var person = new Person
@@ -321,8 +333,15 @@ public class LoanLoadService(
             first = false;
         }
         db.People.Add(person);
-        return (person, false);
+        return person;
     }
+
+    /// <summary>Q-99: the same first and last name (ignoring capitals, spaces, hyphens, apostrophes and periods), or the same date of birth.</summary>
+    internal static bool SamePerson(Person onFile, PersonDetails sent) =>
+        (NameKey(onFile.FirstName) == NameKey(sent.FirstName) && NameKey(onFile.LastName) == NameKey(sent.LastName) && NameKey(sent.LastName).Length > 0)
+        || (onFile.DateOfBirth is { } born && sent.DateOfBirth == born);
+
+    private static string NameKey(string? name) => string.Concat((name ?? "").Where(char.IsLetterOrDigit)).ToUpperInvariant();
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 

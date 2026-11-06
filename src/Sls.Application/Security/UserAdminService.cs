@@ -9,10 +9,22 @@ public sealed record UserSummary(int UserId, string AdLogin, string DisplayName,
 public sealed record TemplateSummary(int PermissionTemplateId, string Name, string? Description);
 
 /// <summary>Maintains users, their field permissions and permission templates (Users page).</summary>
-public class UserAdminService(IDbContextFactory<SlsDbContext> dbFactory)
+/// <remarks>
+/// Reads check the caller is still an active administrator (security check, 2026-11-06): a user demoted or switched
+/// off while their page is open can no longer list users or permissions. Saves are checked by PermissionGuard.
+/// </remarks>
+public class UserAdminService(IDbContextFactory<SlsDbContext> dbFactory, IFieldPermissionService permissions)
 {
+    private async Task RequireAdminAsync(CancellationToken ct)
+    {
+        var me = await permissions.GetForCurrentUserAsync(ct);
+        if (!me.IsAdmin && me.UserId != AppUser.SystemUserId)
+            throw new UnauthorizedAccessException("Only administrators can see users and permissions.");
+    }
+
     public async Task<List<UserSummary>> ListUsersAsync(CancellationToken ct = default)
     {
+        await RequireAdminAsync(ct);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         return await db.AppUsers.AsNoTracking()
             .Where(u => u.UserId != AppUser.SystemUserId)
@@ -50,6 +62,7 @@ public class UserAdminService(IDbContextFactory<SlsDbContext> dbFactory)
 
     public async Task<Dictionary<FieldKey, string>> GetUserPermissionsAsync(int userId, CancellationToken ct = default)
     {
+        await RequireAdminAsync(ct);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var rows = await db.UserFieldPermissions.AsNoTracking().Where(p => p.UserId == userId).ToListAsync(ct);
         return ToDictionary(rows);
@@ -65,6 +78,7 @@ public class UserAdminService(IDbContextFactory<SlsDbContext> dbFactory)
 
     public async Task<List<TemplateSummary>> ListTemplatesAsync(CancellationToken ct = default)
     {
+        await RequireAdminAsync(ct);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         return await db.PermissionTemplates.AsNoTracking().OrderBy(t => t.Name)
             .Select(t => new TemplateSummary(t.PermissionTemplateId, t.Name, t.Description))
@@ -73,6 +87,7 @@ public class UserAdminService(IDbContextFactory<SlsDbContext> dbFactory)
 
     public async Task<Dictionary<FieldKey, string>> GetTemplatePermissionsAsync(int templateId, CancellationToken ct = default)
     {
+        await RequireAdminAsync(ct);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var rows = await db.PermissionTemplateFields.AsNoTracking().Where(f => f.PermissionTemplateId == templateId).ToListAsync(ct);
         return ToDictionary(rows);

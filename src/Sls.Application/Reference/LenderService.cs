@@ -80,7 +80,8 @@ public class LenderService(
     private static async Task ValidateAsync(SlsDbContext db, Lender l, List<string> problems, CancellationToken ct)
     {
         if (l.LenderCode.Length == 0) problems.Add("Enter a lender code.");
-        else if (l.LenderCode.Any(char.IsWhiteSpace)) problems.Add("Lender code can't contain spaces.");
+        // Letters, digits, - and _ only: the code is part of the file names written to the print folders (security check, 2026-11-06).
+        else if (!l.LenderCode.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')) problems.Add("Lender code can only have letters, digits, - and _ (no spaces).");
         else if (await db.Lenders.AnyAsync(o => o.LenderCode == l.LenderCode && o.LenderId != l.LenderId, ct))
             problems.Add($"Lender code {l.LenderCode} is already used.");
         if (l.LenderName.Length == 0) problems.Add("Enter the lender's name.");

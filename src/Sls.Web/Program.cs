@@ -37,6 +37,19 @@ builder.Services.AddWindowsService();
 
 var app = builder.Build();
 
+// Browser safety headers on every response (security check, 2026-11-06). No other site may show these pages in a
+// frame (clickjacking: on Windows sign-in, a hidden frame would be signed in as the staff member), browsers mustn't
+// guess file types, and addresses aren't sent to other sites.
+app.Use(async (context, next) =>
+{
+    var headers = context.Response.Headers;
+    headers["Content-Security-Policy"] = "frame-ancestors 'none'";
+    headers["X-Frame-Options"] = "DENY";
+    headers["X-Content-Type-Options"] = "nosniff";
+    headers["Referrer-Policy"] = "same-origin";
+    await next();
+});
+
 app.UseDevelopmentSignInGuard();
 
 // Detailed error pages only for the developer on their own machine (development sign-in); anyone else
@@ -57,7 +70,11 @@ app.MapStaticAssets().AllowAnonymous();
 // The how-to guides' pictures (docs/help/images): screenshots made with sample data only.
 app.MapGet("/" + Sls.Application.Help.HelpLibrary.ImageUrlPrefix + "{name}", (string name, Sls.Application.Help.HelpLibrary help) =>
     help.Image(name) is { } png ? Results.File(png, "image/png") : Results.NotFound());
+// Their walk-through videos (docs/help/videos), also sample data only. Range requests let the player jump ahead.
+app.MapGet("/" + Sls.Application.Help.HelpLibrary.VideoUrlPrefix + "{name}", (string name, Sls.Application.Help.HelpLibrary help) =>
+    help.Video(name) is { } video ? Results.File(video.CreateReadStream(), "video/mp4", enableRangeProcessing: true) : Results.NotFound());
 if (app.Configuration.UsesEntraId()) app.MapControllers();
-app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
+// Our own frame-ancestors header above already covers every response, so Blazor's looser default (same site) is turned off.
+app.MapRazorComponents<App>().AddInteractiveServerRenderMode(o => o.ContentSecurityFrameAncestorsPolicy = null);
 
 app.Run();

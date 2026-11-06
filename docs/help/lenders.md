@@ -33,7 +33,7 @@ The **Programs** column shows how many loan programs the lender has.
 4. Click **Add lender**. You see *"Lender added."* Click **Cancel** instead to throw the new lender away.
 
 Choose the lender code carefully: it **can't be changed once the lender is added**, because loan files refer
-to it. It can't contain spaces and must not already be used.
+to it. It can only have letters, digits, - and _ (no spaces), and must not already be used.
 
 ## How to change a lender
 

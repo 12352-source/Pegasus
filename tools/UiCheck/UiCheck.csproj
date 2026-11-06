@@ -3,7 +3,8 @@
        database with sample data, and captures the how-to guides' screenshots (README, "How-to guides"). -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net9.0</TargetFramework>
+    <!-- Windows-only: the video narration uses the Windows text-to-speech voices. -->
+    <TargetFramework>net9.0-windows10.0.19041.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>

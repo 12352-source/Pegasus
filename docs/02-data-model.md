@@ -119,7 +119,7 @@ Freeform notes staff write about a person: calls, emails, anything worth remembe
 | Column | Type | Required | Notes |
 |--------|------|----------|-------|
 | `LenderId` | int identity PK | ✔ | |
-| `LenderCode` | varchar(10) | ✔ | Unique. ✅ Can't be changed once added (Q-56): loan files refer to it |
+| `LenderCode` | varchar(10) | ✔ | Unique. ✅ Can't be changed once added (Q-56): loan files refer to it. Letters, digits, `-` and `_` only: it's part of the print file names (security check, 2026-11-06) |
 | `LenderName` | nvarchar(100) | ✔ | |
 | `CountryCode` … `PostalCode` | — | | Same address columns as PersonAddress (lines 1–3, city, state/province, postal code) |
 | `StaffContactPhone` | varchar(20) | | Contact phone for lending staff |

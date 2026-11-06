@@ -84,7 +84,7 @@ public sealed record LoadError(string Field, string Message);
 /// <param name="PaymentTerm">The terms a loaded loan was actually given.</param>
 public sealed record LoanLoadItemResult(
     string SourceLoanId, string Status, string? LoanNumber, string? BorrowerAccountNumber,
-    bool? BorrowerAlreadyExisted, IReadOnlyList<LoadError> Errors,
+    IReadOnlyList<LoadError> Errors,
     IReadOnlyList<LoadError> Warnings, LoadedPaymentTerm? PaymentTerm);
 
 public sealed record LoadedPaymentTerm(decimal ExpectedPaymentAmount, int NumberOfPayments, DateOnly FirstPaymentDueDate);

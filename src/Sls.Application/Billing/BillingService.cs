@@ -429,7 +429,7 @@ public class BillingService(
         try
         {
             Directory.CreateDirectory(folder);
-            await File.WriteAllBytesAsync(Path.Combine(folder, $"{bill.BilledDate:yyyy-MM-dd}_{lenderCode}_{account}_{bill.BillingStatementId}.pdf"), bill.PdfContent, ct);
+            await File.WriteAllBytesAsync(PrintFiles.PathIn(folder, $"{bill.BilledDate:yyyy-MM-dd}_{lenderCode}_{account}_{bill.BillingStatementId}.pdf"), bill.PdfContent, ct);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

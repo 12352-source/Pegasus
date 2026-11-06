@@ -28,8 +28,7 @@ recorded as keyed in by you.
 9. To add a cosigner, click **Add a cosigner**. To add references, click **Add a reference** (up to 3).
 10. Click **Load this loan**.
 
-When it works you see **Loan … loaded, borrower account …**, and the form is cleared. If the borrower was already
-on file, the message says so.
+When it works you see **Loan … loaded, borrower account …**, and the form is cleared.
 
 ## How to load a batch from a file
 
@@ -46,7 +45,7 @@ label in the file.
 A **Result of batch** box shows how many loans were received, loaded, already on file and rejected. Each loan has
 a line with its **Source loan ID**, **Result**, **Loan number**, **Borrower account** and **Problems and notes**:
 
-- **Loaded**: the loan was added. **Loaded (borrower already on file)** means the borrower was matched by SSN.
+- **Loaded**: the loan was added.
 - **Already on file**: this agency already sent a loan with this source loan ID. Nothing changed; its loan number
   is shown.
 - **Rejected**: nothing was added. The problems say which box is wrong, for example *Borrower › SSN: must be 9
@@ -64,6 +63,10 @@ number of payments and the first due date the loan got.
   The hints under those boxes show both once you've picked a program.
 - **A person already on file is kept as they are.** The name, address and phone you type for them are not used.
   Update them on the **People** page if they've changed.
+- **The SSN must belong to the same person.** If the SSN is already on file, the first and last name you type, or
+  the date of birth, must match that person. If neither does, the loan is rejected: *SSN: doesn't match the person
+  on file with this SSN…*. Check the SSN against the paperwork. Capitals, spaces, hyphens and apostrophes in the
+  name don't matter.
 - A reference without an SSN is always added as a new person.
 - The same person can't be on one loan twice, for example as borrower and reference.
 - SSN and driver license boxes hide what you type. The hint under them shows only the last 4 and how many digits

@@ -114,6 +114,8 @@ public static class BillPdf
 
     private sealed record Widget(string Name, int PageIndex, PdfRectangle Rect, bool MultiLine);
 
+    private const int MaxFieldDepth = 32;
+
     /// <summary>Every form field box, with its full name (parent names joined with dots) and the page it's on.</summary>
     private static List<Widget> Widgets(PdfDocument document)
     {
@@ -126,7 +128,9 @@ public static class BillPdf
                 if (Resolve(item) is not PdfDictionary a || a.Elements.GetName("/Subtype") != "/Widget") continue;
                 var names = new List<string>();
                 var flags = 0;
-                for (var d = a; d is not null; d = Resolve(d.Elements["/Parent"]) as PdfDictionary)
+                // A crafted PDF could make a field its own parent: stop after 32 levels (real forms use a few).
+                var depth = 0;
+                for (var d = a; d is not null && depth++ < MaxFieldDepth; d = Resolve(d.Elements["/Parent"]) as PdfDictionary)
                 {
                     if (d.Elements.GetString("/T") is { Length: > 0 } t) names.Insert(0, t);
                     if (flags == 0 && d.Elements.ContainsKey("/Ff")) flags = d.Elements.GetInteger("/Ff");

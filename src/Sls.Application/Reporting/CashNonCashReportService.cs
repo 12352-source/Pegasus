@@ -244,10 +244,10 @@ public class CashNonCashReportService(
             sb.Append(string.Join(",", row.Select(Quote))).Append("\r\n");
         return Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray(); // the BOM makes Excel read it as UTF-8
 
-        // Quotes a value, and stops Excel treating text that starts with = + - @ as a formula.
+        // Quotes a value, and stops Excel treating text that starts with = + - @ (or a tab or carriage return before one) as a formula.
         static string Quote(string value)
         {
-            if (value.Length > 0 && "=+-@".Contains(value[0]) && !decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out _))
+            if (value.Length > 0 && "=+-@\t\r".Contains(value[0]) && !decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out _))
                 value = "'" + value;
             return value.IndexOfAny([',', '"', '\r', '\n']) >= 0 ? "\"" + value.Replace("\"", "\"\"") + "\"" : value;
         }

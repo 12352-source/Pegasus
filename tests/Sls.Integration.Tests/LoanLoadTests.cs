@@ -151,7 +151,6 @@ public class LoanLoadTests(DatabaseFixture fixture)
         Assert.Empty(result.Errors);
         Assert.True(Luhn.IsValid(result.LoanNumber!) && result.LoanNumber!.Length == 8);
         Assert.True(Luhn.IsValid(result.BorrowerAccountNumber!) && result.BorrowerAccountNumber!.Length == 10);
-        Assert.False(result.BorrowerAlreadyExisted);
 
         await fixture.AsUser(System, async (sp, db) =>
         {
@@ -305,6 +304,44 @@ public class LoanLoadTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task An_SSN_match_counts_when_the_name_agrees_even_with_another_date_of_birth()
+    {
+        var s = await SetUpAsync();
+        var ssn = NewSsn();
+        var first = (await LoadAsync(s, NewLoan(s, ssn))).Results[0];
+
+        var second = NewLoan(s, ssn);
+        second.Borrower!.FirstName = " maria ";
+        second.Borrower.LastName = "GAR-CIA";
+        second.Borrower.DateOfBirth = new DateOnly(1990, 1, 1);
+        var result = (await LoadAsync(s, second)).Results[0];
+
+        Assert.Equal((LoanLoadStatuses.Loaded, first.BorrowerAccountNumber), (result.Status, result.BorrowerAccountNumber));
+    }
+
+    [Fact]
+    public async Task An_SSN_on_file_for_someone_else_is_refused_and_nothing_is_saved()
+    {
+        var s = await SetUpAsync();
+        var ssn = NewSsn();
+        await LoadAsync(s, NewLoan(s, ssn));
+
+        var typo = NewLoan(s, ssn);
+        typo.Borrower!.FirstName = "Sam";
+        typo.Borrower.LastName = "Jones";
+        typo.Borrower.DateOfBirth = new DateOnly(1985, 6, 30);
+        var result = (await LoadAsync(s, typo)).Results[0];
+
+        Assert.Equal(LoanLoadStatuses.Rejected, result.Status);
+        Assert.Null(result.BorrowerAccountNumber);
+        var error = Assert.Single(result.Errors);
+        Assert.Equal("loans[0].borrower.ssn", error.Field);
+        Assert.DoesNotContain(ssn, error.Message);
+        Assert.False(await fixture.AsUser(System, (_, db) => db.Loans.AnyAsync(l => l.SourceLoanId == typo.SourceLoanId)));
+        Assert.False(await fixture.AsUser(System, (_, db) => db.People.AnyAsync(p => p.LastName == "Jones")));
+    }
+
+    [Fact]
     public async Task An_existing_borrower_is_linked_and_left_unchanged()
     {
         var s = await SetUpAsync();
@@ -316,7 +353,7 @@ public class LoanLoadTests(DatabaseFixture fixture)
         second.Borrower.Addresses = [new() { Line1 = "1 Other Rd", City = "Houston", StateProvince = "TX", PostalCode = "77001" }];
         var result = (await LoadAsync(s, second)).Results[0];
 
-        Assert.Equal((LoanLoadStatuses.Loaded, true, first.BorrowerAccountNumber), (result.Status, result.BorrowerAlreadyExisted, result.BorrowerAccountNumber));
+        Assert.Equal((LoanLoadStatuses.Loaded, first.BorrowerAccountNumber), (result.Status, result.BorrowerAccountNumber)); // matched by date of birth
         var person = await fixture.AsUser(System, (_, db) => db.People.AsNoTracking().Include(p => p.Addresses)
             .SingleAsync(p => p.AccountNumber == first.BorrowerAccountNumber));
         Assert.Equal("Maria", person.FirstName);

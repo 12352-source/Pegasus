@@ -160,6 +160,29 @@ dotnet run -- terms 1280                              # check the payment terms 
 
 The `ui` step takes the first sample loan's number; `setup` prints it (00000018 in a new database). Drop the `Sls_UiCheck` database afterwards.
 
+#### Walk-through videos
+
+A guide can also have a narrated video, `docs/help/videos/<guide>.mp4`, shown at the top of its Help page. The
+tool records the site in hidden Chrome while a drawn pointer, a yellow outline and captions walk through the page,
+and a Windows voice reads each caption. Nothing is saved: edits are undone and new records cancelled. Each page's
+script (what to point at and what to say) is a method named after its guide: `Lenders` in `tools/UiCheck/Video.cs`, the
+others in `tools/UiCheck/Videos/<Name>.cs`. Scripts never save, so they can be re-recorded at any time.
+
+```powershell
+# with the site copy on port 5299 running, as above:
+dotnet run -- video lenders                           # writes docs/help/videos/lenders.mp4 (about 4 minutes)
+dotnet run -- video all                               # every page that has a script, one after another (over an hour)
+```
+
+- Needs the full **ffmpeg** to add the voice: `winget install Gyan.FFmpeg`. If winget says *Access is denied* at
+  the end, copy the `bin` folder from the unpacked download under `%TEMP%\WinGet` to `%LOCALAPPDATA%\Programs\ffmpeg`,
+  which the tool also checks (or set `FFMPEG` to ffmpeg.exe).
+- The first run also downloads Playwright's own small recorder. On the office network that download fails with
+  `SELF_SIGNED_CERT_IN_CHAIN`; export the Windows root certificates to a PEM file and set `NODE_EXTRA_CA_CERTS` to
+  it for that one run.
+- The voice is Zira; set `SMOKE_VOICE` to `Mark` or `David` for another.
+- Re-record a page's video in the same change as its guide when the page's buttons, labels or rules change.
+
 ### Loan Load API
 
 The API needs the **SSN matching key** (see [03-security-and-permissions.md](docs/03-security-and-permissions.md)).

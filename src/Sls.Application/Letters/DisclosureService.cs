@@ -354,7 +354,7 @@ public class DisclosureService(
         {
             Directory.CreateDirectory(folder);
             var name = $"{d.DisclosureDate:yyyy-MM-dd}_{built.Lender.LenderCode}_{built.Person.AccountNumber}_{d.DocumentId}.pdf";
-            await File.WriteAllBytesAsync(Path.Combine(folder, name), d.PdfContent!, ct);
+            await File.WriteAllBytesAsync(PrintFiles.PathIn(folder, name), d.PdfContent!, ct);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
