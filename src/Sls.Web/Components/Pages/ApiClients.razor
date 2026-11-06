@@ -1,0 +1,145 @@
+@page "/api-clients"
+@attribute [Authorize(Policy = SlsPolicies.Admin)]
+@using Sls.Application.LoanLoad
+@inject ApiClientService Clients
+
+<PageTitle>API Clients · Pegasus</PageTitle>
+
+<div class="page-head"><h1>API Clients</h1><PageHelp Guide="api-clients" /></div>
+<Feedback Error="@_error" Message="@_message" />
+
+@if (_newKey is not null)
+{
+    <section class="panel notice" aria-live="polite">
+        <h2>The new key for @_newKeyName</h2>
+        <p>Copy it now and give it to the other system's team in a safe way (not by plain email). <strong>It's shown only this once</strong>: Pegasus keeps only a scrambled copy and can't show it again.</p>
+        <p><code class="api-key">@_newKey</code></p>
+        <button type="button" @onclick="() => _newKey = null">I've copied it</button>
+    </section>
+}
+
+<section class="panel">
+    <p class="hint">Other systems (an agency's loan system, a borrower web portal) call Pegasus with an API key. Each key belongs to one agency and only ever reaches the loans that agency sent. Tick what each key may do, then click Save on its row.</p>
+    <table class="grid">
+        <thead>
+            <tr>
+                <th scope="col">Name</th><th scope="col">Agency</th><th scope="col">Key starts</th><th scope="col">Last used</th>
+                <th scope="col">Load loans</th><th scope="col">View accounts</th><th scope="col">Update contact</th><th scope="col">Change ACH</th>
+                <th scope="col"><span class="visually-hidden">Actions</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var c in _clients)
+            {
+                var row = _rows[c.ApiClientId];
+                <tr class="@(c.IsActive ? null : "muted")">
+                    <td>@c.Name@(c.IsActive ? "" : " (switched off)")</td>
+                    <td>@c.AgencyCode</td>
+                    <td><code>@c.KeyPrefix…</code></td>
+                    <td>@(c.LastUsedAtUtc is { } used ? used.ToLocalTime().ToString("M/d/yyyy h:mm tt") : "Never")</td>
+                    @if (c.IsActive)
+                    {
+                        <td><input type="checkbox" @bind="row.Load" aria-label="@($"{c.Name}: load loans")" /></td>
+                        <td><input type="checkbox" @bind="row.View" aria-label="@($"{c.Name}: view accounts")" /></td>
+                        <td><input type="checkbox" @bind="row.Contact" aria-label="@($"{c.Name}: update contact details")" /></td>
+                        <td><input type="checkbox" @bind="row.Ach" aria-label="@($"{c.Name}: change ACH")" /></td>
+                        <td><div class="row-actions">
+                            <button type="button" class="primary" @onclick="() => SaveAsync(c)">Save</button>
+                            @if (_confirmOff == c.ApiClientId)
+                            {
+                                <button type="button" class="danger" @onclick="() => SwitchOffAsync(c)">Yes, switch it off</button>
+                                <button type="button" @onclick="() => _confirmOff = null">Keep it</button>
+                            }
+                            else
+                            {
+                                <button type="button" @onclick="() => _confirmOff = c.ApiClientId">Switch off…</button>
+                            }
+                        </div></td>
+                    }
+                    else
+                    {
+                        <td colspan="5" class="hint">Can't be used. Add a new key if this system needs access again.</td>
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+</section>
+
+<section class="panel">
+    <h2>Add a key</h2>
+    <div class="form">
+        <label><span>Name</span> <input @bind="_name" maxlength="100" placeholder="e.g. TXHEF borrower portal" /></label>
+        <label><span>Agency code</span> <input @bind="_agency" maxlength="10" class="short" placeholder="e.g. TXHEF" /></label>
+        <button type="button" class="primary" @onclick="AddAsync">Add key</button>
+    </div>
+    <p class="hint">A new key may only load loans. Tick more on its row, then click Save. The agency code must match the code on the loans that agency sends.</p>
+</section>
+
+@code {
+    private sealed class Row
+    {
+        public bool Load, View, Contact, Ach;
+    }
+
+    private List<ApiClientSummary> _clients = [];
+    private readonly Dictionary<int, Row> _rows = [];
+    private string _name = "", _agency = "";
+    private string? _newKey, _newKeyName;
+    private int? _confirmOff;
+    private string? _error, _message;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        // Active keys first, then by name.
+        _clients = (await Clients.ListAsync()).OrderByDescending(c => c.IsActive).ThenBy(c => c.Name).ToList();
+        _rows.Clear();
+        foreach (var c in _clients)
+            _rows[c.ApiClientId] = new Row { Load = c.CanLoadLoans, View = c.CanViewAccounts, Contact = c.CanUpdateContact, Ach = c.CanUpdateAch };
+    }
+
+    private Task SaveAsync(ApiClientSummary c) => Run(async () =>
+    {
+        var row = _rows[c.ApiClientId];
+        var saved = await Clients.SetAccessAsync(c.Name, new ApiAccessChange(row.Load, row.View, row.Contact, row.Ach));
+        await LoadAsync();
+        _message = $"Saved. {saved.Name} may now: {Describe(saved)}.";
+    });
+
+    private Task SwitchOffAsync(ApiClientSummary c) => Run(async () =>
+    {
+        await Clients.DeactivateAsync(c.Name);
+        _confirmOff = null;
+        await LoadAsync();
+        _message = $"{c.Name} is switched off. Calls with its key are refused from now on.";
+    });
+
+    private Task AddAsync() => Run(async () =>
+    {
+        var name = _name.Trim();
+        _newKey = await Clients.CreateAsync(name, _agency);
+        _newKeyName = name;
+        _name = _agency = "";
+        await LoadAsync();
+        _message = $"Added {name}.";
+    });
+
+    private static string Describe(ApiClientSummary c)
+    {
+        var can = new List<string>();
+        if (c.CanLoadLoans) can.Add("load loans");
+        if (c.CanViewAccounts) can.Add("view accounts");
+        if (c.CanUpdateContact) can.Add("update contact details");
+        if (c.CanUpdateAch) can.Add("change ACH");
+        return can.Count == 0 ? "nothing" : string.Join(", ", can);
+    }
+
+    private async Task Run(Func<Task> action)
+    {
+        _error = _message = null;
+        try { await action(); }
+        catch (Exception ex) when (ex is ArgumentException or FieldPermissionException) { _error = ex.Message; }
+    }
+}

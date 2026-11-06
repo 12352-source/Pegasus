@@ -27,7 +27,7 @@ public class UserAdminService(IDbContextFactory<SlsDbContext> dbFactory, IFieldP
         await RequireAdminAsync(ct);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         return await db.AppUsers.AsNoTracking()
-            .Where(u => u.UserId != AppUser.SystemUserId)
+            .Where(u => u.UserId != AppUser.SystemUserId && !u.AdLogin.StartsWith(LoanLoad.ApiClientService.UserLoginPrefix)) // API keys' users are on the API Clients page
             .OrderBy(u => u.DisplayName)
             .Select(u => new UserSummary(u.UserId, u.AdLogin, u.DisplayName, u.IsActive, u.IsAdmin))
             .ToListAsync(ct);
@@ -38,6 +38,8 @@ public class UserAdminService(IDbContextFactory<SlsDbContext> dbFactory, IFieldP
         adLogin = adLogin.Trim();
         displayName = displayName.Trim();
         if (adLogin.Length == 0) throw new ArgumentException("Enter the user's sign-in name.");
+        if (adLogin.StartsWith(LoanLoad.ApiClientService.UserLoginPrefix, StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException($"Sign-in names starting with {LoanLoad.ApiClientService.UserLoginPrefix} are kept for API keys.");
         if (displayName.Length == 0) displayName = adLogin;
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);

@@ -65,6 +65,9 @@ public static partial class FieldCatalog
         (typeof(RepaymentDisclosure), RepaymentDisclosuresPage, Kind.AppendOnly),
         (typeof(RepaymentDisclosureLoan), RepaymentDisclosuresPage, Kind.SystemMaintained),
         (typeof(LoanDailyInterest), "Loans", Kind.SystemMaintained),
+        // Q-101: written only by API callers with account access, as proof of consent and owed notices.
+        (typeof(LoanAchAuthorization), "Loans", Kind.SystemMaintained),
+        (typeof(EmailChangeNotice), "People", Kind.SystemMaintained),
         (typeof(LoanDelinquencyAction), "Delinquency Actions", Kind.SystemMaintained),
         (typeof(LoanCreditReportHistory), "Credit Report History", Kind.SystemMaintained),
         (typeof(Metro2File), "Metro 2 Files", Kind.SystemMaintained),

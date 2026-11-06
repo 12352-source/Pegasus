@@ -81,6 +81,16 @@ payment terms, payments, fees, delinquency, credit reporting and the people tied
 | R-30 | ✅ (Q-80) Staff can key in new loans on a **Loan Entry** page, in test and in production, as if the agency had sent them through the Loan Load API: same checks, duplicate protection, person matching and batch log. They pick the agency (one of the API keys), and either fill in a form for one loan or paste a batch in the API's JSON format. The loans, people and batch log record the staff member who keyed them. Needs its own permission. |
 | R-31 | ✅ (Q-81) A loan can carry an optional **source account number**: the account number the agency's system uses for it. Unique within the agency, shown on the loan, available to letters and emails, not searchable for now. |
 
+### Account access for other systems ✅ (Q-101, built 2026-11-06)
+| ID | Requirement |
+|----|-------------|
+| R-49 | A borrower web portal, or the agency's own system, can use the API to **see** a loan: status, interest rate, principal, interest and late fees owed, **payoff as of today plus the daily interest**, next payment due date and amount, and the **last 10 payments** (reversed ones marked). |
+| R-50 | They can **change a person's contact details**: email, primary mailing address and phones. Changes are **saved at once**. Name, SSN, date of birth and driver license can't be changed this way. A changed email **queues a notice to the old address**, sent once the email sender is built (Phase 7). |
+| R-51 | They can **sign a loan up for ACH, change its bank account, or stop ACH**, sending the borrower's online consent (when, from which IP address, which agreement text). Pegasus keeps the consent as a NACHA `WEB` authorization and applies or puts back the ACH rate discount as it does for staff (Q-13). Loans in a billing group, and loans that aren't active, are refused. |
+| R-52 | Each API key has **switches** for what it may do: load loans, view accounts, update contact details, change ACH. A key only ever reaches **loans its own agency sent** and the people on them. Anything else is "not found". |
+| R-53 | Changes made through the API are **audited under the API key** (each key has its own user), not as SYSTEM. |
+| R-54 | ✅ (Q-102) While a person has an identity theft claim that's **claimed or confirmed**, the API refuses every change to them: contact details, and ACH on any loan they're on. The refusal doesn't say why. Administrators manage the keys on an **API Clients** page. |
+
 ### Settings and reports
 | ID | Requirement |
 |----|-------------|
@@ -112,7 +122,7 @@ payment terms, payments, fees, delinquency, credit reporting and the people tied
 - Sending ACH (NACHA) files to the bank (building them is in scope: R-24 – R-28).
 - Emailing monthly bills (they're mailed; R-44). Year-end tax statements.
 - Collections beyond the late schedule, deferment, forbearance and handling credit-report disputes.
-- A borrower-facing self-service portal.
+- Building a borrower-facing self-service portal. (A portal built elsewhere can use the account access API: R-49 – R-53, Q-101.)
 
 ## 5. Non-functional requirements
 

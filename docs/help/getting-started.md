@@ -25,7 +25,7 @@ Your name shows in the top bar. When you sign in with your Nelnet account, a **S
 1. Use the menu on the left. **Home** is always there.
 2. Below it are the pages you have access to, for example **People**, **Loans**, **Payment Terms** and
    **Payments**. Reports are under a **Reports** heading.
-3. Administrators also see an **Administration** heading with **Users**, **Permission templates** and **Settings**.
+3. Administrators also see an **Administration** heading with **Users**, **Permission templates**, **Settings** and **API clients**.
 
 A page appears in the menu only if you can see at least one of its fields. If a page you need is missing, ask an
 administrator. The **Home** page lists every page and marks the ones you can't open with **— no access**.

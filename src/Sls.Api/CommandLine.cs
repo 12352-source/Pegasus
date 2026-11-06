@@ -8,7 +8,9 @@ namespace Sls.Api;
 ///   --seed-dev-data                 sample lender, programs and admin users (Development only)
 ///   --load-sample-loans [people]    up to 25 made-up borrowers with 1-4 loans each, through the loan load (Development only)
 ///   --create-api-key "&lt;name&gt;" --agency &lt;CODE&gt;   a new API client for an agency (R-29); prints its key once
-///   --list-api-keys                 the API clients, with key prefixes (never the keys)
+///   --list-api-keys                 the API clients, with key prefixes (never the keys) and what each may do
+///   --set-api-access "&lt;name&gt;" [--load on|off] [--view on|off] [--contact on|off] [--ach on|off]
+///                                   what a key may do (Q-101); switches left out stay as they are
 ///   --deactivate-api-key "&lt;name&gt;"  switches a client's key off
 ///   --move-keys-to-database [--from &lt;folder&gt;]  copies the encryption keys this database's data uses from the
 ///                                   Windows profile to the shared key ring (needs DataProtection:CertificateThumbprint)
@@ -58,7 +60,15 @@ public static class CommandLine
 
             case "--list-api-keys":
                 foreach (var c in await services.GetRequiredService<ApiClientService>().ListAsync())
-                    Console.WriteLine($"{c.Name,-40} {c.AgencyCode,-10} {c.KeyPrefix}…  {(c.IsActive ? "active" : "OFF"),-6}  last used {c.LastUsedAtUtc?.ToString("u") ?? "never"}");
+                    Console.WriteLine($"{c.Name,-40} {c.AgencyCode,-10} {c.KeyPrefix}…  {(c.IsActive ? "active" : "OFF"),-6}  last used {c.LastUsedAtUtc?.ToString("u") ?? "never",-20}  may: {Describe(c)}");
+                break;
+
+            case "--set-api-access":
+                var change = new ApiAccessChange(Switch(args, "--load"), Switch(args, "--view"), Switch(args, "--contact"), Switch(args, "--ach"));
+                if (change == new ApiAccessChange())
+                    throw new ArgumentException($"{task} needs at least one of --load, --view, --contact, --ach followed by on or off");
+                var set = await services.GetRequiredService<ApiClientService>().SetAccessAsync(Required(value, task), change);
+                Console.WriteLine($"API client \"{set.Name}\" ({set.AgencyCode}) may now: {Describe(set)}.");
                 break;
 
             case "--deactivate-api-key":
@@ -80,10 +90,34 @@ public static class CommandLine
         return true;
     }
 
-    private static readonly HashSet<string> Tasks = ["--seed-dev-data", "--load-sample-loans", "--create-api-key", "--list-api-keys", "--deactivate-api-key", "--move-keys-to-database"];
+    private static readonly HashSet<string> Tasks =
+        ["--seed-dev-data", "--load-sample-loans", "--create-api-key", "--list-api-keys", "--set-api-access", "--deactivate-api-key", "--move-keys-to-database"];
 
     private static string Required(string? value, string task) =>
         string.IsNullOrWhiteSpace(value) || value.StartsWith("--", StringComparison.Ordinal)
             ? throw new ArgumentException($"{task} needs a name, e.g. {task} \"Origination system\"")
             : value;
+
+    /// <summary>"--view on" → true, "--view off" → false, no --view → null (left as it is).</summary>
+    private static bool? Switch(string[] args, string name)
+    {
+        var i = Array.IndexOf(args, name);
+        if (i < 0) return null;
+        return args.ElementAtOrDefault(i + 1)?.ToLowerInvariant() switch
+        {
+            "on" => true,
+            "off" => false,
+            _ => throw new ArgumentException($"{name} needs on or off after it, e.g. {name} on"),
+        };
+    }
+
+    internal static string Describe(ApiClientSummary c)
+    {
+        var can = new List<string>();
+        if (c.CanLoadLoans) can.Add("load loans");
+        if (c.CanViewAccounts) can.Add("view accounts");
+        if (c.CanUpdateContact) can.Add("update contact details");
+        if (c.CanUpdateAch) can.Add("change ACH");
+        return can.Count == 0 ? "nothing" : string.Join(", ", can);
+    }
 }

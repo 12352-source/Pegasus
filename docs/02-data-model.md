@@ -1155,7 +1155,8 @@ the first migration in every environment, and it owns rows written by jobs and t
 
 ## ApiClient ✅
 
-A system allowed to call the Loan Load API (Q-21). Admin-only data; created from the command line.
+A system allowed to call the API (Q-21): the Loan Load API, and account access (Q-101). Admin-only data; created
+and switched from the command line.
 
 | Column | Type | Required | Notes |
 |--------|------|----------|-------|
@@ -1166,6 +1167,43 @@ A system allowed to call the Loan Load API (Q-21). Admin-only data; created from
 | `KeyPrefix` | varchar(12) | ✔ | First characters of the key, so people can tell keys apart without seeing them |
 | `IsActive` | bit | ✔ | Switch a key off without deleting its history |
 | `LastUsedAtUtc` | datetime2 | | |
+| `CanLoadLoans` | bit | ✔ | ✅ (Q-101) May send new loans. Default on, so keys made before Q-101 keep working |
+| `CanViewAccounts` | bit | ✔ | ✅ (Q-101) May read loans, payoff and payments, and the people on them. Default off |
+| `CanUpdateContact` | bit | ✔ | ✅ (Q-101) May change a person's email, primary address and phones. Default off |
+| `CanUpdateAch` | bit | ✔ | ✅ (Q-101) May sign a loan up for ACH, change its bank account or stop ACH. Default off |
+| `AppUserId` | int FK → AppUser | | ✅ (Q-101) The key's own user, made with the key: its changes are saved and audited as this user. Inactive (`AdLogin` `API:<ApiClientId>`), so it can't sign in to the website and has no field permissions. Unique |
+
+### LoanAchAuthorization ✅ (Q-101)
+
+The borrower's online consent to an ACH change sent through the API, kept as proof for NACHA `WEB` entries (Q-73).
+One row per sign-up, bank change or stop; never edited or deleted. Staff can only view it.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `LoanAchAuthorizationId` | int identity PK | ✔ | |
+| `LoanId` | int FK | ✔ | |
+| `ApiClientId` | int FK | ✔ | Who sent it |
+| `Action` | varchar(6) | ✔ | `SIGNUP` (wasn't on ACH), `CHANGE` (new bank account), `STOP` |
+| `EntryClass` | char(3) | ✔ | Always `WEB` through the API. The ACH file builder (7b) must put WEB and PPD entries in separate batches |
+| `AuthorizedAtUtc` | datetime2 | ✔ | When the borrower agreed, as the caller recorded it. Not in the future |
+| `IpAddress` | varchar(45) | | The borrower's IPv4 or IPv6 address. Required by the API |
+| `AgreementVersion` | nvarchar(50) | | Which ACH agreement text they accepted. Required for sign-up and change |
+| `RoutingNumber` | char(9) | | The account authorized (empty for a stop) |
+| `AccountLast4` | char(4) | | Last 4 digits only, and none for an account number under 8 digits (same rule as masking). The full number is on the loan, encrypted |
+
+### EmailChangeNotice ✅ (Q-101)
+
+"Your email address was changed", owed to a person's **previous** email after an API caller changed it, so a
+borrower finds out if someone else did it. Sent by the email sender once it's built (Phase 7); until then the
+rows wait with `SentAtUtc` empty.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `EmailChangeNoticeId` | int identity PK | ✔ | |
+| `PersonId` | int FK | ✔ | |
+| `ApiClientId` | int FK | ✔ | Who made the change |
+| `SendTo` | nvarchar(254) | ✔ | The email address before the change |
+| `SentAtUtc` | datetime2 | | Set when sent. Indexed |
 
 ## LoanLoadBatch and LoanLoadResult ✅
 

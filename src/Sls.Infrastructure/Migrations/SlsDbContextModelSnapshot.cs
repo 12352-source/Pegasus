@@ -99,6 +99,23 @@ namespace Sls.Infrastructure.Migrations
                         .HasColumnType("varchar(10)")
                         .IsFixedLength(false);
 
+                    b.Property<int?>("AppUserId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("CanLoadLoans")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("CanUpdateAch")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("CanUpdateContact")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("CanViewAccounts")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -142,6 +159,10 @@ namespace Sls.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("ApiClientId");
+
+                    b.HasIndex("AppUserId")
+                        .IsUnique()
+                        .HasFilter("[AppUserId] IS NOT NULL");
 
                     b.HasIndex("CreatedByUserId");
 
@@ -936,6 +957,61 @@ namespace Sls.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Sls.Domain.EmailChangeNotice", b =>
+                {
+                    b.Property<int>("EmailChangeNoticeId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("EmailChangeNoticeId"));
+
+                    b.Property<int>("ApiClientId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PersonId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("SendTo")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("nvarchar(254)");
+
+                    b.Property<DateTime?>("SentAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("EmailChangeNoticeId");
+
+                    b.HasIndex("ApiClientId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("PersonId");
+
+                    b.HasIndex("SentAtUtc");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.ToTable("EmailChangeNotices");
+                });
+
             modelBuilder.Entity("Sls.Domain.EmailServerSetting", b =>
                 {
                     b.Property<int>("EmailServerSettingId")
@@ -1717,6 +1793,95 @@ namespace Sls.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_Loan_RateType", "[RateType] IN ('F', 'V')");
 
                             t.HasCheckConstraint("CK_Loan_VariableRateSchedule", "[RateType] <> 'V' OR [VariableRateScheduleId] IS NOT NULL");
+                        });
+                });
+
+            modelBuilder.Entity("Sls.Domain.LoanAchAuthorization", b =>
+                {
+                    b.Property<int>("LoanAchAuthorizationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("LoanAchAuthorizationId"));
+
+                    b.Property<string>("AccountLast4")
+                        .HasMaxLength(4)
+                        .IsUnicode(false)
+                        .HasColumnType("char(4)")
+                        .IsFixedLength();
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(6)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(6)")
+                        .IsFixedLength(false);
+
+                    b.Property<string>("AgreementVersion")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int>("ApiClientId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("AuthorizedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("EntryClass")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("char(3)")
+                        .IsFixedLength();
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(45)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(45)")
+                        .IsFixedLength(false);
+
+                    b.Property<int>("LoanId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RoutingNumber")
+                        .HasMaxLength(9)
+                        .IsUnicode(false)
+                        .HasColumnType("char(9)")
+                        .IsFixedLength();
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("LoanAchAuthorizationId");
+
+                    b.HasIndex("ApiClientId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("LoanId");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.ToTable("LoanAchAuthorizations", t =>
+                        {
+                            t.HasCheckConstraint("CK_LoanAchAuthorization_Action", "[Action] IN ('SIGNUP', 'CHANGE', 'STOP')");
+
+                            t.HasCheckConstraint("CK_LoanAchAuthorization_EntryClass", "[EntryClass] IN ('PPD', 'WEB', 'TEL')");
                         });
                 });
 
@@ -3797,6 +3962,11 @@ namespace Sls.Infrastructure.Migrations
 
             modelBuilder.Entity("Sls.Domain.ApiClient", b =>
                 {
+                    b.HasOne("Sls.Domain.AppUser", "AppUser")
+                        .WithMany()
+                        .HasForeignKey("AppUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Sls.Domain.AppUser", null)
                         .WithMany()
                         .HasForeignKey("CreatedByUserId")
@@ -3808,6 +3978,8 @@ namespace Sls.Infrastructure.Migrations
                         .HasForeignKey("UpdatedByUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("AppUser");
                 });
 
             modelBuilder.Entity("Sls.Domain.AppUser", b =>
@@ -4048,6 +4220,37 @@ namespace Sls.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Sls.Domain.EmailChangeNotice", b =>
+                {
+                    b.HasOne("Sls.Domain.ApiClient", "ApiClient")
+                        .WithMany()
+                        .HasForeignKey("ApiClientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.Person", "Person")
+                        .WithMany()
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ApiClient");
+
+                    b.Navigation("Person");
+                });
+
             modelBuilder.Entity("Sls.Domain.EmailServerSetting", b =>
                 {
                     b.HasOne("Sls.Domain.AppUser", null)
@@ -4221,6 +4424,37 @@ namespace Sls.Infrastructure.Migrations
                     b.Navigation("Program");
 
                     b.Navigation("VariableRateSchedule");
+                });
+
+            modelBuilder.Entity("Sls.Domain.LoanAchAuthorization", b =>
+                {
+                    b.HasOne("Sls.Domain.ApiClient", "ApiClient")
+                        .WithMany()
+                        .HasForeignKey("ApiClientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.Loan", "Loan")
+                        .WithMany()
+                        .HasForeignKey("LoanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ApiClient");
+
+                    b.Navigation("Loan");
                 });
 
             modelBuilder.Entity("Sls.Domain.LoanBalanceSnapshot", b =>

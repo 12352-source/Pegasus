@@ -252,6 +252,13 @@ internal sealed class LoanLedger
         };
     }
 
+    /// <summary>The annual rate charged on <paramref name="day"/>: the fixed rate, or the schedule's rate less any ACH discount.</summary>
+    public decimal RateOn(DateOnly day) => RateFor(day);
+
+    /// <summary>One day's interest on today's principal at <paramref name="day"/>'s rate (Q-101's "daily interest"), 6 decimals.</summary>
+    public decimal DailyInterestOn(DateOnly day) =>
+        Loan.PrincipalBalance > 0 ? InterestMath.DailyInterest(Loan.PrincipalBalance, RateFor(day), day) : 0m;
+
     /// <summary>The scheduled payment for the loan's next due date: what the due date rules count against (Q-88).</summary>
     public decimal ScheduledPayment => _schedule.AmountDue(Loan.NextPaymentDueDate);
 

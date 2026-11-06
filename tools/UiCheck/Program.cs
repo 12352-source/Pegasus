@@ -81,6 +81,10 @@ switch (args[0])
         {
             var keys = scope.ServiceProvider.GetRequiredService<ApiClientService>();
             var client = await keys.AuthenticateAsync(await keys.CreateAsync("Smoke " + Guid.NewGuid().ToString("N")[..6], "SMOKE"));
+            // A second key, as a borrower portal would have, for the API Clients page (Q-101).
+            var portal = "SMOKE borrower portal " + Guid.NewGuid().ToString("N")[..4];
+            await keys.CreateAsync(portal, "SMOKE");
+            await keys.SetAccessAsync(portal, new ApiAccessChange(LoadLoans: false, ViewAccounts: true, UpdateContact: true, UpdateAch: true));
             LoanLoadItem Loan(string id, decimal principal, decimal payment) => new()
             {
                 SourceLoanId = id, LenderCode = DevDataSeeder.LenderCode, LoanTypeCode = "DEMOFIX", LoanOpenDate = new(2026, 10, 1),

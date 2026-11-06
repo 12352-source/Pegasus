@@ -12,12 +12,20 @@ var connectionString = builder.Configuration.GetConnectionString("Sls")
     ?? throw new InvalidOperationException("Connection string 'Sls' is not configured.");
 // Encryption keys shared through the database; only a developer's PC may do without (docs/03, "Encryption keys").
 var keyRingCertificate = SharedKeyRing.LoadCertificate(builder.Configuration, required: !builder.Environment.IsDevelopment());
+// Saves are SYSTEM's unless an account-access endpoint acts as the key's own user (Q-101). Registered first, so it wins.
+builder.Services.AddScoped<ApiActingUser>();
+builder.Services.AddScoped<ICurrentUser>(sp => sp.GetRequiredService<ApiActingUser>());
 builder.Services.AddSlsInfrastructure(connectionString, keyRingCertificate);
 builder.Services.AddSlsApplication();
 
 builder.Services.AddAuthentication(ApiKeyAuthenticationHandler.SchemeName)
     .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(ApiKeyAuthenticationHandler.SchemeName, null);
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(o =>
+{
+    // One policy per switch on the key (Q-101). A key without the switch gets 403.
+    foreach (var access in ApiAccess.All)
+        o.AddPolicy(access, p => p.RequireAuthenticatedUser().RequireClaim(ApiKeyAuthenticationHandler.AccessClaim, access));
+});
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(o =>
@@ -61,11 +69,14 @@ app.MapPost("/api/v1/loan-loads", async (LoanLoadRequest? request, ClaimsPrincip
         var clientId = int.Parse(caller.FindFirstValue(ApiKeyAuthenticationHandler.ClientIdClaim)!);
         return Results.Ok(await loads.LoadAsync(request!, clientId, ct));
     })
-    .RequireAuthorization()
+    .RequireAuthorization(ApiAccess.LoadLoans)
     .WithName("LoadLoans")
     .WithSummary("Load a batch of 1–500 new loans with their borrowers, cosigners and references")
     .Produces<LoanLoadResponse>()
     .Produces(StatusCodes.Status400BadRequest)
-    .Produces(StatusCodes.Status401Unauthorized);
+    .Produces(StatusCodes.Status401Unauthorized)
+    .Produces(StatusCodes.Status403Forbidden);
+
+AccountAccessEndpoints.Map(app);
 
 app.Run();

@@ -203,9 +203,14 @@ Calling systems sign in with an API key:
 
 ```powershell
 dotnet run --project src/Sls.Api -- --create-api-key "Origination system" --agency TXHEF   # prints the key once
-dotnet run --project src/Sls.Api -- --list-api-keys
+dotnet run --project src/Sls.Api -- --list-api-keys                       # also shows what each key may do
+dotnet run --project src/Sls.Api -- --set-api-access "Borrower portal" --view on --contact on --ach on
 dotnet run --project src/Sls.Api -- --deactivate-api-key "Origination system"
 ```
+
+Administrators normally do this on the website's **API Clients** page. A new key may only load loans. `--set-api-access` turns on the account access routes (Q-101,
+[docs/04](docs/04-loan-load-api.md#account-access--q-101-r-49--r-53-built-2026-11-06)): `--view`, `--contact`,
+`--ach`, and `--load`, each `on` or `off`. Switches left out stay as they are.
 
 To try it: start the API, open https://localhost:7180/swagger, select **Authorize**, paste a key, and send
 [docs/samples/loan-load-sample.json](docs/samples/loan-load-sample.json) to `POST /api/v1/loan-loads`. Send it

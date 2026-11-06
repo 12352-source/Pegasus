@@ -36,6 +36,8 @@ public class SlsDbContext(DbContextOptions<SlsDbContext> options) : DbContext(op
     public DbSet<ApiClient> ApiClients => Set<ApiClient>();
     public DbSet<LoanLoadBatch> LoanLoadBatches => Set<LoanLoadBatch>();
     public DbSet<LoanLoadResult> LoanLoadResults => Set<LoanLoadResult>();
+    public DbSet<LoanAchAuthorization> LoanAchAuthorizations => Set<LoanAchAuthorization>();
+    public DbSet<EmailChangeNotice> EmailChangeNotices => Set<EmailChangeNotice>();
     public DbSet<LoanDailyInterest> LoanDailyInterest => Set<LoanDailyInterest>();
     public DbSet<AccrualRun> AccrualRuns => Set<AccrualRun>();
     public DbSet<FieldHelp> FieldHelp => Set<FieldHelp>();

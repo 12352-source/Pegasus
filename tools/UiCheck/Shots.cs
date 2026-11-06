@@ -43,6 +43,7 @@ static class Shots
             ("users", async () => { await Open("users"); await ClickFirstRow(); }),
             ("permission-templates", async () => { await Open("permission-templates"); await ClickFirstRow(); }),
             ("settings", () => Open("settings")),
+            ("api-clients", () => Open("api-clients")),
         };
         foreach (var (slug, show) in shots.Where(s => only is null || s.Slug == only))
         {

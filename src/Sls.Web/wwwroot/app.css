@@ -215,3 +215,8 @@ body.help-dismissed .help-bubble { width: 1px !important; height: 1px !important
 .grid.steps th, .grid.steps td { padding: .3rem .3rem; }
 .grid.steps input[type=number] { width: 6.5rem; }
 .grid.steps input[type=date] { width: 8.75rem; }
+
+/* API Clients page */
+.row-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+tr.muted td { color: var(--muted); }
+code.api-key { display: inline-block; font-family: Consolas, monospace; font-size: 1rem; padding: .3rem .5rem; background: var(--bg); border-radius: 4px; word-break: break-all; user-select: all; }

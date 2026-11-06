@@ -11,7 +11,8 @@ arrive inside each loan, so a loan and its people are saved together or not at a
 - **Authentication** ✅ (Q-21): an API key in the `X-Api-Key` header. Each calling system gets its own key,
   created by a developer with `dotnet run --project src/Sls.Api -- --create-api-key "<system name>" --agency <CODE>`.
   The key is shown once; only a one-way hash of it is stored (table `ApiClient`). A key can be switched off at any
-  time. Missing or unknown key → `401`.
+  time. Missing or unknown key → `401`. A key whose **load loans** switch is off → `403` (see
+  [Account access](#account-access--q-101-r-49--r-53-built-2026-11-06)).
 - **Source agency** ✅ (R-29): each key belongs to one agency. Every loan it loads records that agency; the file
   doesn't say it.
 - **Batch:** one request carries 1–500 loans.
@@ -197,3 +198,86 @@ Every request that gets past sign-in saves a **LoanLoadBatch** row (who sent it,
 use these to see what arrived and what was rejected.
 
 The API never logs or stores SSN, driver license or bank account values outside their encrypted columns.
+
+## Account access ✅ (Q-101, R-49 – R-53, built 2026-11-06)
+
+For a **borrower web portal** or the **agency's own system**: read a loan and its payoff, change a person's
+contact details, and change ACH. Same `X-Api-Key` header. Each key has switches, which an administrator sets on
+the **API Clients** page (guide: [docs/help/api-clients.md](help/api-clients.md)) or a developer sets from the
+command line:
+
+```powershell
+dotnet run --project src/Sls.Api -- --set-api-access "Borrower portal" --view on --contact on --ach on --load off
+```
+
+**Identity theft** ✅ (Q-102): while a person's claim is `CLAIMED` or `CONFIRMED`, every change is refused: their
+contact details, and ACH on any loan they're on. The `400` says only *"changes to this account can't be made online
+right now; the borrower should call us"*, so the claim isn't revealed. Reading still works.
+
+A new key may only load loans until switches are turned on. A key without the switch for a route gets `403`.
+A key only ever reaches **loans its own agency sent** and the people on them; anything else is `404`, whether
+it exists or not. Refused requests get `400` with the same `{ "errors": [{ "field", "message" }] }` shape as
+the loan load, and nothing is saved. Changes are audited as the key's own user ("API: <key name>").
+
+| Route | Switch | What it does |
+|-------|--------|--------------|
+| `GET /api/v1/loans/{loanNumber}` | view | A loan, worked out as of today (below) |
+| `GET /api/v1/loans?sourceLoanId=...` | view | The same, found by the agency's own loan ID |
+| `GET /api/v1/people/{accountNumber}` | view | A person's name, email, primary address, phones, and which of the agency's loans they're on (role B/C/R) |
+| `PATCH /api/v1/people/{accountNumber}/contact` | contact | Change email, primary address and/or phones |
+| `POST /api/v1/loans/{loanNumber}/ach` | ACH | Sign up for ACH, or change the bank account |
+| `POST /api/v1/loans/{loanNumber}/ach/stop` | ACH | Stop ACH: back to paper bills |
+
+### Loan reply (view only)
+
+`asOfDate` (today, business time zone), `loanStatus`, `rateType`, `interestRate` (today's rate after any ACH
+discount), `principalBalance`, `interestOwed` (through yesterday, to the cent), `lateFeesOwed`,
+**`payoffAmount`** (principal + interest owed + late fees: what a payment today must be to pay it off),
+**`dailyInterest`** (one more day's interest, 6 decimals: a payoff on a later day is about payoff + days × this),
+**`nextPaymentDueDate`**, `scheduledPaymentAmount`, `daysPastDue`, `amountPastDue`, `dateLastPaid`,
+`paymentMethod` (`ACH` / `PAPER`), `achRoutingNumber` and `achAccount` (last 4 only, e.g. `•••• 9012`),
+`inBillingGroup`, `people`, and **`recentPayments`**: the last 10, newest first, each with its effective date,
+total, principal / interest / late fee split, source (`A` ACH, `C` check, `O` other) and `isReversed`.
+
+The payoff is a figure for information, not a promised quote: Pegasus doesn't hold it for a later date.
+*Until the nightly delinquency job is built (Phase 7), `daysPastDue` and `amountPastDue` stay 0; use
+`nextPaymentDueDate` to see whether a loan is behind.*
+
+### Contact change
+
+```json
+{
+  "email": "pat@example.com",
+  "mailingAddress": { "line1": "9 Ninth Ave", "city": "Dallas", "stateProvince": "TX", "postalCode": "75201" },
+  "phones": [ { "number": "+15125550199", "type": "M" }, { "number": "+15125550100", "type": "H" } ]
+}
+```
+
+Leave a part out to keep it. Saved at once. The same checks as the loan load apply.
+- **email** can be changed but not removed. When it changes, a notice is queued to the **old** address
+  (`EmailChangeNotice`), sent once the email sender is built (Phase 7).
+- **mailingAddress** replaces the person's primary address (where letters and bills go). Its old values stay in
+  the audit history. A different address clears the returned-mail code.
+- **phones** replaces all the person's phones: 1 to 3, no repeats, the first is the primary one.
+- Name, SSN, date of birth and driver license can't be changed through the API.
+- Any person on one of the agency's loans can be changed: borrower, cosigner or reference.
+
+### ACH
+
+```json
+{
+  "routingNumber": "021000021",
+  "accountNumber": "123456789012",
+  "consent": { "agreedAtUtc": "2026-11-06T15:04:05Z", "ipAddress": "203.0.113.7", "agreementVersion": "ACH-2026-11" }
+}
+```
+
+- The **consent** is required: when the borrower agreed (UTC, not in the future), their IP address, and which
+  version of the caller's ACH agreement text they accepted (optional when stopping). Pegasus keeps it as a
+  `LoanAchAuthorization` with entry class `WEB` (Q-73). *The agreement text itself, and NACHA's WEB rules
+  (account validation before the first debit), are the caller's to meet; Compliance to confirm (Q-73).*
+- The first sign-up takes the lender's ACH discount off the rate; a new bank account doesn't take it twice;
+  stopping puts it back (Q-13), exactly as on the Loans page.
+- Refused: a loan that isn't `ACTIVE`, and a loan in a **billing group** (Q-96: staff change the group's ACH on
+  the Billing Groups page). Stopping a loan that isn't on ACH is refused.
+- The reply is the loan, as for `GET`.

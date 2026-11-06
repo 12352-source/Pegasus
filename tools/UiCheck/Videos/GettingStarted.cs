@@ -21,7 +21,7 @@ static partial class Video
         await t.Point(page.Locator("nav.sidebar a[href='people']"), "Below it are the pages you have access to, such as People, Loans, Payment Terms and Payments.");
         var reports = page.Locator("nav.sidebar .nav-section:has-text('Reports')");
         if (await reports.CountAsync() > 0)
-            await t.Point(reports, "Reports are under a Reports heading. Administrators also see Administration, with Users, Permission templates and Settings.");
+            await t.Point(reports, "Reports are under a Reports heading. Administrators also see Administration, with Users, Permission templates, Settings and API clients.");
 
         await t.Point(page.Locator("ul.page-list"), "The Home page lists every page. Any page you can't open is marked \"no access\".");
         await t.Say("A page is in the menu only if you can see at least one of its fields. If one you need is missing, ask an administrator.");

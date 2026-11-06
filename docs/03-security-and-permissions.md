@@ -133,6 +133,15 @@ key (an **ApiClient**; see [04-loan-load-api.md](04-loan-load-api.md)). Records 
 user (1) as the creator, and the batch log records which API client sent them. Field permissions don't apply
 to it: the load's own validation decides what it may save.
 
+**Account access** ✅ (Q-101, R-49 – R-53). Each key has switches (load loans, view accounts, update contact,
+change ACH); a key without the switch gets `403`. A key only reaches loans whose `SourceAgencyCode` is its own
+agency, and the people on them; anything else is `404`, so a caller can't learn what other agencies have on file.
+Changes are **not** saved as SYSTEM (which skips the permission check). Each key has its **own AppUser**, made
+with the key: inactive, so it can't sign in to the website, and with no field permissions. The API makes it the
+current user for the request, and each change allows exactly the fields it touches through `SaveAllowances`, so
+`PermissionGuard` still refuses anything else in the save. The audit history shows "API: <key name>" as who made
+the change. Replies never include an SSN, driver license or full bank account number. While a person has an open or confirmed identity theft claim, the API refuses every change to them (Q-102). Administrators add keys, set their switches and switch them off on the **API Clients** page; a key's own user is hidden from the Users page, and sign-in names starting `API:` can't be added there.
+
 **SSN matching key.** `Person.SsnHmac` is an HMAC-SHA256 of the 9-digit SSN, keyed by the secret
 `Security:SsnHmacKey` (base64, at least 32 bytes). In development it's a .NET user secret; in test and
 production it comes from Google Secret Manager. It must never change once people are loaded (every stored
