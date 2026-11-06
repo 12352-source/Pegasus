@@ -24,6 +24,8 @@ public class AuditLogInterceptor(ICurrentUser currentUser, TimeProvider clock) :
     {
         public List<AuditLog> Logs { get; } = [];
         public List<(EntityEntry Entry, AuditLog Log)> Inserts { get; } = [];
+        /// <summary>Changed foreign keys that point at a row added in the same save: the real key is only known afterwards.</summary>
+        public List<(PropertyEntry Property, AuditLog Log)> NewKeys { get; } = [];
         public IDbContextTransaction? OwnedTransaction { get; set; }
         public bool Writing { get; set; }
     }
@@ -118,6 +120,12 @@ public class AuditLogInterceptor(ICurrentUser currentUser, TimeProvider clock) :
                     {
                         if (!property.IsModified || AuditableEntity.StandardColumns.Contains(property.Metadata.Name) || IsNotAudited(property)) continue;
                         var oldValue = Format(property, property.OriginalValue);
+                        if (property.IsTemporary)
+                        {
+                            // e.g. a loan moved into a billing group started in the same save: record the group's real id later.
+                            pending.NewKeys.Add((property, Log(AuditActions.Update, property.Metadata.Name, oldValue)));
+                            continue;
+                        }
                         var newValue = Format(property, property.CurrentValue);
                         if (oldValue != newValue || IsMasked(property))
                             pending.Logs.Add(Log(AuditActions.Update, property.Metadata.Name, oldValue, newValue));
@@ -126,7 +134,7 @@ public class AuditLogInterceptor(ICurrentUser currentUser, TimeProvider clock) :
             }
         }
 
-        if (pending.Logs.Count == 0 && pending.Inserts.Count == 0) return null;
+        if (pending.Logs.Count == 0 && pending.Inserts.Count == 0 && pending.NewKeys.Count == 0) return null;
         _pending.AddOrUpdate(context, pending);
         return (context, pending);
     }
@@ -144,6 +152,11 @@ public class AuditLogInterceptor(ICurrentUser currentUser, TimeProvider clock) :
                 Action = AuditActions.Insert, RecordKey = key, FieldName = field, NewValue = value,
             };
             pending.Logs.AddRange(FieldValues(entry, current: true).Select(v => Row(v.Field, v.Value)).DefaultIfEmpty(Row(null, null)));
+        }
+        foreach (var (property, log) in pending.NewKeys)
+        {
+            log.NewValue = Format(property, property.CurrentValue);
+            pending.Logs.Add(log);
         }
         context.Set<AuditLog>().AddRange(pending.Logs);
         pending.Writing = true;

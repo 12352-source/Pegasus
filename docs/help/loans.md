@@ -21,7 +21,8 @@ on it, its payment terms, ACH, payments, notes and daily interest. Each loan has
 3. Click **Search**, then click the loan number in the results.
 
 If only one loan matches, it opens straight away. The results show the borrower, program, status and, if you can
-see them, the principal and days late.
+see them, the principal and days late. While a loan is open beside the list, the program is left out so the
+list fits.
 
 ## How to change a loan's status, dates or rate
 

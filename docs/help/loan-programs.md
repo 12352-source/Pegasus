@@ -48,7 +48,9 @@ rate from the schedule). *"Variable, no rate today"* means the schedule has no r
 2. To throw away changes you haven't saved, click **Undo changes**.
 
 Each loan copies the program's rate when it's loaded and keeps it. **Changing the rate here affects new loans
-only.** The **History** tab shows who changed what, and when.
+only.** For a variable-rate program, each loan copies the **rate schedule**: choosing another schedule here affects
+new loans only, but rate changes made on the **Variable Rates** page reach every loan on that schedule. The
+**History** tab shows who changed what, and when.
 
 ## How to set the late fee
 

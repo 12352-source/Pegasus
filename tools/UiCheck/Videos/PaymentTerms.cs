@@ -43,9 +43,7 @@ static partial class Video
         var firstDue = row.Locator("input[aria-label='First payment due']");
         await t.Point(firstDue, "First due must be on day 1 to 28 of the month, and can't be before Effective.");
         var effective = row.Locator("input[aria-label='Effective date']");
-        await t.Point(effective, "Effective starts as today, which is after this First due date. So we'll set Effective to the first due date.");
-        await effective.FillAsync(await firstDue.InputValueAsync());
-        await effective.EvaluateAsync("e => e.blur()");
+        await t.Point(effective, "Effective is today, or the next due date when that has passed, as here: the new term still covers the missed payment.");
         await t.Pause(1000);
 
         await t.Click(row.GetByRole(AriaRole.Button, new() { Name = "Check", Exact = true }),"Click Check to run the payoff check without saving.");

@@ -21,7 +21,8 @@ phones up to date, record identity theft claims, and write notes.
 2. Under **Find a person**, fill in one or more of **Account number**, **Last name**, **First name**, **SSN** and
    **Date of birth**. Names match from the start, so "Smi" finds "Smith".
 3. For **SSN**, type the last 4 digits, or all 9.
-4. Click **Search**, then click the account number in the results.
+4. Click **Search**, then click the account number in the results. While a person is open beside the list, the
+   account number is shown after the name and the date of birth is left out, so the list fits.
 
 If only one person matches, they open straight away. At most 200 people are listed; if you see **Showing the
 first 200**, search more narrowly. The SSN and date of birth boxes only show if you can see those fields.

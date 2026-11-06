@@ -46,11 +46,20 @@ else
 
             @if (_rows is not null)
             {
+                <div class="table-scroll">
                 <table class="grid selectable">
                     <thead>
                         <tr>
-                            <th scope="col">Account</th><th scope="col">Name</th>
-                            @if (Perms.CanView(nameof(Person), nameof(Person.DateOfBirth)))
+                            @* With a person open beside the list there's less room: account goes under the name, Born is hidden. *@
+                            @if (_person is null)
+                            {
+                                <th scope="col">Account</th><th scope="col">Name</th>
+                            }
+                            else
+                            {
+                                <th scope="col">Person</th>
+                            }
+                            @if (_person is null && Perms.CanView(nameof(Person), nameof(Person.DateOfBirth)))
                             {
                                 <th scope="col">Born</th>
                             }
@@ -65,9 +74,16 @@ else
                         @foreach (var row in Pager.Slice(_rows, _page))
                         {
                             <tr class="@(row.PersonId == _person?.PersonId ? "selected" : null)">
-                                <td><a href="people/@row.PersonId">@row.AccountNumber</a></td>
-                                <td>@row.LastName, @row.FirstName</td>
-                                @if (Perms.CanView(nameof(Person), nameof(Person.DateOfBirth)))
+                                @if (_person is null)
+                                {
+                                    <td><a href="people/@row.PersonId">@row.AccountNumber</a></td>
+                                    <td>@row.LastName, @row.FirstName</td>
+                                }
+                                else
+                                {
+                                    <td>@row.LastName, @row.FirstName <a class="hint" href="people/@row.PersonId">@row.AccountNumber</a></td>
+                                }
+                                @if (_person is null && Perms.CanView(nameof(Person), nameof(Person.DateOfBirth)))
                                 {
                                     <td class="nowrap">@row.DateOfBirth?.ToString("yyyy-MM-dd")</td>
                                 }
@@ -80,6 +96,7 @@ else
                         }
                     </tbody>
                 </table>
+                </div>
                 @if (_rows.Count == 0)
                 {
                     <p class="hint">Nobody matches.</p>

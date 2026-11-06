@@ -51,10 +51,17 @@ else
 
             @if (_rows is not null)
             {
+                <div class="table-scroll">
                 <table class="grid selectable">
                     <thead>
                         <tr>
-                            <th scope="col">Loan</th><th scope="col">Borrower</th><th scope="col">Program</th><th scope="col">Status</th>
+                            @* With a loan open beside the list there's less room, so Program is hidden. *@
+                            <th scope="col">Loan</th><th scope="col">Borrower</th>
+                            @if (_detail is null)
+                            {
+                                <th scope="col">Program</th>
+                            }
+                            <th scope="col">Status</th>
                             @if (Can(nameof(Loan.PrincipalBalance)))
                             {
                                 <th scope="col" class="num">Principal</th>
@@ -71,7 +78,10 @@ else
                             <tr class="@(row.LoanId == _detail?.Loan.LoanId ? "selected" : null)">
                                 <td><a href="loans/@row.LoanId">@row.LoanNumber</a></td>
                                 <td>@row.BorrowerName <span class="hint">@row.BorrowerAccountNumber</span></td>
-                                <td>@row.LoanTypeCode</td>
+                                @if (_detail is null)
+                                {
+                                    <td>@row.LoanTypeCode</td>
+                                }
                                 <td>@row.LoanStatus</td>
                                 @if (Can(nameof(Loan.PrincipalBalance)))
                                 {
@@ -85,6 +95,7 @@ else
                         }
                     </tbody>
                 </table>
+                </div>
                 @if (_rows.Count == 0)
                 {
                     <p class="hint">No loans match.</p>
@@ -173,7 +184,7 @@ else
                     <dl class="facts">
                         @Fact(nameof(Loan.OriginalPrincipalAmount), "Original amount", loan.OriginalPrincipalAmount.ToString("C"))
                         @Fact(nameof(Loan.PrincipalBalance), "Principal balance", loan.PrincipalBalance.ToString("C"))
-                        @Fact(nameof(Loan.InterestAccrued), "Interest accrued (unpaid)", loan.InterestAccrued.ToString("0.000000"))
+                        @Fact(nameof(Loan.InterestAccrued), "Interest accrued (unpaid)", Amounts.AccruedInterest(loan.InterestAccrued))
                         @Fact(nameof(Loan.InterestPaid), "Interest paid", loan.InterestPaid.ToString("C"))
                         @Fact(nameof(Loan.LastAccrualDate), "Interest accrued through", Iso(loan.LastAccrualDate) ?? "not yet")
                         @Fact(nameof(Loan.LateFeeAssessed), "Late fees charged", loan.LateFeeAssessed.ToString("C"))

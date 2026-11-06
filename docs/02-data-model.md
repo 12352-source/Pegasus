@@ -334,7 +334,7 @@ Rules enforced by the database: exactly one borrower, at most one cosigner, at m
 | `LoanId` | int FK | ✔ | |
 | `ExpectedPaymentAmount` | decimal(19,2) | ✔ | Must be at least the program's minimum payment |
 | `NumberOfPayments` | int | ✔ | Cannot exceed the program's maximum term |
-| `EffectiveDate` | date | ✔ | ✅ When this set of terms was agreed. The first payment due date can't be before it |
+| `EffectiveDate` | date | ✔ | ✅ When this set of terms was agreed. The first payment due date can't be before it. A new term on the page defaults to today, or to the loan's next due date if that has passed (Q-100) |
 | `FirstPaymentDueDate` | date | ✔ | ✅ Defaults to interest start date + program `DaysToFirstPayment`. Day 1–28. Decides where the term fits in the schedule |
 | `AnnualPercentageRate` | decimal(9,6) | | ✅ (Q-88) The APR printed on the repayment disclosure, worked out when the term is saved (below). Empty on terms saved before 2026-11-04 |
 | `AmountFinanced` | decimal(19,2) | | ✅ (Q-88) What the borrower owed when the term was saved: principal + interest + late fees |

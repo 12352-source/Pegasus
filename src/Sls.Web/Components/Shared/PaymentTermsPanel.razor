@@ -1,6 +1,7 @@
 @using Sls.Application.Editing
 @using Sls.Application.Servicing
 @inject PaymentTermService Terms
+@inject BusinessClock Business
 @inject IFieldPermissionService Permissions
 
 @* A loan's payment terms: the steps of its monthly schedule, with the payoff check (Q-88). Used on the
@@ -143,13 +144,15 @@ else
     {
         ClearFeedback();
         var latest = _rows.FirstOrDefault(r => !_terms!.Replaced.Contains(r.PaymentTermId));
-        // By default the new term takes over from the next due date.
+        // By default the new term takes over from the next due date. If that has passed (the loan is behind), the
+        // term is dated from it, so it still covers the missed payment and nothing is re-aged by accident (Q-100).
+        var today = Business.Today;
         _rows.Insert(0, new PaymentTerm
         {
             LoanId = LoanId,
             ExpectedPaymentAmount = latest?.ExpectedPaymentAmount ?? _terms!.MinimumPayment,
             NumberOfPayments = latest?.NumberOfPayments ?? 1,
-            EffectiveDate = DateOnly.FromDateTime(DateTime.Today),
+            EffectiveDate = _terms!.NextPaymentDueDate < today ? _terms.NextPaymentDueDate : today,
             FirstPaymentDueDate = _terms!.NextPaymentDueDate,
         });
     }

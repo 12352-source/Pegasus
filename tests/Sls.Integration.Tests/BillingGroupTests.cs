@@ -96,6 +96,18 @@ public class BillingGroupTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task Starting_a_group_records_the_groups_real_id_in_the_loans_history()
+    {
+        var (groupId, a, _) = await GroupOfTwoAsync();
+        // The group and the loan's link to it are saved together; the history must not show the temporary key.
+        var logged = await fixture.AsUser(System, (_, db) => db.AuditLogs.AsNoTracking()
+            .Where(l => l.TableName == "Loans" && l.RecordKey == a.ToString() && l.FieldName == nameof(Loan.BillingGroupId))
+            .Select(l => l.NewValue).ToListAsync());
+        Assert.Contains(groupId.ToString(), logged);
+        Assert.DoesNotContain(logged, v => v != null && v.StartsWith('-'));
+    }
+
+    [Fact]
     public async Task A_group_payment_is_split_by_scheduled_payment_and_reversed_as_a_whole()
     {
         var (groupId, a, b) = await GroupOfTwoAsync();

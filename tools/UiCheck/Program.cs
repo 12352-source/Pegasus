@@ -15,6 +15,7 @@ using Sls.Infrastructure;
 //   ui      start a billing group, post a group payment, upload the bill template, set up the lender, add a message
 //   bill    run the billing job for the sample loans
 //   letters upload the repayment disclosure template, pick it for the lender, run the letter job, ask for one on the Loans page
+//   eod     run today's end of day (Cash / Non-Cash report) and add a sample permission template
 //   shots   capture one picture per guide into docs/help/images
 //   video   record a narrated, captioned walk-through of one page (video lenders), or every page that has a script (video all), into docs/help/videos
 // The website must be running on http://localhost:5299 against the same database for ui, letters and shots.
@@ -68,6 +69,14 @@ switch (args[0])
                 db.UserFieldPermissions.Add(new UserFieldPermission { UserId = user.UserId, EntityName = f.Entity, FieldName = f.Field, Access = f.MaxAccess });
             await db.SaveChangesAsync();
         }
+        // The end of day's first run only records balances; taken before the loans are loaded, the "eod" step's report shows
+        // the loads, payments and interest that follow (Cash / Non-Cash video).
+        await using (var scope = sp.CreateAsyncScope())
+        {
+            var business = scope.ServiceProvider.GetRequiredService<Sls.Application.Servicing.BusinessClock>();
+            var baseline = await scope.ServiceProvider.GetRequiredService<Sls.Application.Reporting.EndOfDayService>().RunAsync(business.Today.AddDays(-1), DateTime.UtcNow);
+            Console.WriteLine($"end of day {baseline.BusinessDate}: {(baseline.AlreadyDone ? "already run" : baseline.IsBaseline ? "first run (balances recorded)" : "checked")}");
+        }
         await using (var scope = sp.CreateAsyncScope())
         {
             var keys = scope.ServiceProvider.GetRequiredService<ApiClientService>();
@@ -87,6 +96,28 @@ switch (args[0])
             {
                 var result = await scope.ServiceProvider.GetRequiredService<LoanLoadService>().LoadAsync(new LoanLoadRequest { BatchId = "SMOKE", Loans = [loan] }, client!.ApiClientId);
                 foreach (var r in result.Results) Console.WriteLine($"{loan.SourceLoanId}: {r.Status} {r.LoanNumber} {string.Join("; ", r.Errors.Select(e => e.ToString()))}");
+            }
+        }
+        break;
+    }
+    case "eod": // today's end of day (a Cash / Non-Cash report with the sample activity) and a sample permission template
+    {
+        await using var sp = Services();
+        await using (var scope = sp.CreateAsyncScope())
+        {
+            var business = scope.ServiceProvider.GetRequiredService<Sls.Application.Servicing.BusinessClock>();
+            var run = await scope.ServiceProvider.GetRequiredService<Sls.Application.Reporting.EndOfDayService>().RunAsync(business.Today, DateTime.UtcNow);
+            Console.WriteLine($"end of day {run.BusinessDate}: {(run.AlreadyDone ? "already run" : run.IsBaseline ? "first run (balances recorded)" : $"checked {run.LoanCount} loans, {run.AdviceCount} advices")}");
+        }
+        await using (var scope = sp.CreateAsyncScope())
+        {
+            var admin = scope.ServiceProvider.GetRequiredService<Sls.Application.Security.UserAdminService>();
+            if ((await admin.ListTemplatesAsync()).Count == 0)
+            {
+                var viewOnly = FieldCatalog.Entities.SelectMany(e => e.Fields).Where(f => f.MaxAccess != AccessLevels.None && f.Field != FieldCatalog.CreateField)
+                    .ToDictionary(f => new FieldKey(f.Entity, f.Field), _ => AccessLevels.Inquiry);
+                await admin.SaveTemplateAsync(null, "View only (sample)", "Sees every field, changes nothing. Made-up sample for the how-to videos.", viewOnly);
+                Console.WriteLine("permission template View only (sample) added");
             }
         }
         break;

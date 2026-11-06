@@ -124,7 +124,14 @@ else
                         </div>
 
                         <h3>Interest rate</h3>
-                        <p class="hint">Each loan copies this rate when it's loaded and keeps it. Changing it here affects new loans only.</p>
+                        @if (_program.RateType == RateTypes.Variable)
+                        {
+                            <p class="hint">Each loan copies this rate schedule when it's loaded and keeps it, so choosing another schedule here affects new loans only. Rate changes made on the Variable Rates page reach every loan on the schedule.</p>
+                        }
+                        else
+                        {
+                            <p class="hint">Each loan copies this rate when it's loaded and keeps it. Changing it here affects new loans only.</p>
+                        }
                         <div class="form fields">
                             <FieldBox Field="@nameof(LoanProgram.RateType)" Label="Rate type" Required="true">
                                 <select @bind="_program.RateType" @bind:after="RateTypeChanged" disabled="@context">

@@ -3,6 +3,7 @@
 @using Sls.Application.Editing
 @using Sls.Application.Reference
 @inject VariableRateService Rates
+@inject Sls.Application.Servicing.BusinessClock Business
 @inject AuditHistoryService History
 
 <PageTitle>Variable rates · Pegasus</PageTitle>
@@ -259,7 +260,7 @@ else
     private void AddEntry()
     {
         var last = _schedule!.Entries.OrderBy(e => e.StartDate).LastOrDefault();
-        var start = last?.EndDate?.AddDays(1) ?? (last is null ? DateOnly.FromDateTime(DateTime.Today) : last.StartDate.AddMonths(1));
+        var start = last?.EndDate?.AddDays(1) ?? (last is null ? Business.Today : last.StartDate.AddMonths(1));
         _schedule.Entries.Add(new VariableRateEntry { StartDate = start, Rate = last?.Rate ?? 0 });
     }
 

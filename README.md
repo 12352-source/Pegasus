@@ -144,7 +144,8 @@ To re-capture the pictures (sample data only, on a throwaway LocalDB database; n
 
 ```powershell
 cd tools\UiCheck
-dotnet run -- setup                                   # database Sls_UiCheck: sample lender, programs, two loans
+dotnet run -- setup                                   # database Sls_UiCheck: sample lender, programs, two loans (and the
+                                                      # end of day's first run, before the loans, so eod has activity)
 # in another terminal, from the repo: start a site copy on port 5299 against that database
 dotnet build src/Sls.Web -o $env:TEMP\sls-web-check
 $env:ASPNETCORE_ENVIRONMENT = "Development"
@@ -154,6 +155,7 @@ dotnet $env:TEMP\sls-web-check\Sls.Web.dll --urls http://localhost:5299 --conten
 dotnet run -- ui 00000018                             # a billing group, group payment, bill template, lender billing, message
 dotnet run -- bill                                    # a bill for the sample loans
 dotnet run -- letters                                 # disclosure template, lender and program setup, letter run, a request
+dotnet run -- eod                                     # today's end of day (Cash / Non-Cash report) and a sample permission template
 dotnet run -- shots                                   # all pictures; or: dotnet run -- shots payments
 dotnet run -- terms 1280                              # check the payment terms row fits, and a reversed payment, at a screen width
 ```

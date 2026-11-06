@@ -24,7 +24,8 @@ and the loan's next due date.
 ## How to add a payment term
 
 1. Click **Add a payment term**. A **New** row appears at the top, filled in from the latest term and starting on
-   the loan's next due date.
+   the loan's next due date. **Effective** is today, or that next due date if it has already passed (the loan
+   is behind), so the new term still covers the missed payment and the loan stays late until it's paid.
 2. Change **Expected payment ($)**, **Payments** (the number of monthly payments), **Effective** and **First due**.
 3. Click **Check** to run the payoff check without saving. Read the result.
 4. If the check is fine, click **Add**. You see **Payment terms saved. A repayment disclosure will be sent with the
