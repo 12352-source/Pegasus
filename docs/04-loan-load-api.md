@@ -236,7 +236,7 @@ discount), `principalBalance`, `interestOwed` (through yesterday, to the cent), 
 **`dailyInterest`** (one more day's interest, to the cent: a payoff on a later day is about payoff + days × this),
 **`nextPaymentDueDate`**, `scheduledPaymentAmount`, `daysPastDue`, `amountPastDue`, `dateLastPaid`,
 `paymentMethod` (`ACH` / `PAPER`), `achRoutingNumber` and `achAccount` (last 4 only, e.g. `•••• 9012`),
-`inBillingGroup`, `people`, and **`recentPayments`**: the last 10, newest first, each with its effective date,
+`inBillingGroup` (true when the loan is billed together with other active loans of the borrower; a loan alone in its group is false, Q-106), `people`, and **`recentPayments`**: the last 10, newest first, each with its effective date,
 total, principal / interest / late fee split, source (`A` ACH, `C` check, `O` other) and `isReversed`.
 
 The payoff is a figure for information, not a promised quote: Pegasus doesn't hold it for a later date.
@@ -278,6 +278,6 @@ Leave a part out to keep it. Saved at once. The same checks as the loan load app
   (account validation before the first debit), are the caller's to meet; Compliance to confirm (Q-73).*
 - The first sign-up takes the lender's ACH discount off the rate; a new bank account doesn't take it twice;
   stopping puts it back (Q-13), exactly as on the Loans page.
-- Refused: a loan that isn't `ACTIVE`, and a loan in a **billing group** (Q-96: staff change the group's ACH on
+- Refused: a loan that isn't `ACTIVE`, and a loan **billed together with the borrower's other loans** in a **billing group** (Q-96, Q-106: staff change the group's ACH on
   the Billing Groups page). Stopping a loan that isn't on ACH is refused.
 - The reply is the loan, as for `GET`.

@@ -69,7 +69,7 @@ else
                             <td>RD-@d.RepaymentDisclosureId.ToString("D8")
                                 @if (d.BillingGroupId is { } groupId)
                                 {
-                                    <br /><span class="hint">group <a href="billing-groups/@groupId">@groupId</a></span>
+                                    <br /><span class="hint">group <a href="billing-groups/@groupId">@d.GroupNumber</a></span>
                                 }
                             </td>
                             <td>@d.BorrowerName <span class="hint">@d.AccountNumber</span></td>

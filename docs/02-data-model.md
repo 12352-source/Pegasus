@@ -304,7 +304,7 @@ are saved together, so ending the current rate and adding the next one is a sing
 | `AchRoutingNumber` | char(9) | | Required when `PaymentMethod = A` |
 | `AchAccountNumber` | varbinary (encrypted) | | Required when `PaymentMethod = A` |
 | `AchRateDiscountApplied` | decimal(9,6) | ✔ | ✅ The ACH discount taken off `CurrentInterestRate` when the borrower signed up for ACH (Q-13). Put back, and reset to 0, when they leave ACH. Default 0 |
-| `BillingGroupId` | int FK | | ✅ (Q-96) → BillingGroup. Empty = billed on its own. While set, the loan's `PaymentMethod` and ACH details come from the group (see [Billing groups](#billinggroup-q-96)) |
+| `BillingGroupId` | int FK | | ✅ (Q-96, Q-106) → BillingGroup. **Every active loan is in a group**, put there automatically when it's loaded (see [Billing groups](#billinggroup-q-96)); empty only briefly, until the nightly billing job assigns it. A loan alone in its group is billed on its own. While the group has other loans, the loan's `PaymentMethod` and ACH details come from the group |
 
 The standard columns (`CreatedAtUtc`, `UpdatedAtUtc`, `UpdatedByUserId`) cover "date created", "date last
 updated" and "id of user that last updated loan".
@@ -511,11 +511,14 @@ Worked example: scheduled $100.00, on-time 90%, so the threshold is $90.00.
 ## BillingGroup ✅ (Q-96)
 
 Loans billed together, so a borrower with several loans pays once (one ACH debit, or one check) and the
-money is split across the loans.
+money is split across the loans. **Every active loan is in a group** (Q-106): a borrower's first loan goes in
+group 50, and the group is what lets a payment be applied to the right loans in the right amounts. A borrower
+with four loans can have two in each of two groups.
 
 | Column | Type | Required | Notes |
 |--------|------|----------|-------|
-| `BillingGroupId` | int identity PK | ✔ | Shown to staff as the group number |
+| `BillingGroupId` | int identity PK | ✔ | The internal key, used in page links. Staff see the **group number** below |
+| `GroupNumber` | tinyint | ✔ | ✅ (Q-106) The borrower's own number for the group, **unique for the borrower**. **50–74 for repayment** groups; **75–99 are held back** for a deferred status that is billed, if one is ever added. Printed on the bill's return stub after the account number and role (e.g. `0000012345-B-50`), so a returned payment can be matched to its group |
 | `PersonId` | int FK | ✔ | The borrower. Every loan in the group has this person as its borrower (`LoanParty.Role = B`) |
 | `LenderId` | int FK | ✔ | Every loan in the group belongs to this lender. One lender, because each lender has its own ACH file |
 | `PaymentDueDay` | tinyint | ✔ | 1–28. Every loan in the group has this due day |
@@ -526,23 +529,33 @@ money is split across the loans.
 
 ### Joining and leaving a group
 
-- **To join**, a loan must be `ACTIVE`, not already in a group, have the group's borrower and lender, and
+- ✅ (Q-106) **Automatic.** When a loan is loaded, it joins the borrower's lowest-numbered group (from 50) that
+  it **fits**: the same lender, due day and ACH pull day (and bill day, and room: the rules below), **and the
+  same payment method**. If none fits, it starts a **new group with the next free number** (51, 52…). A borrower
+  can have 25 groups (50–74). A new loan is on paper, so it never joins a group that's on ACH by itself:
+  joining would put it on ACH, so staff do that on purpose by moving it (below). The nightly billing job also
+  assigns any active loan that has no group, so none is missed.
+- **Moving.** Staff can move a loan to another of the borrower's groups it fits (**Add loan** on the Billing
+  Groups page), or to a **new group of its own** (**Move to a new group**). A group left with no loans and no
+  history is removed, freeing its number.
+- **To join**, a loan must be `ACTIVE`, have the group's borrower and lender, and
   have the group's due day (`PaymentDueDay`). A loan on another day has its terms changed first (Payment
-  Terms page, through the payoff check), then joins.
+  Terms page, through the payoff check), then joins. A loan alone in its group can change its own due day:
+  the group's day changes with it.
 - The loans' programs must also have the same ACH pull day (`AchDebitDaysBeforeDue`), so the whole group is
   debited on one date, and the same bill day (`BillDaysBeforeDue`), so the group gets one bill.
 - ✅ (Q-98) A group holds **at most 16 loans**: two bill pages of 8 (see [Bill template fields](#bill-template-fields)).
-- While a loan is in a group, terms that would change its due day are refused. Staff take it out of the group
-  first.
-- **Payment method and bank account.** While a loan is in a group, its `PaymentMethod`, `AchRoutingNumber` and
-  `AchAccountNumber` are copied from the group, and the system keeps them in step; they can't be edited on the
-  loan. When the group's method changes, each loan gains or loses its ACH rate discount exactly as a loan on
-  its own does (Q-13). A loan joining a group that's on ACH is signed up for ACH; one leaving keeps the method
-  and bank account it had, and can then be changed on its own.
-- **Starting a group.** A group is started from one of the borrower's loans: it takes that loan's borrower,
-  lender, due day, payment method and bank details, so nothing about the loan changes. Its borrower, lender and
-  due day are then fixed.
-- **Leaving.** Staff can take a loan out at any time. A loan that's paid off or closed stays listed in its group
+- While a loan is in a group **with other active loans**, terms that would change its due day are refused. Staff
+  move it to a new group of its own first.
+- **Payment method and bank account.** While a loan is in a group with other active loans, its `PaymentMethod`,
+  `AchRoutingNumber` and `AchAccountNumber` are copied from the group, and the system keeps them in step; they
+  can't be edited on the loan (change the group's). When the group's method changes, each loan gains or loses
+  its ACH rate discount exactly as a loan on its own does (Q-13). A loan joining a group that's on ACH is signed
+  up for ACH; one leaving keeps the method and bank account it had. A loan **alone** in its group is changed
+  on the Loans page (or by the API) as before, and the group follows it.
+- **A new group** takes the borrower, lender, due day, payment method and bank details of the loan it's made
+  for, so nothing about the loan changes. Its borrower and lender are then fixed.
+- **Leaving.** A loan that's paid off or closed stays listed in its group
   but is no longer billed or paid with it, and doesn't count toward the 16. If the payoff is reversed, it's back
   in the group's bills and payments by itself. A group with no active loans stays on file (its payments point to
   it) but can't receive payments.
@@ -567,10 +580,13 @@ One payment made to a billing group: the single amount the borrower paid. Each l
 ### How a group payment is split
 
 1. **The loans:** the group's loans that are `ACTIVE` on the effective date.
-2. **Each loan's scheduled payment** is the same figure the due date rules use: the amount due on the loan's
-   next due date (the term that date falls in).
-3. **Each share** = payment × (loan's scheduled payment ÷ total of the loans' scheduled payments), rounded
-   **down** to the cent. The cents left over go to the loan with the **largest scheduled payment** (a tie goes
+2. ✅ (Q-106) **Each loan's weight** is the **total due on its line of the group's latest bill** made on or
+   before the effective date (past due + current due + late fees; bills that were replaced don't count). A
+   loan that isn't on that bill, and every loan when the group has no bill yet or the bill's lines are all
+   $0.00, uses its **scheduled payment** instead: the same figure the due date rules use, the amount due on
+   the loan's next due date (the term that date falls in).
+3. **Each share** = payment × (loan's weight ÷ total of the loans' weights), rounded
+   **down** to the cent. The cents left over go to the loan with the **largest weight** (a tie goes
    to the loan opened first, then the lowest loan number).
 4. **A share bigger than the loan can take** (its payoff on the effective date, or for a single-balance
    payment code, that balance) is cut to that amount, and the rest is split over the other loans by step 3,
@@ -582,17 +598,20 @@ One payment made to a billing group: the single amount the borrower paid. Each l
    An ACH return reverses the whole group payment with its return code.
 7. **Backdating and reapplying** keep each piece's amount: the split isn't worked out again, just as later
    payments keep their amounts on a single loan.
-8. A loan that's behind still gets only its proportional share. Staff see the split before posting and can
-   still post to one loan on its own (for example to catch up a loan that's behind).
+8. A loan that's behind gets a **bigger** share, because its bill is bigger (Q-106; before it was only its
+   scheduled payment's share). Staff see the split before posting and can still post to one loan on its own.
 
-Example: Loan A's scheduled payment is $100.00 and Loan B's is $50.00, so the group's total is $150.00.
+Example: Loan A is billed $100.00 and Loan B $50.00 (neither is behind), so the bill's total is $150.00.
 
 | Payment | Loan A (2/3) | Loan B (1/3) | Notes |
 |---------|--------------|--------------|-------|
 | $150.00 | $100.00 | $50.00 | |
 | $90.00 | $60.00 | $30.00 | |
-| $100.00 | $66.67 | $33.33 | $66.66 + $33.33 = $99.99; the leftover cent goes to A, the larger payment |
+| $100.00 | $66.67 | $33.33 | $66.66 + $33.33 = $99.99; the leftover cent goes to A, the larger bill |
 | $150.00, B's payoff is $20.00 | $130.00 | $20.00 | B's $50.00 share is cut to its payoff; the $30.00 left goes to A. B becomes PAIDOFF and leaves the group |
+
+If A is also $200.00 past due, it's billed $300.00 against B's $50.00, so A gets 300 ÷ 350 of a payment
+(a $350.00 payment is $300.00 and $50.00).
 
 ---
 
@@ -736,7 +755,8 @@ doesn't have are left blank.
 |-------|-------|
 | `Bill.Statement.PageNumber`, `….Page2` | `PAGE n OF m` (above) |
 | `Bill.Customer.Name`, `….Page2` | The borrower's name: first, middle initial, last, generation (Jr, Sr, II…) |
-| `Bill.Account.Number`, `….Coupon`, `….Page2` | The borrower's account number and role code, e.g. `0000012345-B` |
+| `Bill.Account.Number`, `….Page2` | The borrower's account number and role code, e.g. `0000012345-B` |
+| `Bill.Account.Number.Coupon` | ✅ (Q-106) The same with the **billing group number** after it, e.g. `0000012345-B-50`: the part sent back with the payment, so it's matched to the right group |
 | `Bill.Statement.DateBilled`, `….Page2` | `BilledDate` |
 | `Bill.Statement.DateDue`, `….Coupon`, `….Page2` | `DueDate` |
 | `Bill.Summary.LastPaymentDate` | `LastPaymentDate` (blank if none) |

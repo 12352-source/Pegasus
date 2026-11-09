@@ -13,7 +13,7 @@ namespace Sls.Application.LoanLoad;
 /// </summary>
 public class LoanLoadService(
     IDbContextFactory<SlsDbContext> dbFactory, ISensitiveDataProtector protector, ISsnHasher ssnHasher,
-    TimeProvider clock, ILogger<LoanLoadService> logger)
+    TimeProvider clock, ILogger<LoanLoadService> logger, BillingGroupAssigner groupAssigner)
 {
     public const int MaxLoans = 500;
 
@@ -277,6 +277,13 @@ public class LoanLoadService(
         loan.CurrentPaymentTermId = term.PaymentTermId;
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+
+        // Q-106: every loan joins its borrower's billing group. If that fails the loan is still loaded; the nightly billing job tries again.
+        try { await groupAssigner.AssignAsync(loan.LoanId, ct); }
+        catch (Exception ex) when (ex is Sls.Application.Editing.ValidationException or DbUpdateException)
+        {
+            logger.LogWarning(ex, "Loan {LoanNumber} was loaded but couldn't be put in a billing group yet", loan.LoanNumber);
+        }
 
         return (new LoanLoadItemResult(sourceLoanId, LoanLoadStatuses.Loaded, loan.LoanNumber, borrower.AccountNumber, [],
             terms.Warnings, new LoadedPaymentTerm(term.ExpectedPaymentAmount, term.NumberOfPayments, term.FirstPaymentDueDate)), loan.LoanId);

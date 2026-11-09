@@ -12,7 +12,7 @@ using Sls.Infrastructure;
 
 // Drives the website in headless Chrome against a throwaway LocalDB database (README, "How-to guides").
 //   setup   create and migrate the database (SMOKE_DB), load sample data, grant the dev login every field
-//   ui      start a billing group, post a group payment, upload the bill template, set up the lender, add a message
+//   ui      move a loan to a new billing group, add the other loan, post a group payment, upload the bill template, set up the lender, add a message
 //   bill    run the billing job for the sample loans
 //   letters upload the repayment disclosure template, pick it for the lender, run the letter job, ask for one on the Loans page
 //   eod     run today's end of day (Cash / Non-Cash report) and add a sample permission template
@@ -135,7 +135,7 @@ switch (args[0])
         var summary = await scope.ServiceProvider.GetRequiredService<BillingService>().RunAsync(due.AddDays(-21), dryRun: false);
         Console.WriteLine($"billed {summary.BilledDate}: {summary.Made.Count} made; problems: {string.Join(" | ", summary.Problems)}");
         foreach (var m in summary.Made)
-            Console.WriteLine($"  bill {m.BillingStatementId} {m.AccountNumber} group {m.BillingGroupId} loans {string.Join(",", m.LoanNumbers)} due {m.DueDate} total {m.TotalDue} {m.PrintStatus}");
+            Console.WriteLine($"  bill {m.BillingStatementId} {m.AccountNumber} group {m.GroupNumber} loans {string.Join(",", m.LoanNumbers)} due {m.DueDate} total {m.TotalDue} {m.PrintStatus}");
         break;
     }
     case "scra": // a SCRA check for the sample borrower, and a made-up DMDC return saying they're on active duty (SCRA Checks page)
@@ -223,15 +223,17 @@ switch (args[0])
             var number = page.Locator("label:has-text('Loan number') input").Last;
             await number.FillAsync(loanA);
             await number.PressAsync("Tab");
-            await page.GetByRole(AriaRole.Button, new() { Name = "Start group" }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Move to a new group" }).ClickAsync(); // both sample loans start in group 50 (Q-106)
             var heading = page.GetByRole(AriaRole.Heading, new() { NameRegex = new Regex(@"^Billing group \d+") });
             await heading.WaitForAsync();
             groupId = Regex.Match(await heading.InnerTextAsync(), @"\d+").Value;
         });
         if (!skip) await Step("add second loan", async () =>
         {
-            await page.GetByRole(AriaRole.Button, new() { Name = "Add", Exact = true }).First.ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Move here", Exact = true }).First.ClickAsync();
             await page.GetByText("Loan added to the group.").WaitForAsync();
+            // The payments page takes the group's internal id, which is in the link on this page.
+            groupId = Regex.Match(await page.GetByRole(AriaRole.Link, new() { Name = "Post a payment to this group" }).GetAttributeAsync("href") ?? "", @"\d+$").Value;
             await Shot("1-billing-group");
             await Axe(page, "billing groups", axe);
         });
@@ -377,7 +379,7 @@ switch (args[0])
             var summary = await scope.ServiceProvider.GetRequiredService<Sls.Application.Letters.DisclosureService>()
                 .RunAsync(scope.ServiceProvider.GetRequiredService<Sls.Application.Servicing.BusinessClock>().Today, dryRun: false);
             foreach (var m in summary.Made)
-                Console.WriteLine($"     made RD {m.RepaymentDisclosureId} {m.Reason} {m.AccountNumber} group {m.BillingGroupId} loans {string.Join(",", m.LoanNumbers)} financed {m.AmountFinanced} APR {m.AnnualPercentageRate} {m.Status}");
+                Console.WriteLine($"     made RD {m.RepaymentDisclosureId} {m.Reason} {m.AccountNumber} group {m.GroupNumber} loans {string.Join(",", m.LoanNumbers)} financed {m.AmountFinanced} APR {m.AnnualPercentageRate} {m.Status}");
             foreach (var p in summary.Problems) Console.WriteLine("     problem: " + p);
             if (summary.Made.Count == 0) throw new InvalidOperationException("nothing made");
         });

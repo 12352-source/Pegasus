@@ -20,7 +20,8 @@ public sealed record LoanPartyView(int LoanPartyId, int PersonId, string Account
 
 public sealed record LoanDetail(
     Loan Loan, string LenderCode, string LenderName, decimal LenderAchDiscount, string ProgramName, bool ZeroRateAllowed,
-    string? ScheduleLabel, IReadOnlyList<LoanPartyView> Parties, IReadOnlyList<Payment> RecentPayments);
+    string? ScheduleLabel, IReadOnlyList<LoanPartyView> Parties, IReadOnlyList<Payment> RecentPayments,
+    byte? GroupNumber = null, bool GroupShared = false);
 
 /// <summary>The Loans page (docs/05-website-pages.md), including ACH sign-up (Q-13).</summary>
 public class LoanService(
@@ -70,8 +71,12 @@ public class LoanService(
         var payments = await db.Payments.AsNoTracking().Where(p => p.LoanId == loanId)
             .OrderByDescending(p => p.EffectiveDate).ThenByDescending(p => p.PaymentId).Take(RecentPaymentCount).ToListAsync(ct);
 
+        // Q-106: every loan is in a group; one that shares it with other active loans pays the group's way.
+        var groupNumber = loan.BillingGroupId is { } groupId
+            ? await db.BillingGroups.AsNoTracking().Where(g => g.BillingGroupId == groupId).Select(g => (byte?)g.GroupNumber).SingleOrDefaultAsync(ct)
+            : null;
         return new LoanDetail(loan, lender.LenderCode, lender.LenderName, lender.AchRateDiscount, program.LoanProgramName,
-            program.ZeroRateAllowed, schedule, parties, payments);
+            program.ZeroRateAllowed, schedule, parties, payments, groupNumber, await BillingGroupService.SharesGroupAsync(db, loan, ct));
     }
 
     public string? MaskedAchAccountNumber(Loan loan) =>
@@ -157,10 +162,14 @@ public class LoanService(
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var loan = await db.Loans.SingleOrDefaultAsync(l => l.LoanId == loanId, ct) ?? throw new ValidationException("This loan has been deleted.");
         db.Entry(loan).Property(l => l.RowVersion).OriginalValue = rowVersion;
-        if (loan.BillingGroupId is { } groupId)
-            throw new ValidationException($"This loan is in billing group {groupId}, so it pays the group's way. Change the group's ACH on the Billing Groups page, or take the loan out of the group first.");
+        if (await BillingGroupService.SharesGroupAsync(db, loan, ct))
+        {
+            var number = await db.BillingGroups.Where(g => g.BillingGroupId == loan.BillingGroupId).Select(g => g.GroupNumber).SingleAsync(ct);
+            throw new ValidationException($"This loan is billed together with other loans in billing group {number}, so it pays the group's way. Change the group's ACH on the Billing Groups page, or move the loan to a group of its own first.");
+        }
         await change(db, loan);
-        using (allowances.Allow(LoanAch.RateFields))
+        await BillingGroupService.SyncSoloGroupAsync(db, loan, ct); // alone in its group (Q-106): the group follows the loan
+        using (allowances.Allow([.. LoanAch.RateFields, .. BillingGroupService.SoloGroupFields]))
             await EntityEditing.SaveAsync(db, ct);
     }
 

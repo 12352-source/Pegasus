@@ -44,6 +44,29 @@ public class GroupSplitTests
     }
 
     [Fact]
+    public void Loans_are_weighted_by_their_line_on_the_bill_and_by_scheduled_payment_where_there_is_none()
+    {
+        var scheduled = new Dictionary<int, decimal> { [1] = 100m, [2] = 50m, [3] = 25m };
+        // A is $200 past due plus $100 current; B is billed $50; C joined after the bill was made.
+        var billed = new Dictionary<int, decimal> { [1] = 300m, [2] = 50m };
+        var weights = GroupSplit.Weights([1, 2, 3], billed, scheduled);
+        Assert.Equal([(300m, true), (50m, true), (25m, false)], [weights[1], weights[2], weights[3]]);
+
+        // No bill yet, or a bill with nothing due on it: everyone goes by scheduled payment.
+        Assert.All(GroupSplit.Weights([1, 2, 3], new Dictionary<int, decimal>(), scheduled).Values, w => Assert.False(w.FromBill));
+        Assert.Equal([100m, 50m, 25m], GroupSplit.Weights([1, 2, 3], new Dictionary<int, decimal> { [1] = 0m, [2] = 0m }, scheduled).Values.Select(w => w.Weight));
+    }
+
+    [Fact]
+    public void A_loan_that_is_behind_gets_a_bigger_share_because_its_bill_is_bigger()
+    {
+        var weights = GroupSplit.Weights([1, 2], new Dictionary<int, decimal> { [1] = 300m, [2] = 50m }, new Dictionary<int, decimal> { [1] = 100m, [2] = 50m });
+        var shares = new[] { new GroupSplit.Share(1, weights[1].Weight, 100_000m, 0), new GroupSplit.Share(2, weights[2].Weight, 100_000m, 1) };
+        Assert.Equal([300m, 50m], GroupSplit.Split(350m, shares).Select(p => p.Amount)); // 300 / 350 of a payment
+        Assert.Equal([150m, 25m], GroupSplit.Split(175m, shares).Select(p => p.Amount));
+    }
+
+    [Fact]
     public void The_pieces_always_add_up_to_the_payment()
     {
         var loans = new[] { Loan(1, 123.45m, 900m, 0), Loan(2, 67.89m, 31.07m, 1), Loan(3, 10.01m, 5000m, 2), Loan(4, 0.5m, 2.22m, 3) };

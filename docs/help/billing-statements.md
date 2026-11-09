@@ -20,8 +20,9 @@ Each night the billing run makes the bills due that day:
 
 1. For every **active** loan, it finds the next due date and makes the bill a set number of days before it:
    the loan program's **Bill days before due** (usually 21).
-2. A loan in a **billing group** is billed with the rest of its group on one bill. Other loans get a bill of
-   their own.
+2. A loan is billed with the rest of its **billing group** on one bill. Every active loan is in a group, so a loan
+   alone in its group gets a bill of its own. The bill's return stub shows the group after the account number and
+   role, like `0000012345-B-50`.
 3. The bill shows each loan's past due, current due and late fees, and the payments processed since the
    previous bill. A loan that's paid ahead still gets a bill, saying *"No payment is due this month..."*.
 4. An ACH bill says when the debit will be taken and the last 4 digits of the bank account, and asks the

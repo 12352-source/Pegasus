@@ -16,7 +16,7 @@ public sealed record BillAmounts(decimal PastDue, decimal CurrentDue, decimal La
 public sealed record BillMadeLoan(int LoanId, string LoanNumber, decimal Installment, BillAmounts Amounts);
 
 public sealed record BillMadeLine(
-    int BillingStatementId, string LenderCode, string LenderName, string AccountNumber, string BorrowerName, int? BillingGroupId, string BillType,
+    int BillingStatementId, string LenderCode, string LenderName, string AccountNumber, string BorrowerName, int? BillingGroupId, byte? GroupNumber, string BillType,
     DateOnly DueDate, string PrintStatus, string? HeldReason, int? ReplacesBillingStatementId, BillAmounts Amounts, IReadOnlyList<BillMadeLoan> Loans);
 
 /// <summary>One lender and bill type's bills for the day.</summary>
@@ -63,7 +63,7 @@ public class BillsMadeReportService(IDbContextFactory<SlsDbContext> dbFactory, I
             .Select(b => new
             {
                 b.BillingStatementId, b.Lender.LenderCode, b.Lender.LenderName, b.Person.AccountNumber, Name = b.Person.FirstName + " " + b.Person.LastName,
-                b.BillingGroupId, b.BillType, b.DueDate, b.PrintStatus, b.HeldReason, b.ReplacesBillingStatementId,
+                b.BillingGroupId, GroupNumber = b.BillingGroup == null ? (byte?)null : b.BillingGroup.GroupNumber, b.BillType, b.DueDate, b.PrintStatus, b.HeldReason, b.ReplacesBillingStatementId,
                 b.AmountPastDue, b.CurrentDue, b.LateFeesDue, b.TotalDue,
                 Loans = b.Loans.OrderBy(l => l.Sequence).Select(l => new
                 {
@@ -73,7 +73,7 @@ public class BillsMadeReportService(IDbContextFactory<SlsDbContext> dbFactory, I
             .ToListAsync(ct);
 
         var bills = rows
-            .Select(b => new BillMadeLine(b.BillingStatementId, b.LenderCode, b.LenderName, b.AccountNumber, b.Name, b.BillingGroupId, b.BillType,
+            .Select(b => new BillMadeLine(b.BillingStatementId, b.LenderCode, b.LenderName, b.AccountNumber, b.Name, b.BillingGroupId, b.GroupNumber, b.BillType,
                 b.DueDate, b.PrintStatus, b.HeldReason, b.ReplacesBillingStatementId, new BillAmounts(b.AmountPastDue, b.CurrentDue, b.LateFeesDue, b.TotalDue),
                 b.Loans.Select(l => new BillMadeLoan(l.LoanId, l.LoanNumber, l.Installment, new BillAmounts(l.AmountPastDue, l.CurrentDue, l.LateFeesDue, l.TotalDue))).ToList()))
             .OrderBy(b => b.LenderCode, StringComparer.Ordinal).ThenBy(b => b.AccountNumber, StringComparer.Ordinal).ThenBy(b => b.BillingStatementId)
@@ -97,7 +97,7 @@ public class BillsMadeReportService(IDbContextFactory<SlsDbContext> dbFactory, I
         report.Bills.SelectMany(b => b.Loans.Select(l => new[]
         {
             ReportCsv.Day(report.BilledDate), b.LenderCode, b.BillingStatementId.ToString(CultureInfo.InvariantCulture), b.AccountNumber, b.BorrowerName,
-            b.BillingGroupId?.ToString(CultureInfo.InvariantCulture) ?? "", TypeName(b.BillType), ReportCsv.Day(b.DueDate), b.PrintStatus, b.HeldReason ?? "",
+            b.GroupNumber?.ToString(CultureInfo.InvariantCulture) ?? "", TypeName(b.BillType), ReportCsv.Day(b.DueDate), b.PrintStatus, b.HeldReason ?? "",
             b.ReplacesBillingStatementId?.ToString(CultureInfo.InvariantCulture) ?? "", l.LoanNumber, ReportCsv.Amount(l.Installment), ReportCsv.Amount(l.Amounts.PastDue),
             ReportCsv.Amount(l.Amounts.CurrentDue), ReportCsv.Amount(l.Amounts.LateFees), ReportCsv.Amount(l.Amounts.TotalDue),
         })));

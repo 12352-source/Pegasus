@@ -13,13 +13,13 @@ namespace Sls.Application.Letters;
 /// <param name="Problems">Disclosures that couldn't be made, and why. The next run tries them again.</param>
 public sealed record DisclosureRunSummary(DateOnly RunDate, bool DryRun, IReadOnlyList<DisclosureMade> Made, IReadOnlyList<string> Problems, string? PrintFolder);
 
-public sealed record DisclosureMade(int? RepaymentDisclosureId, string Reason, string AccountNumber, int? BillingGroupId, IReadOnlyList<string> LoanNumbers,
+public sealed record DisclosureMade(int? RepaymentDisclosureId, string Reason, string AccountNumber, int? BillingGroupId, byte? GroupNumber, IReadOnlyList<string> LoanNumbers,
     decimal AmountFinanced, decimal AnnualPercentageRate, string Status, string? HeldReason);
 
 public sealed record DisclosureSearch(string? AccountNumber, string? LoanNumber, int? LenderId, DateOnly? From, DateOnly? To, string? Status);
 
 /// <param name="AskedOn">When it was asked for (a staff request) or made (by the run).</param>
-public sealed record DisclosureSummary(int RepaymentDisclosureId, string AccountNumber, string BorrowerName, string LenderName, int? BillingGroupId,
+public sealed record DisclosureSummary(int RepaymentDisclosureId, string AccountNumber, string BorrowerName, string LenderName, int? BillingGroupId, byte? GroupNumber,
     string Reason, DateOnly AskedOn, DateOnly? DisclosureDate, decimal? AmountFinanced, decimal? AnnualPercentageRate, string Status, string? HeldReason,
     string LoanNumbers, byte[] RowVersion);
 
@@ -62,6 +62,7 @@ public class DisclosureService(
                 else built.Disclosure.PdfContent = Fill(built);
                 var d = built.Disclosure;
                 made.Add(new DisclosureMade(dryRun ? null : d.RepaymentDisclosureId, d.Reason, built.Person.AccountNumber, d.BillingGroupId,
+                    await db.BillingGroups.Where(g => g.BillingGroupId == d.BillingGroupId).Select(g => (byte?)g.GroupNumber).SingleOrDefaultAsync(ct),
                     built.Loans.Select(l => l.LoanNumber).ToList(), d.AmountFinanced ?? 0m, d.AnnualPercentageRate ?? 0m, d.Status, d.HeldReason));
             }
             catch (Exception ex) when (ex is ValidationException or DbUpdateException or ArgumentException or IOException)
@@ -191,11 +192,12 @@ public class DisclosureService(
             .Select(d => new
             {
                 d.RepaymentDisclosureId, d.Person.AccountNumber, Name = d.Person.FirstName + " " + d.Person.LastName, d.Lender.LenderName, d.BillingGroupId,
+                GroupNumber = d.BillingGroup == null ? (byte?)null : d.BillingGroup.GroupNumber,
                 d.Reason, d.CreatedAtUtc, d.DisclosureDate, d.AmountFinanced, d.AnnualPercentageRate, d.Status, d.HeldReason, d.RowVersion,
                 Loans = d.Loans.OrderBy(l => l.Sequence).Select(l => l.Loan.LoanNumber).ToList(),
                 Requested = db.Loans.Where(l => l.LoanId == d.RequestedLoanId).Select(l => l.LoanNumber).FirstOrDefault(),
             }).ToListAsync(ct);
-        return rows.Select(r => new DisclosureSummary(r.RepaymentDisclosureId, r.AccountNumber, r.Name, r.LenderName, r.BillingGroupId, r.Reason,
+        return rows.Select(r => new DisclosureSummary(r.RepaymentDisclosureId, r.AccountNumber, r.Name, r.LenderName, r.BillingGroupId, r.GroupNumber, r.Reason,
             DateOnly.FromDateTime(business.ToBusinessTime(r.CreatedAtUtc)), r.DisclosureDate, r.AmountFinanced, r.AnnualPercentageRate, r.Status, r.HeldReason,
             r.Loans.Count > 0 ? string.Join(", ", r.Loans) : r.Requested ?? "", r.RowVersion)).ToList();
     }

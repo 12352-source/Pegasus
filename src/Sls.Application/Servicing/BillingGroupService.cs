@@ -6,21 +6,24 @@ using Sls.Infrastructure;
 
 namespace Sls.Application.Servicing;
 
-public sealed record BillingGroupSummary(int BillingGroupId, string BorrowerAccountNumber, string BorrowerName, string LenderName,
+public sealed record BillingGroupSummary(int BillingGroupId, byte GroupNumber, string BorrowerAccountNumber, string BorrowerName, string LenderName,
     byte PaymentDueDay, string PaymentMethod, int ActiveLoans, string? Description);
 
-/// <param name="Share">This loan's part of the group's total scheduled payment, 0–1. 0 for a loan that's no longer active.</param>
+/// <param name="Weight">What a payment would be split by today: the loan's line on the group's latest bill, or its scheduled payment (Q-106).</param>
+/// <param name="FromBill">Weight is from a bill (otherwise the scheduled payment).</param>
+/// <param name="Share">This loan's part of the group's total weight, 0–1. 0 for a loan that's no longer active.</param>
 public sealed record GroupLoanView(int LoanId, string LoanNumber, string LoanTypeCode, string LoanStatus, DateOnly NextPaymentDueDate,
-    decimal ScheduledPayment, decimal Share);
+    decimal ScheduledPayment, decimal Weight, bool FromBill, decimal Share);
 
 /// <param name="Problems">Why the loan can't join; empty if it can.</param>
-public sealed record GroupCandidate(int LoanId, string LoanNumber, string LoanTypeCode, IReadOnlyList<string> Problems);
+/// <param name="InGroupNumber">The group it is in now, if it would be moved from another one.</param>
+public sealed record GroupCandidate(int LoanId, string LoanNumber, string LoanTypeCode, byte? InGroupNumber, IReadOnlyList<string> Problems);
 
 public sealed record BillingGroupDetail(BillingGroup Group, string BorrowerAccountNumber, string BorrowerName, string LenderCode, string LenderName,
     decimal LenderAchDiscount, IReadOnlyList<GroupLoanView> Loans, IReadOnlyList<GroupCandidate> Candidates);
 
 /// <summary>One loan's piece of a group payment as it would be (or was) applied.</summary>
-public sealed record GroupPieceView(int LoanId, string LoanNumber, decimal ScheduledPayment, decimal Amount, decimal Interest, decimal LateFee,
+public sealed record GroupPieceView(int LoanId, string LoanNumber, decimal Weight, decimal Amount, decimal Interest, decimal LateFee,
     decimal Principal, DateOnly DueDateBefore, DateOnly DueDateAfter, bool PaysOff);
 
 public sealed record GroupPaymentView(GroupPayment Payment, IReadOnlyList<GroupPieceView> Pieces);
@@ -39,6 +42,7 @@ public class BillingGroupService(
 
     // ---- Finding and viewing ----------------------------------------------------------------------------------
 
+    /// <param name="groupNumber">The borrower's group number (50-74). On its own it finds every borrower's group with that number, so give the account too.</param>
     public async Task<List<BillingGroupSummary>> SearchAsync(int? groupNumber, string? borrowerAccountNumber, string? borrowerName, CancellationToken ct = default)
     {
         var account = Trim(borrowerAccountNumber);
@@ -46,13 +50,37 @@ public class BillingGroupService(
         if (groupNumber is null && account is null && name is null) throw new ValidationException("Enter at least one thing to search by.");
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var query = db.BillingGroups.AsNoTracking();
-        if (groupNumber is { } id) query = query.Where(g => g.BillingGroupId == id);
+        if (groupNumber is { } number) query = query.Where(g => g.GroupNumber == number);
         if (account is not null) query = query.Where(g => g.Person.AccountNumber == account);
         if (name is not null) query = query.Where(g => g.Person.LastName.StartsWith(name) || g.Person.FirstName.StartsWith(name));
-        return await query.OrderBy(g => g.BillingGroupId).Take(MaxResults)
-            .Select(g => new BillingGroupSummary(g.BillingGroupId, g.Person.AccountNumber, g.Person.FirstName + " " + g.Person.LastName, g.Lender.LenderName,
-                g.PaymentDueDay, g.PaymentMethod, g.Loans.Count(l => l.LoanStatus == LoanStatuses.Active), g.Description))
+        return await query.OrderBy(g => g.Person.AccountNumber).ThenBy(g => g.GroupNumber).Take(MaxResults)
+            .Select(g => new BillingGroupSummary(g.BillingGroupId, g.GroupNumber, g.Person.AccountNumber, g.Person.FirstName + " " + g.Person.LastName, g.Lender.LenderName,
+                g.Loans.Where(l => l.LoanStatus == LoanStatuses.Active).Select(l => (byte?)l.PaymentDueDay).FirstOrDefault() ?? g.PaymentDueDay,
+                g.PaymentMethod, g.Loans.Count(l => l.LoanStatus == LoanStatuses.Active), g.Description))
             .ToListAsync(ct);
+    }
+
+    /// <summary>The group a borrower's account number and a group number name (as printed on the bill's return stub), or nothing.</summary>
+    public async Task<int?> FindGroupIdAsync(string? borrowerAccountNumber, int groupNumber, CancellationToken ct = default)
+    {
+        var account = Trim(borrowerAccountNumber) ?? throw new ValidationException("Enter the borrower's account number.");
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.BillingGroups.AsNoTracking().Where(g => g.Person.AccountNumber == account && g.GroupNumber == groupNumber)
+            .Select(g => (int?)g.BillingGroupId).SingleOrDefaultAsync(ct);
+    }
+
+    /// <summary>
+    /// How the group's payments are split as of a day (Q-106): each loan's line on the group's latest bill made on or before then,
+    /// else its scheduled payment (see <see cref="GroupSplit.Weights"/>).
+    /// </summary>
+    private static async Task<Dictionary<int, (decimal Weight, bool FromBill)>> WeightsAsync(
+        SlsDbContext db, int groupId, IReadOnlyDictionary<int, decimal> scheduled, DateOnly day, CancellationToken ct)
+    {
+        var billed = await db.BillingStatements.AsNoTracking()
+            .Where(b => b.BillingGroupId == groupId && b.BilledDate <= day && b.PrintStatus != BillPrintStatuses.Replaced)
+            .OrderByDescending(b => b.BilledDate).ThenByDescending(b => b.BillingStatementId)
+            .Select(b => b.Loans.Select(l => new { l.LoanId, l.TotalDue }).ToList()).FirstOrDefaultAsync(ct);
+        return GroupSplit.Weights(scheduled.Keys, (billed ?? []).ToDictionary(l => l.LoanId, l => l.TotalDue), scheduled);
     }
 
     public async Task<BillingGroupDetail?> GetAsync(int groupId, CancellationToken ct = default)
@@ -65,20 +93,28 @@ public class BillingGroupService(
         var lender = await db.Lenders.AsNoTracking().SingleAsync(l => l.LenderId == group.LenderId, ct);
 
         var members = await db.Loans.AsNoTracking().Where(l => l.BillingGroupId == groupId).OrderBy(l => l.LoanOpenDate).ThenBy(l => l.LoanNumber).ToListAsync(ct);
+        if (members.FirstOrDefault(l => l.LoanStatus == LoanStatuses.Active) is { } liveLoan) group.PaymentDueDay = liveLoan.PaymentDueDay; // the loans' day now (Q-106); not saved
         var schedules = await SchedulesAsync(db, members.Select(l => l.LoanId), ct);
         var scheduled = members.ToDictionary(l => l.LoanId, l => l.LoanStatus == LoanStatuses.Active ? schedules[l.LoanId].AmountDue(l.NextPaymentDueDate) : 0m);
-        var total = scheduled.Values.Sum();
-        var loans = members.Select(l => new GroupLoanView(l.LoanId, l.LoanNumber, l.LoanTypeCode, l.LoanStatus, l.NextPaymentDueDate,
-            scheduled[l.LoanId], total > 0 ? scheduled[l.LoanId] / total : 0m)).ToList();
+        var weights = await WeightsAsync(db, groupId, members.Where(l => l.LoanStatus == LoanStatuses.Active).ToDictionary(l => l.LoanId, l => scheduled[l.LoanId]), business.Today, ct);
+        var total = weights.Values.Sum(w => w.Weight);
+        var loans = members.Select(l =>
+        {
+            var (weight, fromBill) = weights.GetValueOrDefault(l.LoanId);
+            return new GroupLoanView(l.LoanId, l.LoanNumber, l.LoanTypeCode, l.LoanStatus, l.NextPaymentDueDate,
+                scheduled[l.LoanId], weight, fromBill, total > 0 ? weight / total : 0m);
+        }).ToList();
 
-        // The borrower's other loans with this lender, with why each can't join (if it can't).
+        // The borrower's other loans with this lender (in this group they're not shown; in another group they'd move here), with why each can't join.
         var others = await db.Loans.AsNoTracking()
             .Where(l => l.LenderId == group.LenderId && l.BillingGroupId != groupId && l.LoanStatus == LoanStatuses.Active
                 && l.Parties.Any(p => p.Role == PartyRoles.Borrower && p.PersonId == group.PersonId))
             .OrderBy(l => l.LoanOpenDate).ThenBy(l => l.LoanNumber).ToListAsync(ct);
         var candidates = new List<GroupCandidate>();
+        var otherGroups = await db.BillingGroups.AsNoTracking().Where(g => g.PersonId == group.PersonId).ToDictionaryAsync(g => g.BillingGroupId, g => g.GroupNumber, ct);
         foreach (var loan in others)
-            candidates.Add(new GroupCandidate(loan.LoanId, loan.LoanNumber, loan.LoanTypeCode, await JoinProblemsAsync(db, group, loan, ct)));
+            candidates.Add(new GroupCandidate(loan.LoanId, loan.LoanNumber, loan.LoanTypeCode, loan.BillingGroupId is { } og ? otherGroups.GetValueOrDefault(og) : null,
+                await JoinProblemsAsync(db, group, loan, ct)));
 
         return new BillingGroupDetail(group, person.AccountNumber, person.Name, lender.LenderCode, lender.LenderName, lender.AchRateDiscount, loans, candidates);
     }
@@ -89,8 +125,9 @@ public class BillingGroupService(
     // ---- Creating, describing, joining and leaving -------------------------------------------------------------
 
     /// <summary>
-    /// Starts a group from one of the borrower's loans: the group takes the loan's borrower, lender, due day,
-    /// payment method and bank details, so nothing about that loan changes.
+    /// Moves one of the borrower's loans to a new group of its own (Q-106): the group takes the loan's borrower, lender, due day,
+    /// payment method and bank details, so nothing about that loan changes, and the next free number (51, 52…). Refused for a loan
+    /// that's already alone in its group.
     /// </summary>
     public async Task<int> CreateAsync(int firstLoanId, string? description, CancellationToken ct = default)
     {
@@ -100,15 +137,14 @@ public class BillingGroupService(
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var loan = await db.Loans.SingleOrDefaultAsync(l => l.LoanId == firstLoanId, ct) ?? throw new ValidationException("This loan isn't on file.");
-        if (loan.BillingGroupId is { } existing) throw new ValidationException($"Loan {loan.LoanNumber} is already in billing group {existing}.");
         if (loan.LoanStatus != LoanStatuses.Active) throw new ValidationException($"Loan {loan.LoanNumber} is {loan.LoanStatus}. Only active loans can be grouped.");
+        if (loan.BillingGroupId is { } current && !await SharesGroupAsync(db, loan, ct))
+            throw new ValidationException($"Loan {loan.LoanNumber} is already alone in billing group {await db.BillingGroups.Where(g => g.BillingGroupId == current).Select(g => g.GroupNumber).SingleAsync(ct)}.");
         var borrowerId = await db.LoanParties.Where(p => p.LoanId == loan.LoanId && p.Role == PartyRoles.Borrower).Select(p => p.PersonId).SingleAsync(ct);
 
-        var group = new BillingGroup
-        {
-            PersonId = borrowerId, LenderId = loan.LenderId, PaymentDueDay = loan.PaymentDueDay, PaymentMethod = loan.PaymentMethod,
-            AchRoutingNumber = loan.AchRoutingNumber, AchAccountNumber = loan.AchAccountNumber, Description = Trim(description),
-        };
+        var number = BillingGroupAssigner.NextFreeNumber(await db.BillingGroups.Where(g => g.PersonId == borrowerId).Select(g => g.GroupNumber).ToListAsync(ct))
+            ?? throw BillingGroupAssigner.NoNumberLeft();
+        var group = BillingGroupAssigner.NewGroupFor(loan, borrowerId, number, Trim(description));
         var problems = new List<string>();
         if (group.Description?.Length > 100) problems.Add("Description can be at most 100 characters.");
         if (FutureDueDayProblem(await ScheduleAsync(db, loan.LoanId, ct), loan.LoanNumber, loan.NextPaymentDueDate, loan.PaymentDueDay) is { } dayProblem) problems.Add(dayProblem);
@@ -129,7 +165,10 @@ public class BillingGroupService(
         await EntityEditing.SaveAsync(db, ct); // the guard checks Update on the description
     }
 
-    /// <summary>Adds an active loan of the group's borrower and lender, on the group's due day. It takes the group's payment method and bank details.</summary>
+    /// <summary>
+    /// Adds an active loan of the group's borrower and lender, on the group's due day. It takes the group's payment method and bank
+    /// details. A loan in another group of the borrower is moved here (Q-106); a group left with no loans and no history is removed.
+    /// </summary>
     public async Task AddLoanAsync(int groupId, int loanId, CancellationToken ct = default)
     {
         RequireJoin(await permissions.GetForCurrentUserAsync(ct));
@@ -138,7 +177,9 @@ public class BillingGroupService(
             ?? throw new ValidationException("This billing group isn't on file.");
         var loan = await db.Loans.SingleOrDefaultAsync(l => l.LoanId == loanId, ct) ?? throw new ValidationException("This loan isn't on file.");
         EntityEditing.ThrowIfAny(await JoinProblemsAsync(db, group, loan, ct));
+        await AlignDueDayAsync(db, groupId, loan.PaymentDueDay, ct);
 
+        var oldGroupId = loan.BillingGroupId;
         loan.BillingGroupId = groupId;
         if (group.PaymentMethod == PaymentMethods.Ach)
         {
@@ -146,19 +187,63 @@ public class BillingGroupService(
             LoanAch.SignUp(loan, discount, group.AchRoutingNumber!, group.AchAccountNumber!);
         }
         else LoanAch.Leave(loan);
-        using (allowances.Allow(LoanAch.GroupCopiedFields))
+        var removed = oldGroupId is { } old && old != groupId && await RemoveIfUnusedAsync(db, old, loan.LoanId, ct);
+        FieldKey[] allowed = [.. LoanAch.GroupCopiedFields, .. SoloGroupFields, .. (removed ? [new FieldKey(nameof(BillingGroup), FieldCatalog.DeleteField)] : Array.Empty<FieldKey>())];
+        using (allowances.Allow(allowed))
             await EntityEditing.SaveAsync(db, ct);
     }
 
-    /// <summary>Takes a loan out. It keeps the payment method and bank details it had, and can then be changed on its own.</summary>
-    public async Task RemoveLoanAsync(int groupId, int loanId, CancellationToken ct = default)
+    /// <summary>Removes a group that has no loans left and nothing on file pointing at it (bills, payments, disclosures), so its number can be used again.</summary>
+    private static async Task<bool> RemoveIfUnusedAsync(SlsDbContext db, int groupId, int movingLoanId, CancellationToken ct)
     {
-        RequireJoin(await permissions.GetForCurrentUserAsync(ct));
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var loan = await db.Loans.SingleOrDefaultAsync(l => l.LoanId == loanId && l.BillingGroupId == groupId, ct)
-            ?? throw new ValidationException("That loan isn't in this billing group.");
-        loan.BillingGroupId = null;
-        await EntityEditing.SaveAsync(db, ct);
+        if (await db.Loans.AnyAsync(l => l.BillingGroupId == groupId && l.LoanId != movingLoanId, ct)
+            || await db.BillingStatements.AnyAsync(b => b.BillingGroupId == groupId, ct)
+            || await db.GroupPayments.AnyAsync(p => p.BillingGroupId == groupId, ct)
+            || await db.RepaymentDisclosures.AnyAsync(d => d.BillingGroupId == groupId, ct)) return false;
+        db.BillingGroups.Remove(await db.BillingGroups.SingleAsync(g => g.BillingGroupId == groupId, ct));
+        return true;
+    }
+
+    /// <summary>Brings the group's stored due day up to its loans' day now, when a loan joins (see <see cref="JoinProblemsAsync"/>). Allow <see cref="SoloGroupFields"/> for the save.</summary>
+    internal static async Task AlignDueDayAsync(SlsDbContext db, int groupId, byte day, CancellationToken ct)
+    {
+        var group = await db.BillingGroups.SingleAsync(g => g.BillingGroupId == groupId, ct);
+        if (group.PaymentDueDay != day) group.PaymentDueDay = day;
+    }
+
+    /// <summary>The loan has other active loans in its group, so it pays the group's way (its due day, payment method and bank details are the group's).</summary>
+    internal static async Task<bool> SharesGroupAsync(SlsDbContext db, Loan loan, CancellationToken ct) =>
+        loan.BillingGroupId is { } groupId
+        && await db.Loans.AnyAsync(l => l.BillingGroupId == groupId && l.LoanId != loan.LoanId && l.LoanStatus == LoanStatuses.Active, ct);
+
+    /// <summary>What a loan alone in its group changes on the group when its own due day, payment method or bank details change (Q-106).</summary>
+    internal static readonly FieldKey[] SoloGroupFields =
+    [
+        new(nameof(BillingGroup), nameof(BillingGroup.PaymentDueDay)), new(nameof(BillingGroup), nameof(BillingGroup.PaymentMethod)),
+        new(nameof(BillingGroup), nameof(BillingGroup.AchRoutingNumber)), new(nameof(BillingGroup), nameof(BillingGroup.AchAccountNumber)),
+    ];
+
+    /// <summary>
+    /// A loan alone in its group keeps the group in step with itself (Q-106): the group's due day, payment method and bank details become
+    /// the loan's. Call before saving, and allow <see cref="SoloGroupFields"/> for that save. Does nothing if the group has other loans.
+    /// </summary>
+    internal static async Task SyncSoloGroupAsync(SlsDbContext db, Loan loan, CancellationToken ct)
+    {
+        if (loan.BillingGroupId is not { } groupId || await SharesGroupAsync(db, loan, ct)) return;
+        var group = await db.BillingGroups.SingleAsync(g => g.BillingGroupId == groupId, ct);
+        group.PaymentDueDay = loan.PaymentDueDay;
+        group.PaymentMethod = loan.PaymentMethod;
+        group.AchRoutingNumber = loan.AchRoutingNumber;
+        group.AchAccountNumber = loan.AchAccountNumber;
+    }
+
+    /// <summary>Moves a loan out of the group to a new group of its own (Q-106). It keeps the payment method and bank details it had. Returns the new group's id.</summary>
+    public async Task<int> RemoveLoanAsync(int groupId, int loanId, CancellationToken ct = default)
+    {
+        await using (var db = await dbFactory.CreateDbContextAsync(ct))
+            if (!await db.Loans.AnyAsync(l => l.LoanId == loanId && l.BillingGroupId == groupId, ct))
+                throw new ValidationException("That loan isn't in this billing group.");
+        return await CreateAsync(loanId, null, ct);
     }
 
     /// <summary>Puts the group, and with it every loan in it, on ACH with these bank details (Q-13 discount on each loan).</summary>
@@ -211,21 +296,22 @@ public class BillingGroupService(
     /// active, not in another group, the group's borrower, lender and due day (now and in its future terms), the same ACH pull
     /// day as the group's other loans, and room for it.
     /// </summary>
-    private static async Task<List<string>> JoinProblemsAsync(SlsDbContext db, BillingGroup group, Loan loan, CancellationToken ct)
+    internal static async Task<List<string>> JoinProblemsAsync(SlsDbContext db, BillingGroup group, Loan loan, CancellationToken ct)
     {
         var problems = new List<string>();
         if (loan.BillingGroupId == group.BillingGroupId) return [$"Loan {loan.LoanNumber} is already in this group."];
-        if (loan.BillingGroupId is { } other) problems.Add($"It's in billing group {other}. Take it out of that group first.");
         if (loan.LoanStatus != LoanStatuses.Active) problems.Add($"It's {loan.LoanStatus}. Only active loans can be grouped.");
         if (loan.LenderId != group.LenderId) problems.Add("It belongs to a different lender. Each lender has its own ACH file, so a group has one lender.");
         var isBorrower = await db.LoanParties.AnyAsync(p => p.LoanId == loan.LoanId && p.Role == PartyRoles.Borrower && p.PersonId == group.PersonId, ct);
         if (!isBorrower) problems.Add("The group's borrower isn't this loan's borrower.");
-        if (loan.PaymentDueDay != group.PaymentDueDay)
-            problems.Add($"It's due on day {loan.PaymentDueDay}; the group's loans are due on day {group.PaymentDueDay}. Change its payment terms first.");
-        else if (FutureDueDayProblem(await ScheduleAsync(db, loan.LoanId, ct), loan.LoanNumber, loan.NextPaymentDueDate, group.PaymentDueDay) is { } dayProblem) problems.Add(dayProblem);
+        var members = await db.Loans.AsNoTracking().Where(l => l.BillingGroupId == group.BillingGroupId && l.LoanStatus == LoanStatuses.Active && l.LoanId != loan.LoanId)
+            .Select(l => new { l.LoanNumber, l.PaymentDueDay, l.Program.AchDebitDaysBeforeDue, l.Program.BillDaysBeforeDue }).ToListAsync(ct);
+        // A loan alone in its group moves its own due day along its schedule (Q-106), so the group's day is its loans' day now.
+        var groupDay = members.Count > 0 ? members[0].PaymentDueDay : group.PaymentDueDay;
+        if (loan.PaymentDueDay != groupDay)
+            problems.Add($"It's due on day {loan.PaymentDueDay}; the group's loans are due on day {groupDay}. Change its payment terms first.");
+        else if (FutureDueDayProblem(await ScheduleAsync(db, loan.LoanId, ct), loan.LoanNumber, loan.NextPaymentDueDate, groupDay) is { } dayProblem) problems.Add(dayProblem);
 
-        var members = await db.Loans.AsNoTracking().Where(l => l.BillingGroupId == group.BillingGroupId && l.LoanStatus == LoanStatuses.Active)
-            .Select(l => new { l.LoanNumber, l.Program.AchDebitDaysBeforeDue, l.Program.BillDaysBeforeDue }).ToListAsync(ct);
         if (members.Count >= BillingGroup.MaxLoans) problems.Add($"The group already has {BillingGroup.MaxLoans} active loans, the most a bill has room for.");
         var days = await db.LoanPrograms.Where(p => p.LoanTypeCode == loan.LoanTypeCode).Select(p => new { p.AchDebitDaysBeforeDue, p.BillDaysBeforeDue }).SingleAsync(ct);
         if (members.FirstOrDefault(m => m.AchDebitDaysBeforeDue != days.AchDebitDaysBeforeDue) is { } differs)
@@ -274,14 +360,14 @@ public class BillingGroupService(
         {
             if (piece.Amount == 0)
             {
-                views.Add(new(piece.LoanId, piece.LoanNumber, piece.Scheduled, 0m, 0m, 0m, 0m, piece.NextDue, piece.NextDue, false));
+                views.Add(new(piece.LoanId, piece.LoanNumber, piece.Weight, 0m, 0m, 0m, 0m, piece.NextDue, piece.NextDue, false));
                 continue;
             }
             await using var scratch = await dbFactory.CreateDbContextAsync(ct); // never saved
             var ledger = (await LoanLedger.LoadAsync(scratch, piece.LoanId, effectiveDate, ct))!;
             var payment = NewPiece(piece.LoanId, effectiveDate, PaymentSources.Check, code, group: null);
             Apply(ledger, payment, piece.Amount);
-            views.Add(new(piece.LoanId, piece.LoanNumber, piece.Scheduled, piece.Amount, payment.InterestAmount, payment.LateFeeAmount, payment.PrincipalAmount,
+            views.Add(new(piece.LoanId, piece.LoanNumber, piece.Weight, piece.Amount, payment.InterestAmount, payment.LateFeeAmount, payment.PrincipalAmount,
                 payment.DueDateBefore, payment.DueDateAfter, ledger.Loan.LoanStatus == LoanStatuses.PaidOff));
         }
         return views;
@@ -356,7 +442,7 @@ public class BillingGroupService(
                 p.LateFeeAmount, p.PrincipalAmount, p.DueDateBefore, p.DueDateAfter, false)).ToList())).ToList();
     }
 
-    private sealed record PlannedPiece(int LoanId, string LoanNumber, decimal Scheduled, DateOnly NextDue, decimal Amount);
+    private sealed record PlannedPiece(int LoanId, string LoanNumber, decimal Weight, DateOnly NextDue, decimal Amount);
 
     /// <summary>The split (docs/02-data-model.md, "How a group payment is split"), checked against each loan's limit on the effective date.</summary>
     private async Task<(List<PlannedPiece> Pieces, PaymentApplicationCode? Code)> PlanAsync(
@@ -381,16 +467,18 @@ public class BillingGroupService(
         if (loans.FirstOrDefault(l => effectiveDate < l.LoanOpenDate) is { } early)
             throw new ValidationException($"The effective date can't be before loan {early.LoanNumber} opened on {early.LoanOpenDate:yyyy-MM-dd}.");
 
-        var shares = new List<GroupSplit.Share>();
         var scheduled = new Dictionary<int, decimal>();
+        var limits = new Dictionary<int, decimal>();
         for (var i = 0; i < loans.Count; i++)
         {
             await using var scratch = await dbFactory.CreateDbContextAsync(ct); // LimitOn changes the loan; never saved
             var ledger = (await LoanLedger.LoadAsync(scratch, loans[i].LoanId, effectiveDate, ct))!;
             scheduled[loans[i].LoanId] = ledger.ScheduledPayment; // before LimitOn rewinds the due date
-            shares.Add(new GroupSplit.Share(loans[i].LoanId, scheduled[loans[i].LoanId],
-                ledger.LimitOn(effectiveDate, code?.ApplicationMethod ?? ApplicationMethods.Standard), i));
+            limits[loans[i].LoanId] = ledger.LimitOn(effectiveDate, code?.ApplicationMethod ?? ApplicationMethods.Standard);
         }
+        // Q-106: split by what each loan was billed on the group's latest bill, else by scheduled payment.
+        var weights = await WeightsAsync(db, groupId, scheduled, effectiveDate, ct);
+        var shares = loans.Select((l, i) => new GroupSplit.Share(l.LoanId, weights[l.LoanId].Weight, limits[l.LoanId], i)).ToList();
 
         IReadOnlyList<(int LoanId, decimal Amount)> split;
         try { split = GroupSplit.Split(amount, shares); }
@@ -400,7 +488,7 @@ public class BillingGroupService(
                 ? ex.Message + " Payments can't be more than the payoff (Q-63)."
                 : ex.Message + $" Payment code {code.ApplicationCode} puts it all on {ApplicationMethods.Describe(code.ApplicationMethod).ToLowerInvariant()}, so it can't be more than that (Q-91).");
         }
-        return (split.Select((s, i) => new PlannedPiece(s.LoanId, loans[i].LoanNumber, scheduled[s.LoanId], loans[i].NextPaymentDueDate, s.Amount)).ToList(), code);
+        return (split.Select((s, i) => new PlannedPiece(s.LoanId, loans[i].LoanNumber, weights[s.LoanId].Weight, loans[i].NextPaymentDueDate, s.Amount)).ToList(), code);
     }
 
     private Payment NewPiece(int loanId, DateOnly effectiveDate, string source, PaymentApplicationCode? code, GroupPayment? group)

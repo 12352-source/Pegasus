@@ -93,12 +93,14 @@ public class PaymentTermService(
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         using (allowances.Allow(LoanChanges))
+        using (allowances.Allow(BillingGroupService.SoloGroupFields))
         {
             await EntityEditing.SaveAsync(db, ct);
             // Now the new term has its id, point the loan at the term its (possibly moved) due date falls in.
             loan.NextPaymentDueDate = plan.NextDue;
             loan.PaymentDueDay = (byte)plan.NextDue.Day;
             if (plan.Schedule.TermFor(plan.NextDue) is { } termId) loan.CurrentPaymentTermId = termId == 0 ? term.PaymentTermId : termId;
+            await BillingGroupService.SyncSoloGroupAsync(db, loan, ct); // a loan alone in its group moves the group's due day with it (Q-106)
             await EntityEditing.SaveAsync(db, ct);
         }
         await tx.CommitAsync(ct);
@@ -144,13 +146,16 @@ public class PaymentTermService(
         return plan.Problems(program);
     }
 
-    /// <summary>A loan in a billing group keeps the group's due day (Q-96): terms that move it are refused until it leaves.</summary>
+    /// <summary>
+    /// A loan in a billing group with other loans keeps the group's due day (Q-96): terms that move it are refused until it's moved to a
+    /// group of its own. A loan alone in its group can move its own day; the group follows (Q-106).
+    /// </summary>
     private static async Task<List<string>> GroupProblemsAsync(SlsDbContext db, TermPlan plan, Loan loan, CancellationToken ct)
     {
-        if (loan.BillingGroupId is not { } groupId) return [];
-        var day = await db.BillingGroups.Where(g => g.BillingGroupId == groupId).Select(g => g.PaymentDueDay).SingleAsync(ct);
-        return BillingGroupService.FutureDueDayProblem(plan.Schedule, loan.LoanNumber, plan.NextDue, day) is { } problem
-            ? [problem + $" It's in billing group {groupId}; take it out of the group first."]
+        if (loan.BillingGroupId is not { } groupId || !await BillingGroupService.SharesGroupAsync(db, loan, ct)) return [];
+        var group = await db.BillingGroups.Where(g => g.BillingGroupId == groupId).Select(g => new { g.PaymentDueDay, g.GroupNumber }).SingleAsync(ct);
+        return BillingGroupService.FutureDueDayProblem(plan.Schedule, loan.LoanNumber, plan.NextDue, group.PaymentDueDay) is { } problem
+            ? [problem + $" It's in billing group {group.GroupNumber} with other loans; move it to a group of its own first (Billing Groups page)."]
             : [];
     }
 

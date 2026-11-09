@@ -228,7 +228,7 @@ else
                 {
                     <PaymentTermsPanel LoanId="loan.LoanId" Changed="() => SelectAsync(loan.LoanId)" />
                     <h3>Repayment disclosure</h3>
-                    <p class="hint">Saving terms sends a new disclosure in tonight's letter run@(loan.BillingGroupId is null ? "" : ", for the loan's whole billing group").
+                    <p class="hint">Saving terms sends a new disclosure in tonight's letter run@(d.GroupShared ? ", for the loan's whole billing group" : "").
                         <a href="repayment-disclosures?loan=@loan.LoanNumber">This loan's repayment disclosures</a></p>
                     @if (Perms.CanCreate(nameof(RepaymentDisclosure)) && loan.LoanStatus == LoanStatuses.Active)
                     {
@@ -239,8 +239,15 @@ else
                 {
                     @if (loan.BillingGroupId is { } groupId)
                     {
-                        <p class="notice">This loan is in <a href="billing-groups/@groupId">billing group @groupId</a>, so its payment method and bank
-                            details follow the group's. Change them on the Billing Groups page, or take the loan out of the group first.</p>
+                        @if (d.GroupShared)
+                        {
+                            <p class="notice">This loan is in <a href="billing-groups/@groupId">billing group @d.GroupNumber</a> with other loans, so its payment method and bank
+                                details follow the group's. Change them on the Billing Groups page, or move the loan to a group of its own first.</p>
+                        }
+                        else
+                        {
+                            <p class="hint">This loan is alone in <a href="billing-groups/@groupId">billing group @d.GroupNumber</a>, so the group follows it.</p>
+                        }
                     }
                     @if (loan.PaymentMethod == PaymentMethods.Ach)
                     {
@@ -272,7 +279,7 @@ else
                         </p>
                     }
 
-                    @if (CanChangeAch && loan.BillingGroupId is null)
+                    @if (CanChangeAch && !d.GroupShared)
                     {
                         <h3>@(loan.PaymentMethod == PaymentMethods.Ach ? "Change bank details" : "Sign up for ACH")</h3>
                         <div class="form fields">
@@ -496,7 +503,7 @@ else
         var loan = _detail!.Loan;
         if (await Run(() => DisclosureData.RequestAsync(loan.LoanId)))
             Message = "Asked for. Tonight's letter run makes the disclosure"
-                + (loan.BillingGroupId is null ? "" : " for the whole billing group") + " and puts it in the print folder.";
+                + (_detail.GroupShared ? " for the whole billing group" : "") + " and puts it in the print folder.";
     }
 
     private async Task SignUpAchAsync()

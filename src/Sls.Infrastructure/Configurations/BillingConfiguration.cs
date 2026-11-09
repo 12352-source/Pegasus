@@ -11,7 +11,8 @@ public class BillingGroupConfiguration : IEntityTypeConfiguration<BillingGroup>
         b.HasKey(g => g.BillingGroupId);
         b.HasOne(g => g.Person).WithMany().HasForeignKey(g => g.PersonId);
         b.HasOne(g => g.Lender).WithMany().HasForeignKey(g => g.LenderId);
-        b.HasIndex(g => g.PersonId);
+        b.HasIndex(g => new { g.PersonId, g.GroupNumber }).IsUnique(); // Q-106: the borrower's own group number
+        b.Check("GroupNumber", "[GroupNumber] BETWEEN 50 AND 99");
         b.Check("PaymentDueDay", "[PaymentDueDay] BETWEEN 1 AND 28");
         b.Property(g => g.PaymentMethod).Code(1, fixedLength: true);
         b.CheckIn(nameof(BillingGroup.PaymentMethod), PaymentMethods.All);

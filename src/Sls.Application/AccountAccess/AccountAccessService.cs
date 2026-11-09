@@ -112,7 +112,7 @@ public class AccountAccessService(
             loan.NextPaymentDueDate, ledger.ScheduledPayment, loan.DaysPastDue, loan.AmountPastDue, loan.DateLastPaid,
             onAch ? "ACH" : "PAPER", onAch ? loan.AchRoutingNumber : null,
             onAch && loan.AchAccountNumber is { Length: > 0 } data ? Masking.LastFour(protector.Unprotect(data)) : null,
-            loan.BillingGroupId is not null, people, payments);
+            await BillingGroupService.SharesGroupAsync(db, loan, ct), people, payments);
     }
 
     private static async Task<PersonContactView> PersonViewAsync(SlsDbContext db, AccountCaller caller, int personId, CancellationToken ct)
@@ -341,8 +341,9 @@ public class AccountAccessService(
             if (loan is null) return null;
             if (loan.LoanStatus != LoanStatuses.Active)
                 throw new AccountRequestException([new("", $"this loan is {loan.LoanStatus}; only active loans can change ACH")]);
-            // Q-96: a grouped loan pays the group's way; staff change the group's ACH on the Billing Groups page.
-            if (loan.BillingGroupId is not null)
+            // Q-96: a loan billed with the borrower's other loans pays the group's way; staff change the group's ACH on the Billing Groups page.
+            // A loan alone in its group (Q-106) changes its own, and the group follows.
+            if (await BillingGroupService.SharesGroupAsync(db, loan, ct))
                 throw new AccountRequestException([new("", "this loan is billed together with the borrower's other loans; staff change ACH for the whole group")]);
             // Q-102: anyone on the loan with an open or confirmed identity theft claim, whichever loans the claim covers.
             var claimed = IdentityTheftStatuses.Claimed;
@@ -352,7 +353,8 @@ public class AccountAccessService(
                 throw OnHold();
 
             db.LoanAchAuthorizations.Add(await change(db, loan));
-            using (allowances.Allow(AchFields))
+            await BillingGroupService.SyncSoloGroupAsync(db, loan, ct);
+            using (allowances.Allow([.. AchFields, .. BillingGroupService.SoloGroupFields]))
                 await db.SaveChangesAsync(ct);
             loanId = loan.LoanId;
         }

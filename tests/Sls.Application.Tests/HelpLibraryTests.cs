@@ -33,7 +33,7 @@ public class HelpLibraryTests
     {
         var html = Library().Html("billing-groups")!;
         Assert.Contains("<h1", html);
-        Assert.Contains("How to start a group", html);
+        Assert.Contains("How to move a loan to a group of its own", html);
         Assert.Contains("src=\"help/images/billing-groups.png\"", html);
         Assert.Null(Library().Html("no-such-guide"));
     }

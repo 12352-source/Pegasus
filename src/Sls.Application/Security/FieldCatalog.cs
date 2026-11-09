@@ -143,6 +143,7 @@ public static partial class FieldCatalog
         new(nameof(BillingGroup), nameof(BillingGroup.PersonId)),
         new(nameof(BillingGroup), nameof(BillingGroup.LenderId)),
         new(nameof(BillingGroup), nameof(BillingGroup.PaymentDueDay)),
+        new(nameof(BillingGroup), nameof(BillingGroup.GroupNumber)), // Q-106: printed on bills, so it never changes
     ];
 
     /// <summary>

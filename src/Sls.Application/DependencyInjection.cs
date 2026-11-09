@@ -35,6 +35,7 @@ public static class DependencyInjection
         services.AddSingleton<BusinessClock>();
         services.AddScoped<PaymentService>();
         services.AddScoped<BillingGroupService>();
+        services.AddScoped<BillingGroupAssigner>();
         services.AddScoped<Billing.BillingService>();
         services.AddScoped<Billing.BillTemplateService>();
         services.AddScoped<Letters.DisclosureService>();

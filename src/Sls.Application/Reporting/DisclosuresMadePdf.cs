@@ -62,7 +62,7 @@ public static class DisclosuresMadePdf
             {
                 var head = table.AddRow();
                 head.Format.Font.Bold = true;
-                var who = $"{d.AccountNumber} {d.BorrowerName}" + (d.BillingGroupId is { } g ? $" · group {g}" : "");
+                var who = $"{d.AccountNumber} {d.BorrowerName}" + (d.GroupNumber is { } g ? $" · group {g}" : "");
                 Cells(head, d.DocumentId, who, DisclosuresMadeReportService.ReasonName(d.Reason), "All", "",
                     Money(d.Loans.Sum(l => l.PrincipalBalance)), Money(d.Loans.Sum(l => l.InterestAndFees)), DisclosuresMadeReportService.Apr(d.AnnualPercentageRate),
                     Money(d.Amounts.AmountFinanced), Money(d.Amounts.FinanceCharge), Money(d.Amounts.TotalOfPayments));

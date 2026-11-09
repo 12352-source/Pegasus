@@ -18,7 +18,7 @@ public sealed record DisclosureMadeLoan(int LoanId, string LoanNumber, decimal I
     decimal AnnualPercentageRate, DisclosureAmounts Amounts);
 
 public sealed record DisclosureMadeLine(
-    int RepaymentDisclosureId, string DocumentId, string LenderCode, string LenderName, string AccountNumber, string BorrowerName, int? BillingGroupId,
+    int RepaymentDisclosureId, string DocumentId, string LenderCode, string LenderName, string AccountNumber, string BorrowerName, int? BillingGroupId, byte? GroupNumber,
     string Reason, string Status, string? HeldReason, DateOnly? FirstPaymentDate, int? NumberOfPayments, decimal AnnualPercentageRate,
     DisclosureAmounts Amounts, IReadOnlyList<DisclosureMadeLoan> Loans);
 
@@ -73,7 +73,7 @@ public class DisclosuresMadeReportService(IDbContextFactory<SlsDbContext> dbFact
             .Select(d => new
             {
                 d.RepaymentDisclosureId, d.Lender.LenderCode, d.Lender.LenderName, d.Person.AccountNumber, Name = d.Person.FirstName + " " + d.Person.LastName,
-                d.BillingGroupId, d.Reason, d.Status, d.HeldReason, d.FirstPaymentDate, d.NumberOfPayments, d.AnnualPercentageRate,
+                d.BillingGroupId, GroupNumber = d.BillingGroup == null ? (byte?)null : d.BillingGroup.GroupNumber, d.Reason, d.Status, d.HeldReason, d.FirstPaymentDate, d.NumberOfPayments, d.AnnualPercentageRate,
                 d.AmountFinanced, d.FinanceCharge, d.TotalOfPayments,
                 Loans = d.Loans.OrderBy(l => l.Sequence).Select(l => new
                 {
@@ -85,7 +85,7 @@ public class DisclosuresMadeReportService(IDbContextFactory<SlsDbContext> dbFact
 
         var disclosures = rows
             .Select(d => new DisclosureMadeLine(d.RepaymentDisclosureId, new RepaymentDisclosure { RepaymentDisclosureId = d.RepaymentDisclosureId }.DocumentId,
-                d.LenderCode, d.LenderName, d.AccountNumber, d.Name, d.BillingGroupId, d.Reason, d.Status, d.HeldReason, d.FirstPaymentDate, d.NumberOfPayments,
+                d.LenderCode, d.LenderName, d.AccountNumber, d.Name, d.BillingGroupId, d.GroupNumber, d.Reason, d.Status, d.HeldReason, d.FirstPaymentDate, d.NumberOfPayments,
                 d.AnnualPercentageRate ?? 0m, new DisclosureAmounts(d.AmountFinanced ?? 0m, d.FinanceCharge ?? 0m, d.TotalOfPayments ?? 0m),
                 d.Loans.Select(l => new DisclosureMadeLoan(l.LoanId, l.LoanNumber, l.InterestRate, l.PrincipalBalance, l.InterestAndFees, l.AnnualPercentageRate,
                     new DisclosureAmounts(l.AmountFinanced, l.FinanceCharge, l.TotalOfPayments))).ToList()))
@@ -123,7 +123,7 @@ public class DisclosuresMadeReportService(IDbContextFactory<SlsDbContext> dbFact
         report.Disclosures.SelectMany(d => d.Loans.Select(l => new[]
         {
             ReportCsv.Day(report.DisclosureDate), d.LenderCode, d.DocumentId, d.AccountNumber, d.BorrowerName,
-            d.BillingGroupId?.ToString(CultureInfo.InvariantCulture) ?? "", ReasonName(d.Reason), d.Status, d.HeldReason ?? "",
+            d.GroupNumber?.ToString(CultureInfo.InvariantCulture) ?? "", ReasonName(d.Reason), d.Status, d.HeldReason ?? "",
             d.FirstPaymentDate is { } first ? ReportCsv.Day(first) : "", d.NumberOfPayments?.ToString(CultureInfo.InvariantCulture) ?? "",
             Apr(d.AnnualPercentageRate), l.LoanNumber, Rate(l.InterestRate), ReportCsv.Amount(l.PrincipalBalance), ReportCsv.Amount(l.InterestAndFees),
             ReportCsv.Amount(l.Amounts.AmountFinanced), ReportCsv.Amount(l.Amounts.FinanceCharge), ReportCsv.Amount(l.Amounts.TotalOfPayments),

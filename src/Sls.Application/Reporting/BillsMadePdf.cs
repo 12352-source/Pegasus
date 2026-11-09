@@ -60,7 +60,7 @@ public static class BillsMadePdf
             {
                 var head = bills.AddRow();
                 head.Format.Font.Bold = true;
-                var who = $"{b.AccountNumber} {b.BorrowerName}" + (b.BillingGroupId is { } g ? $" · group {g}" : "");
+                var who = $"{b.AccountNumber} {b.BorrowerName}" + (b.GroupNumber is { } g ? $" · group {g}" : "");
                 Cells(head, b.BillingStatementId.ToString(), b.LenderCode, who, BillsMadeReportService.TypeName(b.BillType), $"{b.DueDate:yyyy-MM-dd}",
                     "All", "", Money(b.Amounts.PastDue), Money(b.Amounts.CurrentDue), Money(b.Amounts.LateFees), Money(b.Amounts.TotalDue));
                 Right(head);

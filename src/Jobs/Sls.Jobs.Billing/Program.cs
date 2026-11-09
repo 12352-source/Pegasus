@@ -51,13 +51,19 @@ for (var i = 0; i < args.Length; i++)
 
 var billedDate = asOf ?? host.Services.GetRequiredService<BusinessClock>().Today;
 await using var scope = host.Services.CreateAsyncScope();
+// Q-106: every active loan is in a billing group before bills are made, so none is missed (loans are grouped when loaded; this catches any that weren't).
+var grouping = dryRun ? null : await scope.ServiceProvider.GetRequiredService<BillingGroupAssigner>().AssignAllAsync();
 var summary = await scope.ServiceProvider.GetRequiredService<BillingService>().RunAsync(billedDate, dryRun);
 
 Console.WriteLine($"BILLING RUN {(dryRun ? "(DRY RUN, nothing saved) " : "")}for {summary.BilledDate:yyyy-MM-dd}");
 Console.WriteLine(summary.PrintFolder is { } folder ? $"Print folder: {folder}" : "No print folder is set (Billing:PrintFolder): bills are kept in the database only.");
+if (grouping is not null && (grouping.Assigned > 0 || grouping.Problems.Count > 0))
+    Console.WriteLine($"Billing groups: {grouping.Assigned} loan(s) put in a group, {grouping.Problems.Count} couldn't be.");
+foreach (var problem in grouping?.Problems ?? [])
+    Console.WriteLine($"NOT GROUPED {problem}");
 Console.WriteLine($"{"Bill",-8} {"Account",-12} {"Group",-6} {"Due",-10} {"Total due",12}  {"Status",-8} Loans");
 foreach (var b in summary.Made)
-    Console.WriteLine($"{b.BillingStatementId?.ToString() ?? "-",-8} {b.AccountNumber,-12} {b.BillingGroupId?.ToString() ?? "",-6} {b.DueDate:yyyy-MM-dd} {b.TotalDue,12:N2}  {b.PrintStatus,-8} "
+    Console.WriteLine($"{b.BillingStatementId?.ToString() ?? "-",-8} {b.AccountNumber,-12} {b.GroupNumber?.ToString() ?? "",-6} {b.DueDate:yyyy-MM-dd} {b.TotalDue,12:N2}  {b.PrintStatus,-8} "
         + string.Join(", ", b.LoanNumbers) + (b.HeldReason is { } why ? $"  HELD: {why}" : ""));
 Console.WriteLine($"{summary.Made.Count} bills, {summary.Made.Count(b => b.PrintStatus == "HELD")} held, {summary.Problems.Count} not made");
 foreach (var problem in summary.Problems)

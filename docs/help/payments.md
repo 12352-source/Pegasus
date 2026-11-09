@@ -51,9 +51,11 @@ payment stays in the list with its amounts crossed out in red and a bold **REVER
 
 ## How to post one payment to a billing group
 
-1. Type the group number in **Billing group** and click **Post to billing group**. (Or click **Post a payment to
-   this group** on the Billing Groups page.) You see the group's active loans with each one's scheduled payment
-   and **Share**.
+1. Type the borrower's **account number** and the **Billing group** number (50 to 74, the number on the bill's
+   return stub) and click **Post to billing group**. (Or click **Post a payment to this group** on the Billing
+   Groups page.) You see the group's active loans with each one's **billed amount** (or scheduled payment, before
+   there is a bill) and **Share**. A payment is split by what each loan was billed on the group's latest bill, so a
+   loan that is behind gets more.
 2. Under **Post a group payment**, type the **Amount ($)**, check the **Effective date** and **Source**, and pick
    **Applied as** if needed.
 3. Click **Show the split**. A table shows each loan's **Piece**, how it would go to **Interest**, **Late fee** and

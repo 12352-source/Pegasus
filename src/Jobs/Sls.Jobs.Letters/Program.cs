@@ -57,7 +57,7 @@ Console.WriteLine($"REPAYMENT DISCLOSURE RUN {(dryRun ? "(DRY RUN, nothing saved
 Console.WriteLine(summary.PrintFolder is { } folder ? $"Print folder: {folder}" : "No print folder is set (Letters:PrintFolder): disclosures are kept in the database only.");
 Console.WriteLine($"{"Doc",-8} {"Reason",-8} {"Account",-12} {"Group",-6} {"Financed",12} {"APR",9}  {"Status",-8} Loans");
 foreach (var m in summary.Made)
-    Console.WriteLine($"{m.RepaymentDisclosureId?.ToString() ?? "-",-8} {m.Reason,-8} {m.AccountNumber,-12} {m.BillingGroupId?.ToString() ?? "",-6} {m.AmountFinanced,12:N2} {m.AnnualPercentageRate,8:0.000}%  {m.Status,-8} "
+    Console.WriteLine($"{m.RepaymentDisclosureId?.ToString() ?? "-",-8} {m.Reason,-8} {m.AccountNumber,-12} {m.GroupNumber?.ToString() ?? "",-6} {m.AmountFinanced,12:N2} {m.AnnualPercentageRate,8:0.000}%  {m.Status,-8} "
         + string.Join(", ", m.LoanNumbers) + (m.HeldReason is { } why ? $"  HELD: {why}" : ""));
 Console.WriteLine($"{summary.Made.Count} disclosures, {summary.Made.Count(m => m.Status == "HELD")} held, {summary.Problems.Count} not made");
 foreach (var problem in summary.Problems)

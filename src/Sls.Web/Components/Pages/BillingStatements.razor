@@ -67,7 +67,7 @@ else
                             <td>@b.BillingStatementId
                                 @if (b.BillingGroupId is { } groupId)
                                 {
-                                    <span class="hint">group <a href="billing-groups/@groupId">@groupId</a></span>
+                                    <span class="hint">group <a href="billing-groups/@groupId">@b.GroupNumber</a></span>
                                 }
                             </td>
                             <td>@b.BorrowerName <span class="hint">@b.AccountNumber</span></td>

@@ -91,6 +91,7 @@ changing terms: saving terms sends one by itself.
 - **Routing number isn't a valid 9-digit ABA routing number.** Check the number on the borrower's check or bank
   letter. The account number must be 4 to 17 digits.
 - The ACH account number is masked. Click **Reveal** to see it; this is recorded in the history.
-- If the loan is in a **billing group**, the **ACH** tab says so and links to the group. Its payment method and bank
-  details follow the group, so change them on the **Billing Groups** page, or take the loan out of the group first.
-- A loan joins or leaves a billing group on the **Billing Groups** page, not here.
+- Every loan is in a **billing group**, and the **ACH** tab says which. If the group has **other loans**, the loan's
+  payment method and bank details follow the group, so change them on the **Billing Groups** page, or move the loan
+  to a group of its own first. A loan **alone** in its group changes its own here, and the group follows.
+- A loan moves between billing groups on the **Billing Groups** page, not here.

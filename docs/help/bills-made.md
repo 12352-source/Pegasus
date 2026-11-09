@@ -35,7 +35,7 @@ The **Summary** table has one line for each lender and bill type (**ACH** or **P
 The **Bills** table has one shaded line for each bill, with the loans on it below:
 
 - **Bill**: the bill number and the lender code.
-- **Borrower**: name and account number, and the billing group if it has one (click it to open the group).
+- **Borrower**: name and account number, and its billing group number (click it to open the group).
 - **Type**, **Due**, and **Print status**. A held bill shows why it was held. A re-made bill shows the bill
   it replaces.
 - Each loan's **Installment**, **Past due**, **Current due**, **Late fees** and **Total due**. Click a loan

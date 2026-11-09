@@ -62,8 +62,9 @@ on its due date, no new late fees, and today's rate (including any ACH discount)
 - **… payments are left from the next due date (…), more than the program's maximum of ….** Use fewer payments
   with a higher amount.
 - **A newer term starting … replaces this one, so it would never be used. Change the newer term instead.**
-- A loan in a **billing group** must keep the group's due day. Terms that would move it are refused, with a note to
-  take it out of the group first.
+- A loan in a **billing group with other loans** must keep the group's due day. Terms that would move it are
+  refused, with a note to move it to a group of its own first (Billing Groups page). A loan alone in its group can
+  move its own due day, and the group follows.
 - The **Disclosure** column shows the term's APR and whether its repayment disclosure is **to be sent** or **sent**.
   The nightly letter run sends it; for a loan in a billing group the disclosure covers the whole group. The
   letter's figures are worked out again on the night it's made, so its amount financed can differ from the

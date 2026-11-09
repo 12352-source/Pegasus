@@ -70,5 +70,6 @@ give that to the other system instead.
   borrower finds out if they didn't make the change. *(The notices are sent once Pegasus can send email.)*
 - While a person has an identity theft claim that's **claimed** or **confirmed**, the other system can't change
   their contact details or ACH. Staff can still make changes on the website.
-- Loans in a billing group change ACH on the **Billing Groups** page, not through a key.
+- Loans billed together with the borrower's other loans (in a billing group with other active loans) change ACH on
+  the **Billing Groups** page, not through a key. A loan alone in its group changes its own.
 - Every change on this page is recorded in the audit history.

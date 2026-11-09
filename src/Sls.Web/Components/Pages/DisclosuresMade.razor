@@ -93,7 +93,7 @@ else
                                 <td>@d.BorrowerName <span class="hint">@d.AccountNumber</span>
                                     @if (d.BillingGroupId is { } groupId)
                                     {
-                                        <span class="hint">&nbsp;· group <a href="billing-groups/@groupId">@groupId</a></span>
+                                        <span class="hint">&nbsp;· group <a href="billing-groups/@groupId">@d.GroupNumber</a></span>
                                     }
                                     @if (d.NumberOfPayments is { } n && d.FirstPaymentDate is { } first)
                                     {

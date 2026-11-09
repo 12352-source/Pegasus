@@ -138,6 +138,8 @@ public class BillingTests(DatabaseFixture fixture)
         var s = await NewLenderAsync();
         var ahead = await LoadLoanAsync(s);
         var behind = await LoadLoanAsync(s);
+        // Loans for the same borrower are grouped (and billed) together; these two are billed separately.
+        await fixture.AsUser(System, (sp, _) => sp.GetRequiredService<BillingGroupService>().CreateAsync(behind, null));
         await RunAsync(D(10, 11)); // the Nov 1 bills
 
         await PostAsync(ahead, 200m, D(10, 15)); // pays Nov and Dec: next due Jan 1
@@ -173,6 +175,32 @@ public class BillingTests(DatabaseFixture fixture)
         Assert.Equal(bill.BillingStatementId, Assert.Single(await BillsForAsync(b)).BillingStatementId);
         Assert.Equal((groupId, BillTypes.Ach, D(10, 29), 150m), (bill.BillingGroupId, bill.BillType, bill.AchDebitDate, bill.TotalDue)); // debited 3 days before
         Assert.Equal([a, b], bill.Loans.OrderBy(l => l.Sequence).Select(l => l.LoanId));
+    }
+
+    [Fact]
+    public async Task A_group_payment_is_split_by_what_each_loan_was_billed_and_by_scheduled_payment_before_any_bill()
+    {
+        var s = await NewLenderAsync();
+        var a = await LoadLoanAsync(s);                                 // $100 a month
+        var b = await LoadLoanAsync(s, principal: 500m, payment: 50m);  // $50 a month
+        var groupId = (await fixture.AsUser(System, (_, db) => db.Loans.AsNoTracking().SingleAsync(l => l.LoanId == a))).BillingGroupId!.Value; // both are in group 50
+        Task<List<GroupPieceView>> Preview(decimal amount, DateOnly day) =>
+            fixture.AsUser(System, (sp, _) => sp.GetRequiredService<BillingGroupService>().PreviewPaymentAsync(groupId, amount, day, null));
+
+        // No bill yet: by scheduled payment, 2 : 1.
+        Assert.Equal([60m, 30m], (await Preview(90m, D(10, 5))).Select(p => p.Amount));
+
+        await PostAsync(a, 60m, D(10, 6)); // A pays only part of its $100, so its bill asks for less than its scheduled payment
+        await RunAsync(D(10, 11));
+        var bill = Assert.Single(await BillsForAsync(a));
+        var due = bill.Loans.OrderBy(l => l.Sequence).Select(l => l.TotalDue).ToList();
+        Assert.Equal([40m, 50m], due);
+
+        // From the bill on: by what was billed, 40 : 50. Before it was made, still by scheduled payment.
+        Assert.Equal([40m, 50m], (await Preview(90m, D(10, 15))).Select(p => p.Amount));
+        Assert.Equal([60m, 30m], (await Preview(90m, D(10, 10))).Select(p => p.Amount));
+        var detail = (await fixture.AsUser(System, (sp, _) => sp.GetRequiredService<BillingGroupService>().GetAsync(groupId)))!;
+        Assert.All(detail.Loans, l => Assert.True(l.FromBill));
     }
 
     [Fact]

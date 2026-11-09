@@ -407,6 +407,9 @@ namespace Sls.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<byte>("GroupNumber")
+                        .HasColumnType("tinyint");
+
                     b.Property<int>("LenderId")
                         .HasColumnType("int");
 
@@ -441,13 +444,16 @@ namespace Sls.Infrastructure.Migrations
 
                     b.HasIndex("LenderId");
 
-                    b.HasIndex("PersonId");
-
                     b.HasIndex("UpdatedByUserId");
+
+                    b.HasIndex("PersonId", "GroupNumber")
+                        .IsUnique();
 
                     b.ToTable("BillingGroups", t =>
                         {
                             t.HasCheckConstraint("CK_BillingGroup_AchDetails", "[PaymentMethod] <> 'A' OR ([AchRoutingNumber] IS NOT NULL AND [AchAccountNumber] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_BillingGroup_GroupNumber", "[GroupNumber] BETWEEN 50 AND 99");
 
                             t.HasCheckConstraint("CK_BillingGroup_PaymentDueDay", "[PaymentDueDay] BETWEEN 1 AND 28");
 

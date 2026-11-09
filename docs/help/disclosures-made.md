@@ -41,7 +41,7 @@ The **Summary** table has one line for each lender and reason, then a **Total** 
 The **Disclosures** table has one shaded line for each disclosure, with its loans below:
 
 - **Document**: the document ID printed on the disclosure (for example *RD-00000012*) and the lender code.
-- **Borrower**: name and account number, the billing group if it has one (click it to open the group), and the
+- **Borrower**: name and account number, its billing group number (click it to open the group), and the
   number of payments and the first payment date.
 - **Reason** and **Print status**. A held disclosure shows why it was held.
 - On the shaded line, the disclosure's totals and its **APR**. On each loan's line, its **Rate**, **Principal**,

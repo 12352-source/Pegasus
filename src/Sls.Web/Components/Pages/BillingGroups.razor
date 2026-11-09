@@ -27,7 +27,7 @@ else
         <section class="panel">
             <h2>Find a group</h2>
             <form class="form fields" @onsubmit="SearchAsync" @onsubmit:preventDefault>
-                <label>Group number <input type="number" @bind="_findNumber" min="1" class="short" /></label>
+                <label>Group number <input type="number" @bind="_findNumber" min="50" max="99" class="short" /><span class="field-hint">50–74, with the borrower account</span></label>
                 <label>Borrower account <input @bind="_findAccount" inputmode="numeric" maxlength="10" class="short" /></label>
                 <label>Borrower name <input @bind="_findName" maxlength="50" /><span class="field-hint">Start of first or last name</span></label>
                 <button type="submit" class="primary">Search</button>
@@ -41,7 +41,7 @@ else
                         @foreach (var row in _rows)
                         {
                             <tr class="@(row.BillingGroupId == _detail?.Group.BillingGroupId ? "selected" : null)">
-                                <td><a href="billing-groups/@row.BillingGroupId">@row.BillingGroupId</a> <span class="hint">@row.Description</span></td>
+                                <td><a href="billing-groups/@row.BillingGroupId">@row.GroupNumber</a> <span class="hint">@row.Description</span></td>
                                 <td>@row.BorrowerName <span class="hint">@row.BorrowerAccountNumber</span></td>
                                 <td>@row.LenderName</td>
                                 <td class="num">@row.PaymentDueDay</td>
@@ -59,13 +59,13 @@ else
 
             @if (CanJoin && Perms.CanCreate(nameof(BillingGroup)))
             {
-                <h2>Start a group</h2>
-                <p class="hint">Start from one of the borrower's loans. The group takes that loan's borrower, lender, due day, payment method and bank details,
-                    so nothing about the loan changes. Then add the borrower's other loans.</p>
+                <h2>Move a loan to a new group</h2>
+                <p class="hint">Every active loan is already in a group (50, then 51, 52…). To bill a loan on its own, move it to a new group: the group takes that loan's borrower, lender,
+                    due day, payment method and bank details, so nothing about the loan changes. Refused for a loan that is already alone in its group.</p>
                 <div class="form fields">
                     <label>Loan number <input @bind="_newLoanNumber" inputmode="numeric" maxlength="8" class="short" /></label>
                     <label><span>Description<HelpTip Entity="@nameof(BillingGroup)" Field="@nameof(BillingGroup.Description)" /></span><input @bind="_newDescription" maxlength="100" /></label>
-                    <button type="button" class="primary" @onclick="CreateAsync">Start group</button>
+                    <button type="button" class="primary" @onclick="CreateAsync">Move to a new group</button>
                 </div>
             }
         </section>
@@ -74,7 +74,7 @@ else
         {
             var group = d.Group;
             <section class="panel wide">
-                <h2>Billing group @group.BillingGroupId <span class="hint">· @d.BorrowerName (@d.BorrowerAccountNumber) · @d.LenderName</span></h2>
+                <h2>Billing group @group.GroupNumber <span class="hint">· @d.BorrowerName (@d.BorrowerAccountNumber) · @d.LenderName</span></h2>
                 <dl class="facts">
                     <dt>Borrower</dt><dd>@d.BorrowerName <span class="hint">account @d.BorrowerAccountNumber</span></dd>
                     <dt>Lender</dt><dd>@d.LenderCode — @d.LenderName</dd>
@@ -101,7 +101,7 @@ else
                 else
                 {
                     <table class="grid">
-                        <thead><tr><th scope="col">Loan</th><th scope="col">Program</th><th scope="col">Status</th><th scope="col">Next due</th><th scope="col" class="num">Scheduled payment</th><th scope="col" class="num">Share of a payment</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead>
+                        <thead><tr><th scope="col">Loan</th><th scope="col">Program</th><th scope="col">Status</th><th scope="col">Next due</th><th scope="col" class="num">Billed (or scheduled)</th><th scope="col" class="num">Share of a payment</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead>
                         <tbody>
                             @foreach (var l in d.Loans)
                             {
@@ -110,48 +110,49 @@ else
                                     <td>@l.LoanTypeCode</td>
                                     <td>@l.LoanStatus</td>
                                     <td class="nowrap">@l.NextPaymentDueDate.ToString("yyyy-MM-dd")</td>
-                                    <td class="num">@(l.LoanStatus == LoanStatuses.Active ? l.ScheduledPayment.ToString("C") : "—")</td>
+                                    <td class="num">@(l.LoanStatus == LoanStatuses.Active ? l.Weight.ToString("C") : "—")</td>
                                     <td class="num">@(l.LoanStatus == LoanStatuses.Active ? l.Share.ToString("P2") : "not billed")</td>
                                     <td class="nowrap">
                                         @if (CanJoin)
                                         {
                                             @if (_confirmRemove == l.LoanId)
                                             {
-                                                <button type="button" class="small danger" @onclick="() => RemoveAsync(l.LoanId)">Yes, take out</button>
+                                                <button type="button" class="small danger" @onclick="() => RemoveAsync(l.LoanId)">Yes, move it</button>
                                                 <button type="button" class="small" @onclick="() => _confirmRemove = null">No</button>
                                             }
                                             else
                                             {
-                                                <button type="button" class="small" @onclick="() => _confirmRemove = l.LoanId">Take out</button>
+                                                <button type="button" class="small" @onclick="() => _confirmRemove = l.LoanId">Move to a new group</button>
                                             }
                                         }
                                     </td>
                                 </tr>
                             }
                         </tbody>
-                        <tfoot><tr><th scope="row" colspan="4">Group total</th><td class="num">@d.Loans.Where(l => l.LoanStatus == LoanStatuses.Active).Sum(l => l.ScheduledPayment).ToString("C")</td><td colspan="2"></td></tr></tfoot>
+                        <tfoot><tr><th scope="row" colspan="4">Group total</th><td class="num">@d.Loans.Where(l => l.LoanStatus == LoanStatuses.Active).Sum(l => l.Weight).ToString("C")</td><td colspan="2"></td></tr></tfoot>
                     </table>
-                    <p class="hint">A group payment is split by these shares. A loan that's paid off or closed isn't billed or paid with the group.
+                    <p class="hint">A group payment is split by these shares: each loan's line on the group's latest bill (past due, current and late fees), or its scheduled payment (shown when there is no bill). A loan that's paid off or closed isn't billed or paid with the group.
                         <a href="payments/group/@group.BillingGroupId">Post a payment to this group</a></p>
                 }
 
                 @if (CanJoin && d.Candidates.Count > 0)
                 {
                     <h3>Add a loan</h3>
-                    <p class="hint">The borrower's other active loans with this lender.</p>
+                    <p class="hint">The borrower's other active loans with this lender. A loan in another group is moved here.</p>
                     <table class="grid">
-                        <thead><tr><th scope="col">Loan</th><th scope="col">Program</th><th scope="col">Can it join?</th><th scope="col"><span class="visually-hidden">Add</span></th></tr></thead>
+                        <thead><tr><th scope="col">Loan</th><th scope="col">Program</th><th scope="col">Now in group</th><th scope="col">Can it join?</th><th scope="col"><span class="visually-hidden">Add</span></th></tr></thead>
                         <tbody>
                             @foreach (var c in d.Candidates)
                             {
                                 <tr>
                                     <td><a href="loans/@c.LoanId">@c.LoanNumber</a></td>
                                     <td>@c.LoanTypeCode</td>
+                                    <td>@(c.InGroupNumber?.ToString() ?? "none")</td>
                                     <td>@(c.Problems.Count == 0 ? "Yes" : string.Join(" ", c.Problems))</td>
                                     <td>
                                         @if (c.Problems.Count == 0)
                                         {
-                                            <button type="button" class="small primary" @onclick="() => AddAsync(c.LoanId)">Add</button>
+                                            <button type="button" class="small primary" @onclick="() => AddAsync(c.LoanId)">@(c.InGroupNumber is null ? "Add" : "Move here")</button>
                                         }
                                     </td>
                                 </tr>
@@ -285,7 +286,7 @@ else
         {
             _newLoanNumber = _newDescription = null;
             await SelectAsync(id);
-            Message = $"Billing group {id} started. Add the borrower's other loans below.";
+            Message = $"The loan is now in a new billing group (group {_detail?.Group.GroupNumber}). Add the borrower's other loans below if they should be billed with it.";
         }
     }
 
@@ -312,10 +313,11 @@ else
     private async Task RemoveAsync(int loanId)
     {
         var id = _detail!.Group.BillingGroupId;
-        if (await Run(() => GroupData.RemoveLoanAsync(id, loanId)))
+        var newId = 0;
+        if (await Run(async () => newId = await GroupData.RemoveLoanAsync(id, loanId)))
         {
-            await SelectAsync(id);
-            Message = "Loan taken out of the group. It keeps its payment method and bank details, which can now be changed on the Loans page.";
+            await SelectAsync(newId);
+            Message = $"The loan is now alone in a new billing group (group {_detail?.Group.GroupNumber}). It keeps its payment method and bank details, which can now be changed on the Loans page.";
         }
     }
 

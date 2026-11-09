@@ -166,7 +166,7 @@ public class BillingGroupTests(DatabaseFixture fixture)
         var other = await NewBorrowerAsync();
         var otherLender = await LoadLoanAsync(borrower, 1000m, 100m, lenderCode: other.LenderCode, typeCode: other.TypeCode);
         var someoneElse = await LoadLoanAsync(other, 1000m, 100m, lenderCode: borrower.LenderCode, typeCode: borrower.TypeCode);
-        var groupId = await Groups(g => g.CreateAsync(a, null));
+        var groupId = (await GetLoanAsync(a)).BillingGroupId!.Value; // loaded into group 50
 
         async Task<string> Refused(int loanId) => (await Assert.ThrowsAsync<ValidationException>(() => Groups(g => g.AddLoanAsync(groupId, loanId)))).Message;
         Assert.Contains("due on day 9", await Refused(otherDay));
@@ -202,12 +202,120 @@ public class BillingGroupTests(DatabaseFixture fixture)
         group = await fixture.AsUser(System, (_, db) => db.BillingGroups.AsNoTracking().SingleAsync(g => g.BillingGroupId == groupId));
         var masked = await Groups(async g => g.MaskedAchAccountNumber((await g.GetAsync(groupId))!.Group));
         Assert.EndsWith("6789", masked);
-        await Groups(g => g.RemoveLoanAsync(groupId, b));
-        Assert.Equal((PaymentMethods.Ach, (int?)null), ((await GetLoanAsync(b)).PaymentMethod, (await GetLoanAsync(b)).BillingGroupId));
+        var alone = await Groups(g => g.RemoveLoanAsync(groupId, b)); // moved to a group of its own
+        var movedB = await GetLoanAsync(b);
+        Assert.Equal((PaymentMethods.Ach, alone), (movedB.PaymentMethod, movedB.BillingGroupId));
+        Assert.NotEqual(groupId, alone);
 
         await Groups(g => g.LeaveAchAsync(groupId, group.RowVersion));
         var back = await GetLoanAsync(a);
         Assert.Equal((PaymentMethods.PaperBill, 5m, 0m), (back.PaymentMethod, back.CurrentInterestRate, back.AchRateDiscountApplied));
+    }
+
+    private Task<byte> GroupNumberAsync(int loanId) =>
+        fixture.AsUser(System, (_, db) => db.Loans.Where(l => l.LoanId == loanId).Select(l => l.BillingGroup!.GroupNumber).SingleAsync());
+
+    [Fact]
+    public async Task A_loaded_loan_joins_the_lowest_group_it_fits_or_starts_the_next_number()
+    {
+        var borrower = await NewBorrowerAsync();
+        var first = await LoadLoanAsync(borrower, 1000m, 100m);
+        var sameDay = await LoadLoanAsync(borrower, 500m, 50m);                                  // same lender and due day: group 50 too
+        var otherDay = await LoadLoanAsync(borrower, 1000m, 100m, interestStart: new(2026, 10, 10)); // due on the 9th: group 51
+        var other = await NewBorrowerAsync();
+        var otherLender = await LoadLoanAsync(borrower, 1000m, 100m, lenderCode: other.LenderCode, typeCode: other.TypeCode); // group 52
+        var secondOtherDay = await LoadLoanAsync(borrower, 700m, 70m, interestStart: new(2026, 10, 10)); // joins 51
+        var someoneElse = await LoadLoanAsync(other, 1000m, 100m);                                // another borrower starts at 50
+
+        var numbers = new List<byte>();
+        foreach (var id in new[] { first, sameDay, otherDay, otherLender, secondOtherDay, someoneElse }) numbers.Add(await GroupNumberAsync(id));
+        Assert.Equal<byte>([50, 50, 51, 52, 51, 50], numbers);
+        Assert.Equal((await GetLoanAsync(first)).BillingGroupId, (await GetLoanAsync(sameDay)).BillingGroupId);
+    }
+
+    [Fact]
+    public async Task A_new_loan_never_joins_a_group_on_ach_by_itself()
+    {
+        var borrower = await NewBorrowerAsync();
+        var a = await LoadLoanAsync(borrower, 1000m, 100m);
+        var groupId = (await GetLoanAsync(a)).BillingGroupId!.Value;
+        var group = await fixture.AsUser(System, (_, db) => db.BillingGroups.AsNoTracking().SingleAsync(g => g.BillingGroupId == groupId));
+        await Groups(g => g.SignUpAchAsync(groupId, group.RowVersion, "021000021", "123456789"));
+
+        var b = await LoadLoanAsync(borrower, 500m, 50m); // on paper: joining would put it on ACH, which staff do on purpose
+        var loanB = await GetLoanAsync(b);
+        Assert.Equal((PaymentMethods.PaperBill, (byte)51), (loanB.PaymentMethod, await GroupNumberAsync(b)));
+        Assert.NotEqual(groupId, loanB.BillingGroupId);
+
+        // Staff move it in on purpose: it goes on ACH with the group's bank account, and the empty group it left is removed.
+        await Groups(g => g.AddLoanAsync(groupId, b));
+        Assert.Equal((PaymentMethods.Ach, groupId), ((await GetLoanAsync(b)).PaymentMethod, (await GetLoanAsync(b)).BillingGroupId));
+        var left = await fixture.AsUser(System, (_, db) => db.BillingGroups.AsNoTracking().Where(g => g.PersonId == group.PersonId).Select(g => g.GroupNumber).ToListAsync());
+        Assert.Equal<byte>([50], left);
+    }
+
+    [Fact]
+    public async Task A_loan_alone_in_its_group_cannot_start_another_and_a_shared_one_can()
+    {
+        var borrower = await NewBorrowerAsync();
+        var a = await LoadLoanAsync(borrower, 1000m, 100m);
+        var ex = await Assert.ThrowsAsync<ValidationException>(() => Groups(g => g.CreateAsync(a, null)));
+        Assert.Contains("already alone in billing group 50", ex.Message);
+
+        var b = await LoadLoanAsync(borrower, 500m, 50m); // joins 50
+        var newGroup = await Groups(g => g.CreateAsync(b, "On its own"));
+        Assert.Equal((byte)51, await GroupNumberAsync(b));
+        Assert.Equal(newGroup, (await GetLoanAsync(b)).BillingGroupId);
+        Assert.Equal((byte)50, await GroupNumberAsync(a));
+    }
+
+    [Fact]
+    public async Task A_loan_alone_in_its_group_changes_its_own_ach_and_due_day_and_the_group_follows()
+    {
+        var borrower = await NewBorrowerAsync();
+        var a = await LoadLoanAsync(borrower, 1000m, 100m);
+        var groupId = (await GetLoanAsync(a)).BillingGroupId!.Value;
+        Task<BillingGroup> GroupAsync() => fixture.AsUser(System, (_, db) => db.BillingGroups.AsNoTracking().SingleAsync(g => g.BillingGroupId == groupId));
+
+        var loan = await GetLoanAsync(a);
+        await fixture.AsUser(System, async (sp, _) => { await sp.GetRequiredService<LoanService>().SignUpAchAsync(a, loan.RowVersion, "021000021", "123456789"); return 0; });
+        Assert.Equal((PaymentMethods.Ach, "021000021"), ((await GroupAsync()).PaymentMethod, (await GroupAsync()).AchRoutingNumber));
+
+        loan = await GetLoanAsync(a);
+        var term = new PaymentTerm { LoanId = a, ExpectedPaymentAmount = 100m, NumberOfPayments = 12, EffectiveDate = new(2026, 10, 15), FirstPaymentDueDate = new(2026, 12, 15) };
+        await fixture.AsUser(System, (sp, _) => sp.GetRequiredService<PaymentTermService>().SaveAsync(term, loan.RowVersion)); // not refused
+        Assert.Equal((byte)1, (await GroupAsync()).PaymentDueDay);
+
+        // The loan's due day moves to the 15th when its due date reaches the new term; the group's day is its loan's day.
+        loan = await GetLoanAsync(a);
+        await fixture.AsUser(System, (sp, _) => sp.GetRequiredService<PaymentService>().PostAsync(a, loan.RowVersion, 100m, new(2026, 10, 15), PaymentSources.Check));
+        Assert.Equal((byte)15, (await GetLoanAsync(a)).PaymentDueDay);
+        Assert.Equal((byte)15, (await Groups(g => g.GetAsync(groupId)))!.Group.PaymentDueDay);
+    }
+
+    [Fact]
+    public async Task The_billing_job_puts_a_loan_that_has_no_group_in_one()
+    {
+        var borrower = await NewBorrowerAsync();
+        var a = await LoadLoanAsync(borrower, 1000m, 100m);
+        await fixture.AsUser(System, db => db.Loans.Where(l => l.LoanId == a).ExecuteUpdateAsync(u => u.SetProperty(l => l.BillingGroupId, (int?)null)));
+        Assert.Null((await GetLoanAsync(a)).BillingGroupId);
+
+        var summary = await fixture.AsUser(System, (sp, _) => sp.GetRequiredService<BillingGroupAssigner>().AssignAllAsync());
+        Assert.True(summary.Assigned >= 1);
+        Assert.Empty(summary.Problems);
+        Assert.Equal((byte)50, await GroupNumberAsync(a)); // the group it was in is still there and it fits
+    }
+
+    [Fact]
+    public async Task Payments_find_a_group_by_the_borrowers_account_and_the_group_number()
+    {
+        var borrower = await NewBorrowerAsync();
+        var a = await LoadLoanAsync(borrower, 1000m, 100m);
+        var account = await fixture.AsUser(System, (_, db) => db.Loans.Where(l => l.LoanId == a).Select(l => l.Parties.Single(p => p.Role == PartyRoles.Borrower).Person.AccountNumber).SingleAsync());
+        Assert.Equal((await GetLoanAsync(a)).BillingGroupId, await Groups(g => g.FindGroupIdAsync(account, 50)));
+        Assert.Null(await Groups(g => g.FindGroupIdAsync(account, 51)));
+        Assert.Contains(await Groups(g => g.SearchAsync(50, account, null)), r => r.GroupNumber == 50);
     }
 
     [Fact]

@@ -32,21 +32,22 @@ else
         @if (Perms.CanViewPage(FieldCatalog.BillingGroupsPage))
         {
             <form class="toolbar" @onsubmit="FindGroupAsync" @onsubmit:preventDefault>
-                <label>Billing group <input type="number" @bind="_groupNumber" min="1" class="short" /></label>
+                <label>Borrower account <input @bind="_groupAccount" inputmode="numeric" maxlength="10" class="short" /></label>
+                <label>Billing group <input type="number" @bind="_groupNumber" min="50" max="99" class="short" /></label>
                 <button type="submit">Post to billing group</button>
             </form>
         }
 
         @if (_group is { } g)
         {
-            <h2>Billing group <a href="billing-groups/@g.Group.BillingGroupId">@g.Group.BillingGroupId</a> <span class="hint">· @g.BorrowerName (@g.BorrowerAccountNumber) · @g.LenderName</span></h2>
-            <p class="hint">One payment for the group's active loans, split by each loan's scheduled payment. Each loan gets its piece as an ordinary payment.</p>
+            <h2>Billing group <a href="billing-groups/@g.Group.BillingGroupId">@g.Group.GroupNumber</a> <span class="hint">· @g.BorrowerName (@g.BorrowerAccountNumber) · @g.LenderName</span></h2>
+            <p class="hint">One payment for the group's active loans, split by what each loan was billed on the group's latest bill (its scheduled payment if there is none). Each loan gets its piece as an ordinary payment.</p>
             <table class="grid">
-                <thead><tr><th scope="col">Loan</th><th scope="col">Next due</th><th scope="col" class="num">Scheduled payment</th><th scope="col" class="num">Share</th></tr></thead>
+                <thead><tr><th scope="col">Loan</th><th scope="col">Next due</th><th scope="col" class="num">Billed (or scheduled)</th><th scope="col" class="num">Share</th></tr></thead>
                 <tbody>
                     @foreach (var l in g.Loans.Where(l => l.LoanStatus == LoanStatuses.Active))
                     {
-                        <tr><td><a href="payments/@l.LoanId">@l.LoanNumber</a></td><td>@l.NextPaymentDueDate.ToString("yyyy-MM-dd")</td><td class="num">@l.ScheduledPayment.ToString("C")</td><td class="num">@l.Share.ToString("P2")</td></tr>
+                        <tr><td><a href="payments/@l.LoanId">@l.LoanNumber</a></td><td>@l.NextPaymentDueDate.ToString("yyyy-MM-dd")</td><td class="num">@l.Weight.ToString("C")</td><td class="num">@l.Share.ToString("P2")</td></tr>
                     }
                 </tbody>
             </table>
@@ -81,13 +82,13 @@ else
                 @if (_preview is { } preview)
                 {
                     <table class="grid">
-                        <thead><tr><th scope="col">Loan</th><th scope="col" class="num">Scheduled</th><th scope="col" class="num">Piece</th><th scope="col" class="num">Interest</th><th scope="col" class="num">Late fee</th><th scope="col" class="num">Principal</th><th scope="col">Due date</th></tr></thead>
+                        <thead><tr><th scope="col">Loan</th><th scope="col" class="num">Split by</th><th scope="col" class="num">Piece</th><th scope="col" class="num">Interest</th><th scope="col" class="num">Late fee</th><th scope="col" class="num">Principal</th><th scope="col">Due date</th></tr></thead>
                         <tbody>
                             @foreach (var p in preview)
                             {
                                 <tr>
                                     <td>@p.LoanNumber</td>
-                                    <td class="num">@p.ScheduledPayment.ToString("C")</td>
+                                    <td class="num">@p.Weight.ToString("C")</td>
                                     <td class="num">@p.Amount.ToString("C")</td>
                                     <td class="num">@p.Interest.ToString("C")</td>
                                     <td class="num">@p.LateFee.ToString("C")</td>
@@ -253,6 +254,7 @@ else
     protected override string PageName => "Payments";
 
     private int? _groupNumber;
+    private string? _groupAccount;
     private BillingGroupDetail? _group;
     private List<GroupPaymentView> _groupPayments = [];
     private List<GroupPieceView>? _preview;
@@ -261,7 +263,11 @@ else
     private async Task FindGroupAsync()
     {
         ClearFeedback();
-        if (_groupNumber is { } id) await ShowGroupAsync(id);
+        if (_groupNumber is not { } number) return;
+        int? id = null;
+        if (!await Run(async () => id = await GroupData.FindGroupIdAsync(_groupAccount, number))) return;
+        if (id is { } groupId) await ShowGroupAsync(groupId);
+        else Error = $"There's no billing group {number} for borrower account {_groupAccount?.Trim()}.";
     }
 
     private async Task ShowGroupAsync(int groupId)
@@ -272,7 +278,8 @@ else
             Error = $"There's no billing group {groupId}.";
             return;
         }
-        _groupNumber = groupId;
+        _groupNumber = _group.Group.GroupNumber;
+        _groupAccount = _group.BorrowerAccountNumber;
         _loan = null;
         _payments = [];
         _groupPayments = await GroupData.ListPaymentsAsync(groupId);

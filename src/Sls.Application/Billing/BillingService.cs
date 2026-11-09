@@ -12,12 +12,12 @@ namespace Sls.Application.Billing;
 /// <param name="Problems">Bills that couldn't be made, and why. The next run tries them again.</param>
 public sealed record BillingRunSummary(DateOnly BilledDate, bool DryRun, IReadOnlyList<BillMade> Made, IReadOnlyList<string> Problems, string? PrintFolder);
 
-public sealed record BillMade(int? BillingStatementId, string AccountNumber, int? BillingGroupId, IReadOnlyList<string> LoanNumbers,
+public sealed record BillMade(int? BillingStatementId, string AccountNumber, int? BillingGroupId, byte? GroupNumber, IReadOnlyList<string> LoanNumbers,
     DateOnly DueDate, decimal TotalDue, string PrintStatus, string? HeldReason);
 
 public sealed record BillSearch(string? AccountNumber, string? LoanNumber, int? LenderId, DateOnly? BilledFrom, DateOnly? BilledTo, string? PrintStatus);
 
-public sealed record BillSummary(int BillingStatementId, string AccountNumber, string BorrowerName, string LenderName, int? BillingGroupId,
+public sealed record BillSummary(int BillingStatementId, string AccountNumber, string BorrowerName, string LenderName, int? BillingGroupId, byte? GroupNumber,
     DateOnly BilledDate, DateOnly DueDate, string BillType, decimal TotalDue, string PrintStatus, string? HeldReason, string LoanNumbers);
 
 /// <summary>
@@ -64,6 +64,7 @@ public class BillingService(
                 }
                 var account = await db.People.Where(p => p.PersonId == statement.PersonId).Select(p => p.AccountNumber).SingleAsync(ct);
                 made.Add(new BillMade(dryRun ? null : statement.BillingStatementId, account, statement.BillingGroupId,
+                    await db.BillingGroups.Where(g => g.BillingGroupId == statement.BillingGroupId).Select(g => (byte?)g.GroupNumber).SingleOrDefaultAsync(ct),
                     bill.Select(c => c.LoanNumber).ToList(), statement.DueDate, statement.TotalDue, statement.PrintStatus, statement.HeldReason));
             }
             catch (Exception ex) when (ex is ValidationException or DbUpdateException or ArgumentException or IOException)
@@ -111,10 +112,10 @@ public class BillingService(
             .Select(b => new
             {
                 b.BillingStatementId, b.Person.AccountNumber, Name = b.Person.FirstName + " " + b.Person.LastName, b.Lender.LenderName, b.BillingGroupId,
-                b.BilledDate, b.DueDate, b.BillType, b.TotalDue, b.PrintStatus, b.HeldReason,
+                GroupNumber = b.BillingGroup == null ? (byte?)null : b.BillingGroup.GroupNumber, b.BilledDate, b.DueDate, b.BillType, b.TotalDue, b.PrintStatus, b.HeldReason,
                 Loans = b.Loans.OrderBy(l => l.Sequence).Select(l => l.Loan.LoanNumber).ToList(),
             }).ToListAsync(ct);
-        return rows.Select(r => new BillSummary(r.BillingStatementId, r.AccountNumber, r.Name, r.LenderName, r.BillingGroupId, r.BilledDate, r.DueDate,
+        return rows.Select(r => new BillSummary(r.BillingStatementId, r.AccountNumber, r.Name, r.LenderName, r.BillingGroupId, r.GroupNumber, r.BilledDate, r.DueDate,
             r.BillType, r.TotalDue, r.PrintStatus, r.HeldReason, string.Join(", ", r.Loans))).ToList();
     }
 
@@ -280,7 +281,7 @@ public class BillingService(
             throw new ValidationException($"This bill has {loans.Count} loans, so it needs a second bill page, but template {template.TemplateCode} has no page-number fields "
                 + "(Bill.Statement.PageNumber and Bill.Statement.PageNumber.Page2). Add them to the template, then the next run makes it.");
 
-        bill.PdfContent = BillPdf.Fill(pdf, Copies(new BillContent(bill, loans, schedules, person, address, lender, message, achLast4), BillPdf.PageCount(pdf)));
+        bill.PdfContent = BillPdf.Fill(pdf, Copies(new BillContent(bill, loans, schedules, person, address, lender, message, achLast4, group?.GroupNumber), BillPdf.PageCount(pdf)));
         return bill;
     }
 
@@ -294,7 +295,7 @@ public class BillingService(
     }
 
     private sealed record BillContent(BillingStatement Bill, List<Loan> Loans, Dictionary<int, RepaymentSchedule> Schedules, Person Person,
-        PersonAddress? Address, Lender Lender, BillMessage? Message, string? AchLast4);
+        PersonAddress? Address, Lender Lender, BillMessage? Message, string? AchLast4, byte? GroupNumber);
 
     /// <summary>
     /// The field values for each filled copy of the template, and which of its pages to keep (Q-98): up to 8 loans, the bill
@@ -354,7 +355,8 @@ public class BillingService(
 
     private static void Coupon(Dictionary<string, string?> values, BillContent c)
     {
-        values["Bill.Account.Number.Coupon"] = values["Bill.Account.Number"];
+        // Q-106: the group number goes after the account and role on the part sent back, so the payment is matched to its group.
+        values["Bill.Account.Number.Coupon"] = c.GroupNumber is { } group ? $"{values["Bill.Account.Number"]}-{group}" : values["Bill.Account.Number"];
         values["Bill.Statement.DateDue.Coupon"] = values["Bill.Statement.DateDue"];
         values["Bill.Payment.PaymentAmount"] = c.Bill.BillType == BillTypes.Ach ? "AUTOMATIC DEBIT" : null; // the borrower writes it in
     }

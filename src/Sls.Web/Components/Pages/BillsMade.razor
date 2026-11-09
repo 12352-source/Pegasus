@@ -87,7 +87,7 @@ else
                                 <td>@b.BorrowerName <span class="hint">@b.AccountNumber</span>
                                     @if (b.BillingGroupId is { } groupId)
                                     {
-                                        <span class="hint">&nbsp;· group <a href="billing-groups/@groupId">@groupId</a></span>
+                                        <span class="hint">&nbsp;· group <a href="billing-groups/@groupId">@b.GroupNumber</a></span>
                                     }
                                 </td>
                                 <td>@BillsMadeReportService.TypeName(b.BillType)</td>
