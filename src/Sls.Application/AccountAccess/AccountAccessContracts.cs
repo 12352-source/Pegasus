@@ -67,7 +67,7 @@ public sealed class AccountRequestException(IReadOnlyList<LoadError> errors) : E
 /// <param name="InterestRate">The annual rate charged today, in percent (after any ACH discount).</param>
 /// <param name="InterestOwed">Interest through yesterday, to the cent.</param>
 /// <param name="PayoffAmount">What pays the loan off today: principal + interest owed + late fees owed.</param>
-/// <param name="DailyInterest">One more day's interest at today's rate and principal (6 decimals). Payoff on a later day ≈ payoff + days × this.</param>
+/// <param name="DailyInterest">One more day's interest at today's rate and principal, to the cent. Payoff on a later day ≈ payoff + days × this.</param>
 /// <param name="ScheduledPaymentAmount">The payment due on the next due date.</param>
 /// <param name="PaymentMethod">ACH or PAPER.</param>
 /// <param name="AchAccount">The bank account's last 4 digits, e.g. "•••• 6789", when on ACH.</param>

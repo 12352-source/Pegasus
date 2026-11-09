@@ -1,0 +1,244 @@
+@page "/scra-checks"
+@inherits MaintenancePage
+@using Sls.Application.Scra
+@using Sls.Application.Servicing
+@inject ScraCheckService Checks
+@inject BusinessClock Business
+@inject IJSRuntime JS
+
+<PageTitle>SCRA checks · Pegasus</PageTitle>
+
+<div class="page-head"><h1>SCRA checks</h1><PageHelp Guide="scra-checks" /></div>
+
+@if (!Loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!CanViewPage)
+{
+    <p class="notice">You don't have access to SCRA checks. Ask an administrator if you need it.</p>
+}
+else
+{
+    <Feedback Error="@Error" Message="@Message" Problems="@Problems" />
+    <section class="panel wide">
+        <p class="hint">Asks the Department of Defense (DMDC) which borrowers are on active duty. Make a request file here, upload it on the
+            DMDC SCRA website, then load the return file DMDC sends back. Each borrower's answer is saved and shown on the People page.
+            A match doesn't start the SCRA benefit: that happens when the servicemember asks.</p>
+        @if (_canMake)
+        {
+            <div class="toolbar">
+                @if (_confirmMake)
+                {
+                    <button type="button" class="primary" @onclick="MakeAsync">Yes, make it</button>
+                    <button type="button" @onclick="() => _confirmMake = false">No</button>
+                    <span class="hint">Every borrower with an active loan, or one paid off recently, asked about today.</span>
+                }
+                else
+                {
+                    <button type="button" class="primary" @onclick="() => _confirmMake = true">Make a request file</button>
+                }
+            </div>
+        }
+
+        @if (_checks.Count == 0)
+        {
+            <p class="hint">No SCRA checks yet.</p>
+        }
+        else
+        {
+            <table class="grid">
+                <thead>
+                    <tr>
+                        <th scope="col">Check</th><th scope="col">Status date</th><th scope="col" class="num">People</th><th scope="col">Status</th>
+                        <th scope="col" class="num">Returned</th><th scope="col" class="num">Military</th><th scope="col" class="num">Errors</th>
+                        <th scope="col"><span class="visually-hidden">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var c in _checks)
+                    {
+                        <tr>
+                            <td>@c.ScraCheckId</td>
+                            <td class="nowrap">@c.StatusDate.ToString("yyyy-MM-dd")</td>
+                            <td class="num">@c.PersonCount.ToString("N0")</td>
+                            <td>@c.Status</td>
+                            <td class="num">@c.Returned.ToString("N0")</td>
+                            <td class="num">@c.Military.ToString("N0")</td>
+                            <td class="num">@c.Errors.ToString("N0")</td>
+                            <td>
+                                @if (c.Status == ScraCheckStatuses.Made && _canMake)
+                                {
+                                    @for (var n = 1; n <= c.FileCount; n++)
+                                    {
+                                        var file = n;
+                                        <button type="button" class="small" @onclick="() => DownloadAsync(c, file)">Request file@(c.FileCount > 1 ? $" {file} of {c.FileCount}" : "")</button>
+                                    }
+                                }
+                                @if (_canLoad)
+                                {
+                                    <label>Load return file <InputFile OnChange="e => LoadAsync(c, e)" accept=".txt,.dat,text/plain" /></label>
+                                }
+                                <button type="button" class="small" @onclick="() => ShowAsync(c.ScraCheckId)">Results</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </section>
+
+    @if (_report is { } r)
+    {
+        var shown = r.People.Where(p => Shows(p)).ToList();
+        <section class="panel wide">
+            <h2>Check @r.Check.ScraCheckId <span class="hint">· active duty status on @r.Check.StatusDate.ToString("yyyy-MM-dd")</span></h2>
+            <div class="toolbar">
+                <button type="button" @onclick="PdfAsync">Download PDF</button>
+                <button type="button" @onclick="CsvAsync">Results (CSV)</button>
+            </div>
+            <table class="grid">
+                <tbody>
+                    <tr><th scope="row">Sent</th><td class="num">@r.Check.PersonCount.ToString("N0")</td></tr>
+                    <tr><th scope="row">Military</th><td class="num">@r.Count(ScraOutcomes.Military).ToString("N0")</td></tr>
+                    <tr><th scope="row">No record of service</th><td class="num">@r.Count(ScraOutcomes.None).ToString("N0")</td></tr>
+                    <tr><th scope="row">Unknown</th><td class="num">@r.Count(ScraOutcomes.Unknown).ToString("N0")</td></tr>
+                    <tr><th scope="row">Error</th><td class="num">@r.Count(ScraOutcomes.Error).ToString("N0")</td></tr>
+                    <tr><th scope="row">Not returned yet</th><td class="num">@r.NotReturned.ToString("N0")</td></tr>
+                </tbody>
+            </table>
+
+            <div class="toolbar">
+                <label>Show
+                    <select @bind="_show">
+                        <option value="@ScraOutcomes.Military">Military</option>
+                        <option value="@ScraOutcomes.Error">Errors</option>
+                        <option value="">Not returned yet</option>
+                        <option value="ALL">Everyone</option>
+                    </select>
+                </label>
+                <span class="hint">@shown.Count.ToString("N0") people. SSNs show the last 4 digits only.</span>
+            </div>
+            @if (shown.Count > 0)
+            {
+                <table class="grid">
+                    <thead>
+                        <tr>
+                            <th scope="col">Borrower</th><th scope="col">SSN</th><th scope="col">Outcome</th>
+                            <th scope="col" title="On active duty on the status date / left active duty within 367 days / notified of a future call-up">Active / left / call-up</th>
+                            <th scope="col">Active duty</th><th scope="col">Call-up</th><th scope="col">Component</th><th scope="col">Certificate</th>
+                            <th scope="col">Began after loan opened</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var p in shown.Take(MaxRows))
+                        {
+                            var x = p.Result;
+                            <tr>
+                                <td><a href="people/@p.PersonId">@p.Name</a> <span class="hint">@p.AccountNumber</span></td>
+                                <td class="nowrap">@(p.SsnLast4 is { } last4 ? "***-**-" + last4 : "")</td>
+                                <td>@ScraCheckService.OutcomeName(x.Outcome)@(x.ErrorCode is { } e && e != ScraFiles.NoError ? $" (code {e})" : "")</td>
+                                <td>@(x.ActiveDuty ?? "-") / @(x.LeftActiveDuty ?? "-") / @(x.FutureCallUp ?? "-")</td>
+                                <td class="nowrap">@Range(x.ActiveDutyStartDate, x.ActiveDutyEndDate)</td>
+                                <td class="nowrap">@Range(x.CallUpStartDate, x.CallUpEndDate)</td>
+                                <td>@x.ServiceComponent</td>
+                                <td>@x.CertificateId</td>
+                                <td>@(p.ServiceBeganAfterLoanOpened switch { true => "Yes", false => "No", null => "" })</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                @if (shown.Count > MaxRows)
+                {
+                    <p class="hint">Showing the first @MaxRows. Download the CSV to see them all.</p>
+                }
+            }
+        </section>
+    }
+}
+
+@code {
+    protected override string PageName => FieldCatalog.ScraChecksPage;
+
+    private const int MaxRows = 500;
+    private const long MaxReturnBytes = 200L * 1024 * 1024; // about a million records
+    private bool _canMake, _canLoad, _confirmMake;
+    private List<ScraCheckSummary> _checks = [];
+    private ScraCheckReport? _report;
+    private string _show = ScraOutcomes.Military;
+
+    protected override async Task LoadAsync()
+    {
+        _canMake = await Checks.CanMakeAsync();
+        _canLoad = await Checks.CanLoadReturnAsync();
+        _checks = await Checks.ListAsync();
+    }
+
+    private bool Shows(ScraResultLine p) => _show switch
+    {
+        "ALL" => true,
+        "" => p.Result.Outcome is null,
+        _ => p.Result.Outcome == _show,
+    };
+
+    private async Task MakeAsync()
+    {
+        _confirmMake = false;
+        ScraMakeResult? made = null;
+        if (!await Run(async () => made = await Checks.MakeAsync())) return;
+        _checks = await Checks.ListAsync();
+        Message = $"Check {made!.ScraCheckId} made: {made.PersonCount:N0} borrowers in {made.FileCount} file(s). Download the request file below and upload it on the DMDC SCRA website.";
+        Problems = made.Problems;
+    }
+
+    private async Task DownloadAsync(ScraCheckSummary c, int fileNumber)
+    {
+        ScraFile? file = null;
+        if (!await Run(async () => file = await Checks.RequestFileAsync(c.ScraCheckId, fileNumber))) return;
+        using var stream = new DotNetStreamReference(new MemoryStream(file!.Content));
+        await JS.InvokeVoidAsync("slsDownload", file.FileName, "text/plain", stream);
+        Message = $"{file.FileName} downloaded. It holds full SSNs: upload it to DMDC, then delete it from your computer.";
+    }
+
+    private async Task LoadAsync(ScraCheckSummary c, InputFileChangeEventArgs e)
+    {
+        if (e.File.Size > MaxReturnBytes)
+        {
+            ClearFeedback();
+            Error = "That file is too large to be a SCRA return file.";
+            return;
+        }
+        using var buffer = new MemoryStream();
+        await e.File.OpenReadStream(MaxReturnBytes).CopyToAsync(buffer);
+        buffer.Position = 0;
+        ScraLoadResult? loaded = null;
+        if (!await Run(async () => loaded = await Checks.LoadReturnAsync(c.ScraCheckId, buffer))) return;
+        _checks = await Checks.ListAsync();
+        Message = $"Return loaded into check {c.ScraCheckId}: {loaded!.RecordsRead:N0} records, {loaded.Saved:N0} saved"
+            + (loaded.AlreadyLoaded > 0 ? $", {loaded.AlreadyLoaded:N0} already loaded" : "")
+            + $". {loaded.Military:N0} military, {loaded.Errors:N0} errors. Delete the return file from your computer: it holds full SSNs.";
+        Problems = loaded.Problems;
+        await ShowAsync(c.ScraCheckId, clear: false);
+    }
+
+    private async Task ShowAsync(int checkId) => await ShowAsync(checkId, clear: true);
+
+    private async Task ShowAsync(int checkId, bool clear)
+    {
+        if (clear) ClearFeedback();
+        _report = await Checks.ReportAsync(checkId);
+    }
+
+    private Task PdfAsync() => SaveAsync(".pdf", "application/pdf", ScraCheckPdf.Build(_report!, Business.ZoneId, Business.Now));
+
+    private Task CsvAsync() => SaveAsync(".csv", "text/csv", ScraCheckService.Csv(_report!));
+
+    private async Task SaveAsync(string extension, string contentType, byte[] content)
+    {
+        using var stream = new DotNetStreamReference(new MemoryStream(content));
+        await JS.InvokeVoidAsync("slsDownload", $"scra-check-{_report!.Check.ScraCheckId}{extension}", contentType, stream);
+    }
+
+    private static string Range(DateOnly? from, DateOnly? to) =>
+        from is null && to is null ? "" : $"{from?.ToString("yyyy-MM-dd") ?? "?"} – {to?.ToString("yyyy-MM-dd") ?? ""}";
+}

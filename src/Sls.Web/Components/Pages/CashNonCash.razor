@@ -59,6 +59,7 @@ else
                 <button type="button" @onclick="PdfAsync">Download PDF</button>
                 <button type="button" @onclick="AdvicesCsvAsync" disabled="@(r.Advices.Count == 0)">Advices (CSV)</button>
                 <button type="button" @onclick="TransactionsCsvAsync" disabled="@run.IsBaseline">Transactions (CSV)</button>
+                <button type="button" @onclick="LoanDetailCsvAsync" disabled="@run.IsBaseline">Loan detail (CSV)</button>
             </div>
 
             @if (run.IsBaseline)
@@ -91,9 +92,9 @@ else
                     <tr class="total"><th scope="row">Closing balances</th><td></td>@Amounts(r.Closing)</tr>
                 </tbody>
             </table>
-            @if (!r.AddsUp)
+            @if (r.NotAddingUpReason is { } why)
             {
-                <p class="notice">Opening balances plus the day's activity don't equal the closing balances. The advices below explain the difference.</p>
+                <p class="notice">@why</p>
             }
 
             @if (r.Advices.Count > 0)
@@ -141,6 +142,63 @@ else
                     </tbody>
                 </table>
             }
+
+            @if (!run.IsBaseline)
+            {
+                var shown = _loans.Where(l => l.IsIn(_view)).ToList();
+                <h3>Loan detail</h3>
+                <div class="toolbar">
+                    <label>Show
+                        <select @bind="_view">
+                            @foreach (var view in Enum.GetValues<LoanDetailView>())
+                            {
+                                <option value="@view">@CashNonCashReportService.ViewName(view)</option>
+                            }
+                        </select>
+                    </label>
+                    <span class="hint">@shown.Count of @_loans.Count loans that changed. The PDF lists the loans shown here; the loan detail CSV has every loan that changed.</span>
+                </div>
+                @if (shown.Count == 0)
+                {
+                    <p class="hint">No loans.</p>
+                }
+                else
+                {
+                    <table class="grid loan-detail">
+                        <thead>
+                            <tr>
+                                <th scope="col">Loan</th><th scope="col">Borrower account</th><th scope="col"></th><th scope="col">Effective</th>
+                                <th scope="col" class="num">Principal</th><th scope="col" class="num">Interest</th><th scope="col" class="num">Late fees</th>
+                            </tr>
+                        </thead>
+                        @foreach (var l in shown.Take(MaxLoansOnScreen))
+                        {
+                            <tbody>
+                                <tr class="total">
+                                    <th scope="rowgroup"><a href="loans/@l.LoanId">@l.LoanNumber</a>@if (l.HasAdvice)
+                                        {
+                                            <span class="warn"> advice</span>
+                                        }</th>
+                                    <td>@l.BorrowerAccountNumber</td><td>Opening balances</td><td></td>@Amounts(l.Opening)
+                                </tr>
+                                @foreach (var t in l.Transactions)
+                                {
+                                    <tr>
+                                        <td></td><td></td>
+                                        <td>@(t.IsCash ? "Cash" : "Non-cash"): @CashNonCashReportService.TypeName(t.TransactionType)@(t.IsCash && t.Source is { } s ? $" ({CashNonCashReportService.SourceName(s)})" : "")</td>
+                                        <td class="nowrap">@t.EffectiveDate.ToString("yyyy-MM-dd")</td>@Amounts(t.Amounts)
+                                    </tr>
+                                }
+                                <tr class="total"><td></td><td></td><td>Closing balances</td><td></td>@Amounts(l.Closing)</tr>
+                            </tbody>
+                        }
+                    </table>
+                    @if (shown.Count > MaxLoansOnScreen)
+                    {
+                        <p class="hint">Showing the first @MaxLoansOnScreen loans. Download the PDF or the loan detail CSV to see them all.</p>
+                    }
+                }
+            }
         </section>
     }
 }
@@ -152,7 +210,10 @@ else
     private List<LenderChoice> _lenders = [];
     private int _runId, _lenderId;
     private CashNonCashReport? _report;
+    private List<LoanDetailLine> _loans = [];
+    private LoanDetailView _view = LoanDetailView.CashActivity;
     private readonly Dictionary<int, string?> _notes = [];
+    private const int MaxLoansOnScreen = 200;
 
     protected override async Task OnInitializedAsync()
     {
@@ -172,6 +233,7 @@ else
     {
         _error = _message = null;
         _report = await Reports.GetAsync(_runId, _lenderId);
+        _loans = _report is null ? [] : await Reports.LoanDetailAsync(_runId, _lenderId);
         foreach (var a in _report?.Advices ?? []) _notes.TryAdd(a.Advice.CashNonCashAdviceId, null);
         if (_report is null) _error = "That report couldn't be found.";
     }
@@ -192,7 +254,9 @@ else
     }
 
     private Task PdfAsync() => SaveAsync("pdf", "application/pdf",
-        CashNonCashPdf.Build(_report!, Business.ZoneId, Business.Now));
+        CashNonCashPdf.Build(_report!, _loans, _view, Business.ZoneId, Business.Now));
+
+    private Task LoanDetailCsvAsync() => SaveAsync("loans.csv", "text/csv", CashNonCashReportService.LoanDetailCsv(_report!, _loans));
 
     private Task AdvicesCsvAsync() => SaveAsync("advices.csv", "text/csv", CashNonCashReportService.AdvicesCsv(_report!));
 
@@ -210,7 +274,7 @@ else
         await JS.InvokeVoidAsync("slsDownload", fileName, contentType, stream);
     }
 
-    private static RenderFragment Amounts(BalanceTotals t) => @<text><td class="num">@Money(t.Principal)</td><td class="num">@t.Interest.ToString("#,##0.000000")</td><td class="num">@Money(t.LateFee)</td></text>;
+    private static RenderFragment Amounts(BalanceTotals t) => @<text><td class="num">@Money(t.Principal)</td><td class="num">@Money(t.Interest)</td><td class="num">@Money(t.LateFee)</td></text>;
 
     private static string Money(decimal value) => value.ToString("#,##0.00");
 }

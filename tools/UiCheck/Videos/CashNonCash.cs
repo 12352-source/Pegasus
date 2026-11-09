@@ -32,7 +32,9 @@ static partial class Video
             await t.Say("Opening balances plus the day's activity should equal the closing balances. If they don't, the page says so, and the advices explain the difference.");
             await t.Say("An advice should never happen: it means something went wrong. To review one, click its Loan number to open the loan and find out what happened.");
             await t.Say("Then type what caused it in the What caused it box and click Mark reviewed. A note is required, and a reviewed advice can't be changed.");
-            await t.Say("Above the report are buttons to Download PDF, and to download the Advices or the Transactions as CSV files for Excel.");
+            await t.Say("Under the summary, Loan detail lists each loan's opening balances, the day's transactions on it, and its closing balances.");
+            await t.Say("Use Show to list the loans with cash activity, the loans with advices, or every loan that changed.");
+            await t.Say("Above the report are buttons to Download PDF, and to download the Advices, the Transactions or the Loan detail as CSV files for Excel.");
         }
         else
         {
@@ -53,7 +55,21 @@ static partial class Video
                 await t.Point(advices, "To review an advice, click its Loan number to find out what happened, type what caused it, and click Mark reviewed.");
             else
                 await t.Say("When there are advices, click a Loan number to find out what happened, type what caused it, and click Mark reviewed.");
-            await t.Point(page.Locator("section.panel.wide div.toolbar"), "These buttons download the whole report as a PDF, or the Advices or the Transactions as CSV files for Excel.");
+            var detail = page.Locator("section.panel.wide h3:has-text('Loan detail')");
+            if (await detail.CountAsync() > 0)
+            {
+                await detail.ScrollIntoViewIfNeededAsync();
+                await t.Point(page.Locator("section.panel.wide label:has-text('Show') select"),
+                    "Loan detail lists loans one by one. Interest is charged on every loan every day, so use Show to choose: loans with cash activity, loans with advices, or every loan that changed.");
+                var loans = page.Locator("table.loan-detail");
+                if (await loans.CountAsync() > 0)
+                {
+                    await t.Point(loans.Locator("tbody").First, "Each loan shows its opening balances, each of the day's transactions, and its closing balances. Click the loan number to open the loan.");
+                    await t.Say("A loan with an advice is marked advice. The page lists the first 200 loans; the PDF and the CSV have them all.");
+                }
+                await page.Locator("section.panel.wide h2").ScrollIntoViewIfNeededAsync();
+            }
+            await t.Point(page.Locator("section.panel.wide div.toolbar").First, "These buttons download the whole report as a PDF, or the Advices, the Transactions or the Loan detail as CSV files for Excel.");
             await t.Click(page.GetByRole(AriaRole.Button, new() { Name = "Download PDF", Exact = true }), "Click Download PDF to save the report.");
             await t.Pause(1500);
         }

@@ -22,6 +22,12 @@ static class Shots
             if (await link.CountAsync() > 0) { await link.ClickAsync(); await page.WaitForTimeoutAsync(1500); }
         }
 
+        async Task ShowReport()
+        {
+            await page.GetByRole(AriaRole.Button, new() { Name = "Show report" }).ClickAsync();
+            await page.WaitForTimeoutAsync(1500);
+        }
+
         var shots = new (string Slug, Func<Task> Show)[]
         {
             ("getting-started", () => Open("")),
@@ -39,7 +45,10 @@ static class Shots
             ("bill-messages", async () => { await Open("bill-messages"); await ClickFirstRow(); }),
             ("bill-templates", () => Open("bill-templates")),
             ("repayment-disclosures", () => Open($"repayment-disclosures?loan={loanNumber}")),
-            ("cash-non-cash", () => Open("reports/cash-non-cash")),
+            ("scra-checks", async () => { await Open("scra-checks"); await page.GetByRole(AriaRole.Button, new() { Name = "Results" }).First.ClickAsync(); await page.WaitForTimeoutAsync(1500); }),
+            ("cash-non-cash", async () => { await Open("reports/cash-non-cash"); await ShowReport(); }),
+            ("bills-made", async () => { await Open("reports/bills-made"); await ShowReport(); }),
+            ("disclosures-made", async () => { await Open("reports/disclosures-made"); await ShowReport(); }),
             ("users", async () => { await Open("users"); await ClickFirstRow(); }),
             ("permission-templates", async () => { await Open("permission-templates"); await ClickFirstRow(); }),
             ("settings", () => Open("settings")),

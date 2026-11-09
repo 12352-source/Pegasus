@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Sls.Application.Editing;
 using Sls.Application.Security;
@@ -23,8 +22,33 @@ public sealed record ActivityLine(string TransactionType, string? Source, int Co
 public sealed record AdviceLine(CashNonCashAdvice Advice, string LoanNumber, string? BorrowerAccountNumber, string? ReviewedBy);
 
 public sealed record TransactionLine(
-    long LoanTransactionId, string LoanNumber, string TransactionType, string? Source, DateOnly EffectiveDate, DateTime PostedAtUtc,
-    BalanceTotals Amounts, string? Note);
+    long LoanTransactionId, int LoanId, string LoanNumber, string TransactionType, string? Source, DateOnly EffectiveDate, DateTime PostedAtUtc,
+    BalanceTotals Amounts, string? Note)
+{
+    public bool IsCash => TransactionTypes.IsCash(TransactionType);
+}
+
+/// <summary>Which loans the loan detail lists (docs/09-reports.md, "Loan detail").</summary>
+public enum LoanDetailView { CashActivity, Advices, AllChanged }
+
+/// <summary>One loan's day: opening balances + its transactions = closing balances, unless it has an advice.</summary>
+public sealed record LoanDetailLine(
+    int LoanId, string LoanNumber, string? BorrowerAccountNumber, BalanceTotals Opening, IReadOnlyList<TransactionLine> Transactions,
+    BalanceTotals Closing, bool HasAdvice)
+{
+    public bool HasCash => Transactions.Any(t => t.IsCash);
+    public BalanceTotals Cash => Sum(Transactions.Where(t => t.IsCash));
+    public BalanceTotals NonCash => Sum(Transactions.Where(t => !t.IsCash));
+
+    public bool IsIn(LoanDetailView view) => view switch
+    {
+        LoanDetailView.CashActivity => HasCash,
+        LoanDetailView.Advices => HasAdvice,
+        _ => true,
+    };
+
+    private static BalanceTotals Sum(IEnumerable<TransactionLine> lines) => lines.Aggregate(BalanceTotals.Zero, (s, t) => s + t.Amounts);
+}
 
 public sealed record CashNonCashReport(
     CashNonCashRun Run, string LenderCode, string LenderName, BalanceTotals Opening, IReadOnlyList<ActivityLine> Activity,
@@ -34,6 +58,21 @@ public sealed record CashNonCashReport(
 
     /// <summary>Opening + activity = closing for the lender as a whole. False whenever there are advices.</summary>
     public bool AddsUp => Run.IsBaseline || Opening + ActivityTotal == Closing;
+
+    /// <summary>
+    /// Interest moved to whole cents on this day (Q-29, migration InterestInCents). Days checked before it had their interest
+    /// figures rounded one by one afterwards, so they can be a few cents apart without anything being wrong.
+    /// </summary>
+    public static readonly DateOnly InterestInCentsFrom = new(2026, 11, 9);
+
+    /// <summary>Why the totals don't add up: advices, or (only on days before the change to cents) rounding.</summary>
+    public string? NotAddingUpReason => AddsUp ? null
+        : Advices.Count > 0 ? "Opening balances plus the day's activity don't equal the closing balances. The advices below explain the difference."
+        : Run.BusinessDate < InterestInCentsFrom
+            ? "Opening balances plus the day's activity don't equal the closing balances by a few cents, and no loan has an advice. This day was "
+              + $"checked before interest changed to whole cents on {InterestInCentsFrom:yyyy-MM-dd}: its interest figures were rounded one by one "
+              + "afterwards, so they no longer add up exactly. Days checked since then aren't affected."
+            : "Opening balances plus the day's activity don't equal the closing balances, but no loan has an advice. This shouldn't happen: report it.";
 }
 
 public sealed record LenderChoice(int LenderId, string LenderCode, string LenderName);
@@ -129,11 +168,60 @@ public class CashNonCashReportService(
         var run = await db.CashNonCashRuns.AsNoTracking().SingleAsync(r => r.CashNonCashRunId == runId, ct);
         if (run.IsBaseline) return [];
         return await Window(db, run, lenderId).OrderBy(t => t.LoanTransactionId)
-            .Select(t => new TransactionLine(t.LoanTransactionId, t.Loan.LoanNumber, t.TransactionType,
+            .Select(t => new TransactionLine(t.LoanTransactionId, t.LoanId, t.Loan.LoanNumber, t.TransactionType,
                 t.Payment == null ? null : t.Payment.PaymentSource, t.EffectiveDate, t.CreatedAtUtc,
                 new BalanceTotals(t.PrincipalChange, t.InterestChange, t.LateFeeChange), t.Note))
             .ToListAsync(ct);
     }
+
+    /// <summary>
+    /// Every loan of the lender that changed in the run: it has a transaction, its balances differ from the previous
+    /// snapshot, or it has an advice. In loan number order. Empty for the baseline run.
+    /// </summary>
+    public async Task<List<LoanDetailLine>> LoanDetailAsync(int runId, int lenderId, CancellationToken ct = default)
+    {
+        var transactions = await TransactionsAsync(runId, lenderId, ct); // checks the permission
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var run = await db.CashNonCashRuns.AsNoTracking().SingleAsync(r => r.CashNonCashRunId == runId, ct);
+        if (run.IsBaseline) return [];
+
+        // A loan's lender never changes, so the lender's snapshots on both days hold all its loans.
+        var closing = await (
+                from s in db.LoanBalanceSnapshots.AsNoTracking()
+                where s.BusinessDate == run.BusinessDate && s.LenderId == lenderId
+                join l in db.Loans on s.LoanId equals l.LoanId
+                select new
+                {
+                    s.LoanId, l.LoanNumber, s.PrincipalBalance, s.InterestBalance, s.LateFeeBalance,
+                    Account = l.Parties.Where(p => p.Role == PartyRoles.Borrower).Select(p => p.Person.AccountNumber).FirstOrDefault(),
+                })
+            .ToListAsync(ct);
+        var opening = await db.LoanBalanceSnapshots.AsNoTracking()
+            .Where(s => s.BusinessDate == run.PreviousBusinessDate && s.LenderId == lenderId)
+            .ToDictionaryAsync(s => s.LoanId, s => new BalanceTotals(s.PrincipalBalance, s.InterestBalance, s.LateFeeBalance), ct);
+        var withAdvice = (await db.CashNonCashAdvices.AsNoTracking().Where(a => a.CashNonCashRunId == runId && a.LenderId == lenderId)
+            .Select(a => a.LoanId).Distinct().ToListAsync(ct)).ToHashSet();
+        var byLoan = transactions.ToLookup(t => t.LoanId);
+
+        var lines = new List<LoanDetailLine>();
+        foreach (var c in closing)
+        {
+            var before = opening.GetValueOrDefault(c.LoanId) ?? BalanceTotals.Zero; // loaded during the day: starts from 0
+            var after = new BalanceTotals(c.PrincipalBalance, c.InterestBalance, c.LateFeeBalance);
+            var rows = byLoan[c.LoanId].ToList();
+            var advice = withAdvice.Contains(c.LoanId);
+            if (rows.Count > 0 || before != after || advice)
+                lines.Add(new LoanDetailLine(c.LoanId, c.LoanNumber, c.Account, before, rows, after, advice));
+        }
+        return lines.OrderBy(l => l.LoanNumber, StringComparer.Ordinal).ToList();
+    }
+
+    public static string ViewName(LoanDetailView view) => view switch
+    {
+        LoanDetailView.CashActivity => "Loans with cash activity",
+        LoanDetailView.Advices => "Loans with advices",
+        _ => "Every loan that changed",
+    };
 
     public async Task ReviewAsync(int adviceId, byte[] rowVersion, string? note, CancellationToken ct = default)
     {
@@ -233,23 +321,25 @@ public class CashNonCashReportService(
             Amount(t.Amounts.Principal), Amount(t.Amounts.Interest), Amount(t.Amounts.LateFee), t.Note ?? "",
         }));
 
-    private static string Day(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-
-    private static string Amount(decimal value) => value.ToString("0.00####", CultureInfo.InvariantCulture);
-
-    private static byte[] Csv(string[] header, IEnumerable<string[]> rows)
-    {
-        var sb = new StringBuilder();
-        foreach (var row in rows.Prepend(header))
-            sb.Append(string.Join(",", row.Select(Quote))).Append("\r\n");
-        return Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray(); // the BOM makes Excel read it as UTF-8
-
-        // Quotes a value, and stops Excel treating text that starts with = + - @ (or a tab or carriage return before one) as a formula.
-        static string Quote(string value)
+    /// <summary>One row per loan that changed, whatever view is chosen on the page.</summary>
+    public static byte[] LoanDetailCsv(CashNonCashReport report, IEnumerable<LoanDetailLine> loans) => Csv(
+        ["Business date", "Lender", "Loan number", "Borrower account",
+         "Opening principal", "Opening interest", "Opening late fee",
+         "Cash principal", "Cash interest", "Cash late fee",
+         "Non-cash principal", "Non-cash interest", "Non-cash late fee",
+         "Closing principal", "Closing interest", "Closing late fee", "Advice"],
+        loans.Select(l => new[]
         {
-            if (value.Length > 0 && "=+-@\t\r".Contains(value[0]) && !decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out _))
-                value = "'" + value;
-            return value.IndexOfAny([',', '"', '\r', '\n']) >= 0 ? "\"" + value.Replace("\"", "\"\"") + "\"" : value;
-        }
-    }
+            Day(report.Run.BusinessDate), report.LenderCode, l.LoanNumber, l.BorrowerAccountNumber ?? "",
+            Amount(l.Opening.Principal), Amount(l.Opening.Interest), Amount(l.Opening.LateFee),
+            Amount(l.Cash.Principal), Amount(l.Cash.Interest), Amount(l.Cash.LateFee),
+            Amount(l.NonCash.Principal), Amount(l.NonCash.Interest), Amount(l.NonCash.LateFee),
+            Amount(l.Closing.Principal), Amount(l.Closing.Interest), Amount(l.Closing.LateFee), l.HasAdvice ? "Yes" : "",
+        }));
+
+    private static string Day(DateOnly d) => ReportCsv.Day(d);
+
+    private static string Amount(decimal value) => ReportCsv.Amount(value);
+
+    private static byte[] Csv(string[] header, IEnumerable<string[]> rows) => ReportCsv.Build(header, rows);
 }

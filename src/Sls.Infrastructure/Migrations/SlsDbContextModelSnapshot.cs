@@ -64,8 +64,8 @@ namespace Sls.Infrastructure.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<decimal>("TotalInterest")
-                        .HasPrecision(19, 6)
-                        .HasColumnType("decimal(19,6)");
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
 
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("datetime2");
@@ -740,8 +740,8 @@ namespace Sls.Infrastructure.Migrations
                         .IsFixedLength(false);
 
                     b.Property<decimal>("BalanceChange")
-                        .HasPrecision(19, 6)
-                        .HasColumnType("decimal(19,6)");
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
 
                     b.Property<int>("CashNonCashRunId")
                         .HasColumnType("int");
@@ -753,8 +753,8 @@ namespace Sls.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("Difference")
-                        .HasPrecision(19, 6)
-                        .HasColumnType("decimal(19,6)");
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
 
                     b.Property<int>("LenderId")
                         .HasColumnType("int");
@@ -786,8 +786,8 @@ namespace Sls.Infrastructure.Migrations
                         .IsFixedLength(false);
 
                     b.Property<decimal>("TransactionTotal")
-                        .HasPrecision(19, 6)
-                        .HasColumnType("decimal(19,6)");
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
 
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("datetime2");
@@ -1627,8 +1627,8 @@ namespace Sls.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("InterestAccrued")
-                        .HasPrecision(19, 6)
-                        .HasColumnType("decimal(19,6)");
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
 
                     b.Property<decimal>("InterestPaid")
                         .HasPrecision(19, 2)
@@ -1900,8 +1900,8 @@ namespace Sls.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("InterestBalance")
-                        .HasPrecision(19, 6)
-                        .HasColumnType("decimal(19,6)");
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
 
                     b.Property<long>("LastLoanTransactionId")
                         .HasColumnType("bigint");
@@ -2084,8 +2084,8 @@ namespace Sls.Infrastructure.Migrations
                         .HasColumnType("smallint");
 
                     b.Property<decimal>("InterestAmount")
-                        .HasPrecision(19, 6)
-                        .HasColumnType("decimal(19,6)");
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
 
                     b.Property<DateOnly>("InterestDate")
                         .HasColumnType("date");
@@ -2676,8 +2676,8 @@ namespace Sls.Infrastructure.Migrations
                         .HasColumnType("date");
 
                     b.Property<decimal>("InterestChange")
-                        .HasPrecision(19, 6)
-                        .HasColumnType("decimal(19,6)");
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
 
                     b.Property<decimal>("LateFeeChange")
                         .HasPrecision(19, 2)
@@ -3751,6 +3751,189 @@ namespace Sls.Infrastructure.Migrations
                     b.ToTable("RepaymentDisclosureLoans", t =>
                         {
                             t.HasCheckConstraint("CK_RepaymentDisclosureLoan_Sequence", "[Sequence] BETWEEN 1 AND 16");
+                        });
+                });
+
+            modelBuilder.Entity("Sls.Domain.ScraCheck", b =>
+                {
+                    b.Property<int>("ScraCheckId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ScraCheckId"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("FileCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("LastReturnLoadedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("PersonCount")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)")
+                        .IsFixedLength(false);
+
+                    b.Property<DateOnly>("StatusDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("ScraCheckId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.ToTable("ScraChecks", t =>
+                        {
+                            t.HasCheckConstraint("CK_ScraCheck_Status", "[Status] IN ('MADE', 'RETURNED')");
+                        });
+                });
+
+            modelBuilder.Entity("Sls.Domain.ScraCheckPerson", b =>
+                {
+                    b.Property<int>("ScraCheckPersonId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ScraCheckPersonId"));
+
+                    b.Property<string>("ActiveDuty")
+                        .IsUnicode(false)
+                        .HasColumnType("char(1)");
+
+                    b.Property<DateOnly?>("ActiveDutyEndDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("ActiveDutyStartDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("CallUpEndDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("CallUpServiceComponent")
+                        .HasMaxLength(2)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(2)")
+                        .IsFixedLength(false);
+
+                    b.Property<DateOnly?>("CallUpStartDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("CertificateId")
+                        .HasMaxLength(15)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(15)")
+                        .IsFixedLength(false);
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CustomerRecordId")
+                        .IsRequired()
+                        .HasMaxLength(28)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(28)")
+                        .IsFixedLength(false);
+
+                    b.Property<string>("ErrorCode")
+                        .IsUnicode(false)
+                        .HasColumnType("char(1)");
+
+                    b.Property<short>("FileNumber")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("FutureCallUp")
+                        .IsUnicode(false)
+                        .HasColumnType("char(1)");
+
+                    b.Property<string>("LeftActiveDuty")
+                        .IsUnicode(false)
+                        .HasColumnType("char(1)");
+
+                    b.Property<string>("MatchCode")
+                        .IsUnicode(false)
+                        .HasColumnType("char(1)");
+
+                    b.Property<DateOnly?>("MatchedOn")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Outcome")
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)")
+                        .IsFixedLength(false);
+
+                    b.Property<int>("PersonId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ReturnedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("ScraCheckId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ServiceComponent")
+                        .HasMaxLength(2)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(2)")
+                        .IsFixedLength(false);
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("ScraCheckPersonId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("CustomerRecordId")
+                        .IsUnique();
+
+                    b.HasIndex("PersonId");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.HasIndex("ScraCheckId", "PersonId")
+                        .IsUnique();
+
+                    b.ToTable("ScraCheckPeople", t =>
+                        {
+                            t.HasCheckConstraint("CK_ScraCheckPerson_Outcome", "[Outcome] IS NULL OR [Outcome] IN ('MILITARY', 'NONE', 'UNKNOWN', 'ERROR')");
+
+                            t.HasCheckConstraint("CK_ScraCheckPerson_Returned", "[Outcome] IS NULL OR [ReturnedAtUtc] IS NOT NULL");
                         });
                 });
 
@@ -5074,6 +5257,52 @@ namespace Sls.Infrastructure.Migrations
                     b.Navigation("RepaymentDisclosure");
                 });
 
+            modelBuilder.Entity("Sls.Domain.ScraCheck", b =>
+                {
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Sls.Domain.ScraCheckPerson", b =>
+                {
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.Person", "Person")
+                        .WithMany()
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.ScraCheck", "ScraCheck")
+                        .WithMany("People")
+                        .HasForeignKey("ScraCheckId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Person");
+
+                    b.Navigation("ScraCheck");
+                });
+
             modelBuilder.Entity("Sls.Domain.SystemSetting", b =>
                 {
                     b.HasOne("Sls.Domain.AppUser", null)
@@ -5215,6 +5444,11 @@ namespace Sls.Infrastructure.Migrations
             modelBuilder.Entity("Sls.Domain.RepaymentDisclosure", b =>
                 {
                     b.Navigation("Loans");
+                });
+
+            modelBuilder.Entity("Sls.Domain.ScraCheck", b =>
+                {
+                    b.Navigation("People");
                 });
 
             modelBuilder.Entity("Sls.Domain.VariableRateSchedule", b =>

@@ -90,6 +90,13 @@ payment terms, payments, fees, delinquency, credit reporting and the people tied
 | R-52 | Each API key has **switches** for what it may do: load loans, view accounts, update contact details, change ACH. A key only ever reaches **loans its own agency sent** and the people on them. Anything else is "not found". |
 | R-53 | Changes made through the API are **audited under the API key** (each key has its own user), not as SYSTEM. |
 | R-54 | ✅ (Q-102) While a person has an identity theft claim that's **claimed or confirmed**, the API refuses every change to them: contact details, and ACH on any loan they're on. The refusal doesn't say why. Administrators manage the keys on an **API Clients** page. |
+| R-55 | ✅ (2026-11-09) The cash / non-cash report shows **loan-level detail**: each loan's opening balances, the day's transactions and its closing balances. See [09-reports.md](09-reports.md). |
+| R-56 | ✅ (2026-11-09) A daily **Bills made** report lists the bills made on a day, by lender and bill type, with each bill's loans. See [09-reports.md](09-reports.md). |
+| R-58 | ✅ (Q-105) Pegasus makes the **SCRA request file** for the Department of Defense (DMDC): every borrower with an active loan or one paid off recently, asking for their active duty status today. Staff upload it on the DMDC website. See [02](02-data-model.md#scra-check-with-the-department-of-defense--q-105-r-58--r-60). |
+| R-59 | ✅ (Q-105) Staff load DMDC's **return file**. Each borrower's result (active duty, dates, certificate ID) is **saved on the person** and shown on the People page. A match doesn't start the SCRA benefit (Q-92). |
+| R-60 | ✅ (Q-105) The **SCRA Checks** page lists each check with its matches, problems and errors, with PDF and CSV downloads. SSNs are never saved in a file or shown in full. |
+| R-61 | ✅ (2026-11-09) A daily **Disclosures made** report lists the Loan Repayment Disclosures made on a day, by lender and reason, with each disclosure's loans and Truth in Lending figures. See [09-reports.md](09-reports.md). |
+| R-57 | (2026-11-09, planned) A daily **ACH debits extracted** report for each ACH file, built together with the ACH file (Q-72, Q-75). See [09-reports.md](09-reports.md). |
 
 ### Settings and reports
 | ID | Requirement |
@@ -131,5 +138,5 @@ payment terms, payments, fees, delinquency, credit reporting and the people tied
 | Data protection | SSN, driver license, bank account numbers and the mail server password are encrypted at rest, shown masked by default (for example `***-**-1234`) and never written to logs. |
 | Audit | Every insert, update and delete is written to an audit table: who, when, table, field, old value, new value. |
 | Retention | Credit-report snapshots: at least 24 months on every loan. Overall retention period to be decided (Q-19). |
-| Accuracy | Money is stored as `decimal(19,2)` and rates as `decimal(9,6)`. Accrued interest is kept to 6 decimals. Never floating point. |
+| Accuracy | Money is stored as `decimal(19,2)` and rates as `decimal(9,6)`. Interest is kept in dollars and cents too: each day's interest is rounded to the cent, half up (Q-29). Never floating point. |
 | Dates | Business dates use `date`. System timestamps use UTC `datetime2`. |

@@ -43,6 +43,9 @@ public static class DependencyInjection
         services.AddScoped<Reporting.SystemSettingService>();
         services.AddScoped<Reporting.EndOfDayService>();
         services.AddScoped<Reporting.CashNonCashReportService>();
+        services.AddScoped<Reporting.BillsMadeReportService>();
+        services.AddScoped<Reporting.DisclosuresMadeReportService>();
+        services.AddScoped<Scra.ScraCheckService>();
         return services;
     }
 }

@@ -307,7 +307,8 @@ public class ServicingTests(DatabaseFixture fixture)
         Assert.Contains("pay off the loan early", saved.Warning);
         var term = await fixture.AsUser(System, (_, db) => db.PaymentTerms.AsNoTracking().SingleAsync(t => t.PaymentTermId == saved.PaymentTermId));
         Assert.Equal(DisclosureStatuses.Pending, term.DisclosureStatus);
-        Assert.True(term.AnnualPercentageRate is > 4.9m and < 5.1m); // simple interest: about the note rate
+        // Simple interest, about the note rate. A little above it: $1,000 at 5% is $0.136986 a day, rounded up to $0.14 (Q-29).
+        Assert.True(term.AnnualPercentageRate is > 5.1m and < 5.2m, $"APR {term.AnnualPercentageRate}");
         Assert.Equal(term.TotalOfPayments - term.AmountFinanced, term.FinanceCharge);
 
         // The loan still owes November's payment, so the first term stays current.

@@ -23,6 +23,8 @@ Today there's one setting:
 | Setting | Default | What it does |
 |---------|---------|--------------|
 | **Business day cutoff** | 00:00 | When the business day ends, as a 24-hour time in the business time zone |
+| **SCRA check: days after payoff** | 365 | How many days after a loan is paid off its borrower is still sent to the Department of Defense in a SCRA check. Borrowers with an active loan are always sent |
+| **SCRA check: records per file** | 250000 | The most borrowers in one SCRA request file. More borrowers make more files |
 
 ## How to change a setting
 

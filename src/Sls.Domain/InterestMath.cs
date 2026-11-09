@@ -2,7 +2,7 @@ namespace Sls.Domain;
 
 /// <summary>
 /// Simple daily interest, actual/actual (CLAUDE.md, Q-08): each day's interest is
-/// principal × annual rate ÷ days in that day's year (365, or 366 in a leap year), kept to 6 decimals.
+/// principal × annual rate ÷ days in that day's year (365, or 366 in a leap year), rounded to the cent, half up (Q-29).
 /// </summary>
 public static class InterestMath
 {
@@ -10,9 +10,9 @@ public static class InterestMath
 
     /// <param name="annualRatePercent">5.125 = 5.125%.</param>
     public static decimal DailyInterest(decimal principal, decimal annualRatePercent, DateOnly day) =>
-        Math.Round(principal * annualRatePercent / 100m / DaysInYear(day), 6, MidpointRounding.AwayFromZero);
+        ToCents(principal * annualRatePercent / 100m / DaysInYear(day));
 
-    /// <summary>To cents, half up ($12.345 → $12.35, Q-62). Used when a payment is applied.</summary>
+    /// <summary>To cents, half up ($12.345 → $12.35, Q-29, Q-62).</summary>
     public static decimal ToCents(decimal amount) => Math.Round(amount, 2, MidpointRounding.AwayFromZero);
 }
 
@@ -20,7 +20,7 @@ public static class InterestMath
 public readonly record struct PaymentSplit(decimal Interest, decimal LateFee, decimal Principal)
 {
     /// <summary>
-    /// Interest owed is the accrued interest rounded to cents; the payment covers that first, then the
+    /// Interest owed is the accrued interest (already in cents, Q-29); the payment covers that first, then the
     /// late fee balance, then principal. Throws if the payment is more than the payoff amount (Q-63).
     /// </summary>
     /// <param name="method">One of <see cref="ApplicationMethods"/> (Q-91). A single-balance payment can't be more than that balance.</param>

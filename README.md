@@ -156,6 +156,7 @@ dotnet run -- ui 00000018                             # a billing group, group p
 dotnet run -- bill                                    # a bill for the sample loans
 dotnet run -- letters                                 # disclosure template, lender and program setup, letter run, a request
 dotnet run -- eod                                     # today's end of day (Cash / Non-Cash report) and a sample permission template
+dotnet run -- scra                                    # a SCRA check with a made-up DMDC return (SCRA Checks page)
 dotnet run -- shots                                   # all pictures; or: dotnet run -- shots payments
 dotnet run -- terms 1280                              # check the payment terms row fits, and a reversed payment, at a screen width
 ```

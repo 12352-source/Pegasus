@@ -8,19 +8,27 @@ public class PaymentMathTests
     public void Daily_interest_uses_365_or_366_days()
     {
         // $10,000 at 3.65%: exactly $1.00 a day in a 365-day year.
-        Assert.Equal(1.000000m, InterestMath.DailyInterest(10_000m, 3.65m, new DateOnly(2026, 3, 1)));
-        // The same loan in a leap year: 365 / 366 dollars a day.
-        Assert.Equal(0.997268m, InterestMath.DailyInterest(10_000m, 3.65m, new DateOnly(2028, 3, 1)));
+        Assert.Equal(1.00m, InterestMath.DailyInterest(10_000m, 3.65m, new DateOnly(2026, 3, 1)));
+        // The same loan in a leap year: 365 / 366 = 0.997268 dollars a day, so $1.00.
+        Assert.Equal(1.00m, InterestMath.DailyInterest(10_000m, 3.65m, new DateOnly(2028, 3, 1)));
+        Assert.Equal(0.99m, InterestMath.DailyInterest(9_900m, 3.65m, new DateOnly(2028, 3, 1))); // 0.987295
         // 31 Dec 2027 (365-day year) and 1 Jan 2028 (366) straddle the boundary.
         Assert.Equal(365, InterestMath.DaysInYear(new DateOnly(2027, 12, 31)));
         Assert.Equal(366, InterestMath.DaysInYear(new DateOnly(2028, 1, 1)));
     }
 
     [Fact]
-    public void Daily_interest_is_kept_to_6_decimals()
+    public void Daily_interest_is_rounded_to_the_cent_half_up()
     {
-        // 12,500 × 5.125% ÷ 365 = 1.755136986…
-        Assert.Equal(1.755137m, InterestMath.DailyInterest(12_500m, 5.125m, new DateOnly(2026, 11, 1)));
+        // Q-29: 12,500 × 5.125% ÷ 365 = 1.755136986… → 1.76
+        Assert.Equal(1.76m, InterestMath.DailyInterest(12_500m, 5.125m, new DateOnly(2026, 11, 1)));
+        // 1,000 × 5% ÷ 365 = 0.136986… → 0.14
+        Assert.Equal(0.14m, InterestMath.DailyInterest(1_000m, 5m, new DateOnly(2026, 11, 1)));
+        // Exactly half a cent rounds up: 4,562.50 × 1% ÷ 365 = 0.125 → 0.13; just under half rounds down.
+        Assert.Equal(0.13m, InterestMath.DailyInterest(4_562.50m, 1m, new DateOnly(2026, 11, 1)));
+        Assert.Equal(0.12m, InterestMath.DailyInterest(4_562.49m, 1m, new DateOnly(2026, 11, 1)));
+        // Under half a cent a day is no interest at all: 3.00 × 5% ÷ 365 = 0.000411.
+        Assert.Equal(0m, InterestMath.DailyInterest(3m, 5m, new DateOnly(2026, 11, 1)));
     }
 
     [Theory]

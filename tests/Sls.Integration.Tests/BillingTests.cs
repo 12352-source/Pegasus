@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Sls.Application.Billing;
 using Sls.Application.Editing;
+using Sls.Application.Reporting;
 using Sls.Application.LoanLoad;
 using Sls.Application.Servicing;
 using Sls.Domain;
@@ -197,6 +198,43 @@ public class BillingTests(DatabaseFixture fixture)
         Assert.Equal((held.BillingStatementId, D(11, 1)), (bills[1].ReplacesBillingStatementId, bills[1].DueDate));
         await RunAsync(D(10, 12));
         Assert.Equal(2, (await BillsForAsync(loanId)).Count); // still billed once for Nov 1
+    }
+
+    [Fact]
+    public async Task The_bills_made_report_lists_the_days_bills_by_lender_and_type_for_staff_who_can_see_bills()
+    {
+        var s = await NewLenderAsync();
+        var ready = await LoadLoanAsync(s);
+        var held = await LoadLoanAsync(s with { Ssn = Random.Shared.NextInt64(100_000_000, 999_999_999).ToString() }, payment: 150m);
+        await fixture.AsUser(System, db => db.PersonAddresses.Where(x => x.Person.LoanParties.Any(p => p.LoanId == held))
+            .ExecuteUpdateAsync(u => u.SetProperty(x => x.ReturnedMailCode, ReturnedMailCodes.Returned)));
+        await RunAsync(D(10, 11));
+        var lenderId = await fixture.AsUser(System, (_, db) => db.Lenders.Where(l => l.LenderCode == s.LenderCode).Select(l => l.LenderId).SingleAsync());
+
+        var report = await fixture.AsUser(System, (sp, _) => sp.GetRequiredService<BillsMadeReportService>().GetAsync(D(10, 11), lenderId));
+        Assert.Equal(2, report.Bills.Count);
+        var line = Assert.Single(report.Summary);
+        Assert.Equal((BillTypes.Paper, 2, 2, 1, 250m), (line.BillType, line.Bills, line.Loans, line.Held, line.Amounts.TotalDue));
+        Assert.Equal(250m, report.Total.Amounts.TotalDue);
+        var heldBill = Assert.Single(report.Bills, b => b.PrintStatus == BillPrintStatuses.Held);
+        Assert.Equal((150m, 150m), (Assert.Single(heldBill.Loans).Installment, heldBill.Amounts.CurrentDue));
+        Assert.Contains("returned mail", heldBill.HeldReason);
+        Assert.Contains(report.Bills, b => b.Loans.Any(l => l.LoanId == ready));
+        Assert.StartsWith("%PDF", global::System.Text.Encoding.ASCII.GetString(BillsMadePdf.Build(report, "America/Chicago", DateTime.Now), 0, 4));
+        Assert.Equal(3, global::System.Text.Encoding.UTF8.GetString(BillsMadeReportService.Csv(report)).Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Length);
+
+        // Another day has none; someone who can't see bills can't see the report.
+        Assert.Empty((await fixture.AsUser(System, (sp, _) => sp.GetRequiredService<BillsMadeReportService>().GetAsync(D(10, 12), lenderId))).Bills);
+        var nobody = await fixture.AsUser(System, async (_, db) =>
+        {
+            var user = new AppUser { AdLogin = $"bills-{Guid.NewGuid():N}@example.test", DisplayName = "No bills" };
+            user.FieldPermissions.Add(new UserFieldPermission { EntityName = nameof(Loan), FieldName = nameof(Loan.LoanNumber), Access = AccessLevels.Inquiry });
+            db.AppUsers.Add(user);
+            await db.SaveChangesAsync();
+            return user.UserId;
+        });
+        await Assert.ThrowsAsync<Sls.Application.Security.FieldPermissionException>(() =>
+            fixture.AsUser(nobody, (sp, _) => sp.GetRequiredService<BillsMadeReportService>().GetAsync(D(10, 11), lenderId)));
     }
 
     [Fact]

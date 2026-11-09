@@ -48,7 +48,10 @@ The **Summary** table has columns for **Count**, **Principal**, **Interest** and
 3. **Closing balances**: the lender's totals at the end of this business day.
 
 Opening balances plus the day's activity should equal the closing balances. If they don't, the page says so,
-and the advices explain the difference. Interest is shown to 6 decimal places; money is to the cent.
+and the advices explain the difference. All amounts, interest too, are to the cent.
+
+Days checked before 2026-11-09, when interest changed to whole cents, can be a few cents off with no advices.
+Their old interest figures were rounded one by one afterwards. The page says so on those days; nothing is wrong.
 
 ## How to review an advice
 
@@ -69,14 +72,39 @@ The **Review** column then shows *Reviewed by* your name, the date and time, and
 without one you see *"Write down what caused the advice before marking it reviewed."* Notes can be up to 1000
 characters. A reviewed advice can't be changed or reviewed again.
 
+## How to see each loan's detail
+
+Under the summary and advices, **Loan detail** lists loans one by one. For each loan you see:
+
+1. **Opening balances**: its principal, interest and late fees at the end of the previous business day checked.
+2. Each of the day's transactions on it, marked **Cash** or **Non-cash**, with its source and effective date.
+3. **Closing balances**: its balances at the end of this business day.
+
+Opening balances plus the transactions should equal the closing balances. A loan with an advice is marked
+**advice**. Click the loan number to open the loan.
+
+Interest is charged on every active loan every day, so nearly every loan changes. Use **Show** to choose
+which loans are listed:
+
+- **Loans with cash activity** (the first choice): loans with a payment or reversal, to match to the bank
+  deposit and the ACH file.
+- **Loans with advices**.
+- **Every loan that changed**.
+
+Next to it you see how many loans are listed, for example *"12 of 840 loans that changed."* The page lists the
+first 200; download the PDF or the loan detail CSV to see them all. The baseline run has no loan detail.
+
 ## How to download the report
 
 With a report showing, click one of the buttons above it:
 
-- **Download PDF**: the whole report.
+- **Download PDF**: the whole report, with the loan detail for the loans chosen in **Show**.
 - **Advices (CSV)**: the advices, with their review status and notes, for Excel. Greyed out when there are none.
 - **Transactions (CSV)**: every transaction the report covers, with its type, source, effective date, posted
   time and amounts. Greyed out for the baseline run.
+- **Loan detail (CSV)**: one row per loan that changed, whatever **Show** is set to: its opening, cash,
+  non-cash and closing amounts for principal, interest and late fees, and whether it has an advice. Greyed out
+  for the baseline run.
 
 Files are named with the business day and the lender code, for example *cash-non-cash-2026-11-04-ABC.pdf*.
 

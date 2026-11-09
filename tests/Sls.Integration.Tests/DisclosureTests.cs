@@ -4,6 +4,7 @@ using Sls.Application.Billing;
 using Sls.Application.Editing;
 using Sls.Application.Letters;
 using Sls.Application.LoanLoad;
+using Sls.Application.Reporting;
 using Sls.Application.Servicing;
 using Sls.Domain;
 
@@ -218,5 +219,48 @@ public class DisclosureTests(DatabaseFixture fixture)
         Assert.Contains(summary.Problems, p => p.Contains("needs a repayment disclosure template"));
         Assert.Empty(await ForAsync(c));
         Assert.All(await TermStatusesAsync(c), x => Assert.Equal(DisclosureStatuses.Pending, x));
+    }
+
+    [Fact]
+    public async Task The_disclosures_made_report_lists_the_days_disclosures_by_lender_and_reason()
+    {
+        var s = await NewLenderAsync();
+        var a = await LoadLoanAsync(s);
+        var b = await LoadLoanAsync(s);
+        await RunAsync(D(10, 7));
+        var lenderId = await fixture.AsUser(System, (_, db) => db.Lenders.Where(l => l.LenderCode == s.LenderCode).Select(l => l.LenderId).SingleAsync());
+        Task<DisclosuresMadeReport> ReportAsync(int user, DateOnly day) =>
+            fixture.AsUser(user, (sp, _) => sp.GetRequiredService<DisclosuresMadeReportService>().GetAsync(day, lenderId));
+
+        var report = await ReportAsync(System, D(10, 7));
+        var d = Assert.Single(report.Disclosures);
+        Assert.Equal((DisclosureReasons.NewLoans, DisclosurePrintStatuses.Ready, 2000m), (d.Reason, d.Status, d.Amounts.AmountFinanced));
+        Assert.Equal([a, b], d.Loans.Select(l => l.LoanId));
+        Assert.Equal(d.Amounts.TotalOfPayments, d.Loans.Sum(l => l.Amounts.TotalOfPayments));
+        Assert.Equal((5m, 1000m), (d.Loans[0].InterestRate, d.Loans[0].PrincipalBalance));
+        Assert.StartsWith("RD-", d.DocumentId);
+        var line = Assert.Single(report.Summary);
+        Assert.Equal((DisclosureReasons.NewLoans, 1, 2, 0), (line.Reason, line.Disclosures, line.Loans, line.Held));
+        Assert.Equal(d.Amounts, report.Total.Amounts);
+        Assert.Equal(0, report.StillRequested);
+        Assert.StartsWith("%PDF", global::System.Text.Encoding.ASCII.GetString(DisclosuresMadePdf.Build(report, "America/Chicago", DateTime.Now), 0, 4));
+        Assert.Equal(3, global::System.Text.Encoding.UTF8.GetString(DisclosuresMadeReportService.Csv(report))
+            .Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Length);
+
+        // A staff request waits for the next run: counted as waiting, not on any day's report until it's made.
+        await fixture.AsUser(System, (sp, _) => sp.GetRequiredService<DisclosureService>().RequestAsync(a));
+        Assert.Equal(1, (await ReportAsync(System, D(10, 7))).StillRequested);
+        Assert.Empty((await ReportAsync(System, D(10, 8))).Disclosures);
+
+        // Someone who can't see the Repayment Disclosures page can't see the report.
+        var nobody = await fixture.AsUser(System, async (_, db) =>
+        {
+            var user = new AppUser { AdLogin = $"disc-{Guid.NewGuid():N}@example.test", DisplayName = "No disclosures" };
+            user.FieldPermissions.Add(new UserFieldPermission { EntityName = nameof(Loan), FieldName = nameof(Loan.LoanNumber), Access = AccessLevels.Inquiry });
+            db.AppUsers.Add(user);
+            await db.SaveChangesAsync();
+            return user.UserId;
+        });
+        await Assert.ThrowsAsync<Sls.Application.Security.FieldPermissionException>(() => ReportAsync(nobody, D(10, 7)));
     }
 }

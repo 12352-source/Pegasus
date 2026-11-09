@@ -14,7 +14,7 @@ public class LoanDailyInterestConfiguration : IEntityTypeConfiguration<LoanDaily
         b.HasIndex(d => new { d.LoanId, d.InterestDate }).IsUnique(); // a day is never charged twice
         b.Property(d => d.PrincipalBalance).Money();
         b.Property(d => d.AnnualRate).Rate();
-        b.Property(d => d.InterestAmount).HasPrecision(19, 6);
+        b.Property(d => d.InterestAmount).HasPrecision(19, 2);
         b.Check("DaysInYear", "[DaysInYear] IN (365, 366)");
     }
 }
@@ -24,7 +24,7 @@ public class AccrualRunConfiguration : IEntityTypeConfiguration<AccrualRun>
     public void Configure(EntityTypeBuilder<AccrualRun> b)
     {
         b.HasKey(r => r.AccrualRunId);
-        b.Property(r => r.TotalInterest).HasPrecision(19, 6);
+        b.Property(r => r.TotalInterest).HasPrecision(19, 2);
         b.HasIndex(r => r.AsOfDate);
     }
 }

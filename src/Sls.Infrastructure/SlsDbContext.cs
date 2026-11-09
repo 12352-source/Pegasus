@@ -53,6 +53,8 @@ public class SlsDbContext(DbContextOptions<SlsDbContext> options) : DbContext(op
     public DbSet<BillMessage> BillMessages => Set<BillMessage>();
     public DbSet<RepaymentDisclosure> RepaymentDisclosures => Set<RepaymentDisclosure>();
     public DbSet<RepaymentDisclosureLoan> RepaymentDisclosureLoans => Set<RepaymentDisclosureLoan>();
+    public DbSet<ScraCheck> ScraChecks => Set<ScraCheck>();
+    public DbSet<ScraCheckPerson> ScraCheckPeople => Set<ScraCheckPerson>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

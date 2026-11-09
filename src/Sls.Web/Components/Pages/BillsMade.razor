@@ -1,0 +1,173 @@
+@page "/reports/bills-made"
+@using Sls.Application.Reporting
+@using Sls.Application.Servicing
+@inject BillsMadeReportService Reports
+@inject BusinessClock Business
+@inject IJSRuntime JS
+
+<PageTitle>Bills made · Pegasus</PageTitle>
+
+<div class="page-head"><h1>Bills made</h1><PageHelp Guide="bills-made" /></div>
+
+@if (!_loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!_canView)
+{
+    <p class="notice">You don't have access to the bills made report. Ask an administrator if you need it.</p>
+}
+else
+{
+    <Feedback Error="@_error" />
+    <section class="panel">
+        <form class="toolbar" @onsubmit="ShowAsync" @onsubmit:preventDefault>
+            <label>Billed date <input type="date" @bind="_day" /></label>
+            <label>Lender
+                <select @bind="_lender">
+                    <option value="">All lenders</option>
+                    @foreach (var lender in _lenders)
+                    {
+                        <option value="@lender.LenderId">@lender.LenderCode — @lender.LenderName</option>
+                    }
+                </select>
+            </label>
+            <button type="submit" class="primary">Show report</button>
+        </form>
+        <p class="hint">The bills made on one day: by the nightly billing run, or re-made by staff. The print status is today's.</p>
+    </section>
+
+    @if (_report is { } r)
+    {
+        <section class="panel wide">
+            <h2>Bills made @r.BilledDate.ToString("yyyy-MM-dd") <span class="hint">· @(r.LenderCode ?? "all lenders")</span></h2>
+            <div class="toolbar">
+                <button type="button" @onclick="PdfAsync">Download PDF</button>
+                <button type="button" @onclick="CsvAsync" disabled="@(r.Bills.Count == 0)">Bills (CSV)</button>
+            </div>
+
+            @if (r.Bills.Count == 0)
+            {
+                <p class="notice">No bills were made on this day.</p>
+            }
+            else
+            {
+                <h3>Summary</h3>
+                <table class="grid">
+                    <thead>
+                        <tr>
+                            <th scope="col">Lender</th><th scope="col">Type</th><th scope="col" class="num">Bills</th><th scope="col" class="num">Loans</th>
+                            <th scope="col" class="num">Held</th><th scope="col" class="num">Past due</th><th scope="col" class="num">Current due</th>
+                            <th scope="col" class="num">Late fees</th><th scope="col" class="num">Total due</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var s in r.Summary)
+                        {
+                            <tr><th scope="row">@s.LenderCode — @s.LenderName</th><td>@BillsMadeReportService.TypeName(s.BillType)</td>@Counts(s)</tr>
+                        }
+                        <tr class="total"><th scope="row">Total</th><td></td>@Counts(r.Total)</tr>
+                    </tbody>
+                </table>
+
+                <h3>Bills</h3>
+                <table class="grid">
+                    <thead>
+                        <tr>
+                            <th scope="col">Bill</th><th scope="col">Borrower</th><th scope="col">Type</th><th scope="col">Due</th><th scope="col">Print status</th>
+                            <th scope="col">Loan</th><th scope="col" class="num">Installment</th><th scope="col" class="num">Past due</th>
+                            <th scope="col" class="num">Current due</th><th scope="col" class="num">Late fees</th><th scope="col" class="num">Total due</th>
+                        </tr>
+                    </thead>
+                    @foreach (var b in r.Bills)
+                    {
+                        <tbody>
+                            <tr class="total">
+                                <th scope="rowgroup">@b.BillingStatementId <span class="hint">@b.LenderCode</span></th>
+                                <td>@b.BorrowerName <span class="hint">@b.AccountNumber</span>
+                                    @if (b.BillingGroupId is { } groupId)
+                                    {
+                                        <span class="hint">&nbsp;· group <a href="billing-groups/@groupId">@groupId</a></span>
+                                    }
+                                </td>
+                                <td>@BillsMadeReportService.TypeName(b.BillType)</td>
+                                <td class="nowrap">@b.DueDate.ToString("yyyy-MM-dd")</td>
+                                <td>@b.PrintStatus
+                                    @if (b.HeldReason is { } why)
+                                    {
+                                        <span class="warn">@why</span>
+                                    }
+                                    @if (b.ReplacesBillingStatementId is { } old)
+                                    {
+                                        <span class="hint">re-made, replaces bill @old</span>
+                                    }
+                                </td>
+                                <td>All</td><td></td>@Amounts(b.Amounts)
+                            </tr>
+                            @foreach (var l in b.Loans)
+                            {
+                                <tr>
+                                    <td></td><td></td><td></td><td></td><td></td>
+                                    <td><a href="billing-statements?loan=@l.LoanNumber">@l.LoanNumber</a></td>
+                                    <td class="num">@Money(l.Installment)</td>@Amounts(l.Amounts)
+                                </tr>
+                            }
+                        </tbody>
+                    }
+                </table>
+            }
+        </section>
+    }
+}
+
+@code {
+    private bool _loaded, _canView;
+    private string? _error;
+    private List<LenderChoice> _lenders = [];
+    private DateOnly? _day;
+    private string _lender = "";
+    private BillsMadeReport? _report;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canView = await Reports.CanViewAsync();
+        if (_canView)
+        {
+            _lenders = await Reports.LendersAsync();
+            _day = await Reports.LatestBilledDateAsync() ?? Business.Today;
+        }
+        _loaded = true;
+    }
+
+    private async Task ShowAsync()
+    {
+        _error = null;
+        _report = null;
+        if (_day is not { } day)
+        {
+            _error = "Choose a billed date.";
+            return;
+        }
+        _report = await Reports.GetAsync(day, int.TryParse(_lender, out var id) ? id : null);
+    }
+
+    private Task PdfAsync() => SaveAsync(".pdf", "application/pdf", BillsMadePdf.Build(_report!, Business.ZoneId, Business.Now));
+
+    private Task CsvAsync() => SaveAsync(".csv", "text/csv", BillsMadeReportService.Csv(_report!));
+
+    private async Task SaveAsync(string extension, string contentType, byte[] content)
+    {
+        var r = _report!;
+        var fileName = $"bills-made-{r.BilledDate:yyyy-MM-dd}-{r.LenderCode ?? "all"}{extension}";
+        using var stream = new DotNetStreamReference(new MemoryStream(content));
+        await JS.InvokeVoidAsync("slsDownload", fileName, contentType, stream);
+    }
+
+    private static RenderFragment Counts(BillsMadeSummaryLine s) =>
+        @<text><td class="num">@s.Bills</td><td class="num">@s.Loans</td><td class="num">@s.Held</td>@Amounts(s.Amounts)</text>;
+
+    private static RenderFragment Amounts(BillAmounts a) =>
+        @<text><td class="num">@Money(a.PastDue)</td><td class="num">@Money(a.CurrentDue)</td><td class="num">@Money(a.LateFees)</td><td class="num">@Money(a.TotalDue)</td></text>;
+
+    private static string Money(decimal value) => value.ToString("#,##0.00");
+}

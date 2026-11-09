@@ -16,7 +16,7 @@ public class LoanTransactionConfiguration : IEntityTypeConfiguration<LoanTransac
         b.Property(t => t.TransactionType).Code(10);
         b.CheckIn(nameof(LoanTransaction.TransactionType), TransactionTypes.All);
         b.Property(t => t.PrincipalChange).Money();
-        b.Property(t => t.InterestChange).HasPrecision(19, 6);
+        b.Property(t => t.InterestChange).HasPrecision(19, 2);
         b.Property(t => t.LateFeeChange).Money();
         b.Property(t => t.Note).HasMaxLength(200);
         b.HasIndex(t => t.LoanId);
@@ -31,7 +31,7 @@ public class LoanBalanceSnapshotConfiguration : IEntityTypeConfiguration<LoanBal
         b.HasOne<Loan>().WithMany().HasForeignKey(s => s.LoanId);
         b.HasOne<Lender>().WithMany().HasForeignKey(s => s.LenderId);
         b.Property(s => s.PrincipalBalance).Money();
-        b.Property(s => s.InterestBalance).HasPrecision(19, 6);
+        b.Property(s => s.InterestBalance).HasPrecision(19, 2);
         b.Property(s => s.LateFeeBalance).Money();
         b.HasIndex(s => new { s.BusinessDate, s.LenderId }); // the per-lender report
     }
@@ -61,9 +61,9 @@ public class CashNonCashAdviceConfiguration : IEntityTypeConfiguration<CashNonCa
         b.CheckIn(nameof(CashNonCashAdvice.AdviceType), AdviceTypes.All);
         b.Property(a => a.Status).Code(10);
         b.CheckIn(nameof(CashNonCashAdvice.Status), AdviceStatuses.All);
-        b.Property(a => a.BalanceChange).HasPrecision(19, 6);
-        b.Property(a => a.TransactionTotal).HasPrecision(19, 6);
-        b.Property(a => a.Difference).HasPrecision(19, 6);
+        b.Property(a => a.BalanceChange).HasPrecision(19, 2);
+        b.Property(a => a.TransactionTotal).HasPrecision(19, 2);
+        b.Property(a => a.Difference).HasPrecision(19, 2);
         b.Property(a => a.ReviewNote).HasMaxLength(1000);
         b.HasIndex(a => a.Status); // the Home page's open advice warning
     }

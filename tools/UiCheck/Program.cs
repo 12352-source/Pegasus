@@ -138,6 +138,23 @@ switch (args[0])
             Console.WriteLine($"  bill {m.BillingStatementId} {m.AccountNumber} group {m.BillingGroupId} loans {string.Join(",", m.LoanNumbers)} due {m.DueDate} total {m.TotalDue} {m.PrintStatus}");
         break;
     }
+    case "scra": // a SCRA check for the sample borrower, and a made-up DMDC return saying they're on active duty (SCRA Checks page)
+    {
+        await using var sp = Services();
+        await using var scope = sp.CreateAsyncScope();
+        var scra = scope.ServiceProvider.GetRequiredService<Sls.Application.Scra.ScraCheckService>();
+        var made = await scra.MakeAsync();
+        var file = await scra.RequestFileAsync(made.ScraCheckId, 1);
+        // Echo each request line back as DMDC would: on active duty since 2026-10-15 (after the sample loans opened), made-up certificate.
+        var returned = System.Text.Encoding.ASCII.GetString(file.Content).Split("\r\n", StringSplitOptions.RemoveEmptyEntries)
+            .Where(l => l != ScraFiles.EndOfFile)
+            .Select(l => l[..99] + " YNN" + "00000000" + "1" + "9" + DateTime.Today.ToString("yyyyMMdd") + "20261015" + "00000000" + "00000000"
+                + "AR" + "  " + l[99..119] + "SAMPLE000000001")
+            .Append(ScraFiles.EndOfFile);
+        var loaded = await scra.LoadReturnAsync(made.ScraCheckId, new MemoryStream(System.Text.Encoding.ASCII.GetBytes(string.Join("\r\n", returned))));
+        Console.WriteLine($"SCRA check {made.ScraCheckId}: {made.PersonCount} sent, {loaded.Saved} returned, {loaded.Military} military");
+        break;
+    }
     case "look": // look <path> <file.png>: a full-page picture of one page, for checking it by eye
     {
         using var pw = await Playwright.CreateAsync();

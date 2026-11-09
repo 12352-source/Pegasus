@@ -56,6 +56,13 @@ The **Account number** can't be changed.
 
 While a claim is **Claimed** or **Confirmed**, a warning shows next to the person's name here and on the Loans page.
 
+## The Department of Defense SCRA check
+
+If the borrower was in a SCRA check, the **Details** tab shows the latest answer under **Department of Defense
+SCRA check**: **Military**, **No record of service**, **Unknown** or **Error**, with the check number and the date
+asked about. For **Military** it also shows the active duty dates, any future call-up and DMDC's certificate ID.
+This doesn't start the SCRA benefit: that starts when the servicemember asks. See the **SCRA Checks** guide.
+
 ## How to add or change an address or phone
 
 1. Open the **Addresses** tab and click **Add an address**, or the **Phones** tab and click **Add a phone**.

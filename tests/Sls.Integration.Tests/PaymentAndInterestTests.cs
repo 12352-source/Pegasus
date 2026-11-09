@@ -165,9 +165,9 @@ public class PaymentAndInterestTests(DatabaseFixture fixture)
         var loan = await GetLoanAsync(loanId);
         Assert.Equal((9_931m, 0m, 31m, D(9, 1), D(8, 1)), (loan.PrincipalBalance, loan.InterestAccrued, loan.InterestPaid, loan.NextPaymentDueDate, loan.DateLastPaid));
 
-        // Aug 1's interest is charged on the new balance (Q-61): 9,931 × 3.65% ÷ 365 = 0.9931.
+        // Aug 1's interest is charged on the new balance (Q-61): 9,931 × 3.65% ÷ 365 = 0.9931, so $0.99 (Q-29).
         await AccrueAsync(D(8, 1));
-        Assert.Equal(0.9931m, (await GetLoanAsync(loanId)).InterestAccrued);
+        Assert.Equal(0.99m, (await GetLoanAsync(loanId)).InterestAccrued);
         Assert.True(paymentId > 0);
     }
 
@@ -195,12 +195,12 @@ public class PaymentAndInterestTests(DatabaseFixture fixture)
         var p = Assert.Single(await PaymentsAsync(loanId));
         Assert.Equal((31m, 69m), (p.InterestAmount, p.PrincipalAmount)); // interest through Jul 31
         var loan = await GetLoanAsync(loanId);
-        // Aug 1–10 recharged on 9,931 at the original 3.65%: 10 × 0.9931.
-        Assert.Equal((9_931m, 9.931m, D(8, 10)), (loan.PrincipalBalance, loan.InterestAccrued, loan.LastAccrualDate));
+        // Aug 1–10 recharged on 9,931 at the original 3.65%: 10 × $0.99 (0.9931 rounded to the cent).
+        Assert.Equal((9_931m, 9.90m, D(8, 10)), (loan.PrincipalBalance, loan.InterestAccrued, loan.LastAccrualDate));
         var august = await fixture.AsUser(System, (_, db) => db.LoanDailyInterest.AsNoTracking()
             .Where(d => d.LoanId == loanId && d.InterestDate >= D(8, 1)).ToListAsync());
         Assert.Equal(10, august.Count);
-        Assert.All(august, d => Assert.Equal((9_931m, 3.65m, 0.9931m), (d.PrincipalBalance, d.AnnualRate, d.InterestAmount)));
+        Assert.All(august, d => Assert.Equal((9_931m, 3.65m, 0.99m), (d.PrincipalBalance, d.AnnualRate, d.InterestAmount)));
     }
 
     [Fact]

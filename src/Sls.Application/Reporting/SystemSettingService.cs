@@ -19,6 +19,8 @@ public sealed record SettingView(SettingDefinition Definition, string Value, boo
 public class SystemSettingService(IDbContextFactory<SlsDbContext> dbFactory, IFieldPermissionService permissions)
 {
     public const string BusinessDayCutoff = "BusinessDayCutoff";
+    public const string ScraPaidOffDays = "ScraPaidOffDays";
+    public const string ScraMaxRecordsPerFile = "ScraMaxRecordsPerFile";
 
     public static readonly IReadOnlyList<SettingDefinition> Definitions =
     [
@@ -26,7 +28,21 @@ public class SystemSettingService(IDbContextFactory<SlsDbContext> dbFactory, IFi
             "When the business day ends, as a 24-hour time (HH:mm) in the business time zone. Each day starts at the previous "
             + "day's cutoff; anything posted after it counts for the next business day. 00:00 is midnight.",
             "00:00", v => TryParseTime(v, out _) ? null : "Enter a 24-hour time like 17:00."),
+        new(ScraPaidOffDays, "SCRA check: days after payoff",
+            "How many days after a loan is paid off its borrower is still sent in the SCRA request file to the Department of Defense "
+            + "(Q-105; HELMS SCRACERT_0BALDAYS). Borrowers with an active loan are always sent.",
+            "365", v => WholeNumber(v, 0, 3650)),
+        new(ScraMaxRecordsPerFile, "SCRA check: records per file",
+            "The most borrowers in one SCRA request file; more make more files (Q-105; HELMS SCRACERT_RECCOUNT).",
+            "250000", v => WholeNumber(v, 1, 1_000_000)),
     ];
+
+    private static string? WholeNumber(string value, int min, int max) =>
+        int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n >= min && n <= max
+            ? null : $"Enter a whole number from {min:N0} to {max:N0}.";
+
+    public async Task<int> IntAsync(string key, CancellationToken ct = default) =>
+        int.Parse(await GetAsync(key, ct), CultureInfo.InvariantCulture);
 
     public static bool TryParseTime(string value, out TimeOnly time) =>
         TimeOnly.TryParseExact(value.Trim(), "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out time);

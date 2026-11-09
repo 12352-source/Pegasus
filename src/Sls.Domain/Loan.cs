@@ -30,7 +30,7 @@ public class Loan : AuditableEntity
     public Guid? VariableRateScheduleId { get; set; }
     public VariableRateSchedule? VariableRateSchedule { get; set; }
 
-    [NotAudited] public decimal InterestAccrued { get; set; }   // 6 decimals; explained by LoanDailyInterest rows (Q-60)
+    [NotAudited] public decimal InterestAccrued { get; set; }   // in cents; explained by LoanDailyInterest rows (Q-60, Q-29)
     public decimal InterestPaid { get; set; }
     [NotAudited] public DateOnly? LastAccrualDate { get; set; }
     public DateOnly? DateLastPaid { get; set; }

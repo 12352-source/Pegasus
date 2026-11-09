@@ -287,7 +287,7 @@ are saved together, so ending the current rate and adding the next one is a sing
 | `RateType` | char(1) | ✔ | `F` / `V`. ✅ Copied from the program when the loan is loaded (Q-58) |
 | `CurrentInterestRate` | decimal(9,6) | ✔ | Effective rate after any ACH discount (Q-13: loans load on paper billing; the discount starts when the borrower signs up for ACH). ✅ At load: the program's fixed rate, or its schedule's rate on the interest start date (Q-58) |
 | `VariableRateScheduleId` | uniqueidentifier FK | | Required when `RateType = V`. ✅ Copied from the program at load and kept: a later change to the program affects new loans only (Q-58) |
-| `InterestAccrued` | decimal(19,6) | ✔ | Unpaid accrued interest. ✅ Kept to 6 decimals. Rounded to cents only when a payment is applied |
+| `InterestAccrued` | decimal(19,2) | ✔ | Unpaid accrued interest. ✅ In cents: the sum of the rounded daily interest (Q-29) |
 | `InterestPaid` | decimal(19,2) | ✔ | Total interest paid to date |
 | `LastAccrualDate` | date | | ✅ The last day interest was accrued through |
 | `DateLastPaid` | date | | |
@@ -882,7 +882,7 @@ job, and by payment posting when it brings interest up to the payment date. Neve
 | `PrincipalBalance` | decimal(19,2) | ✔ | The balance interest was charged on |
 | `AnnualRate` | decimal(9,6) | ✔ | That day's rate: fixed, or the schedule's rate that day, minus any ACH discount |
 | `DaysInYear` | smallint | ✔ | 365, or 366 in a leap year (actual/actual) |
-| `InterestAmount` | decimal(19,6) | ✔ | `PrincipalBalance × AnnualRate ÷ 100 ÷ DaysInYear`, kept to 6 decimals |
+| `InterestAmount` | decimal(19,2) | ✔ | `PrincipalBalance × AnnualRate ÷ 100 ÷ DaysInYear`, rounded to the cent, half up (Q-29) |
 | `AccrualRunId` | int FK | | The nightly run that wrote it; empty when payment posting wrote it |
 
 The loan's `InterestAccrued` and `LastAccrualDate` move with these rows. Those routine updates are **not**
@@ -897,7 +897,7 @@ add about two rows per loan per day.
 | `AsOfDate` | date | ✔ | Interest is brought up to and including this date |
 | `StartedAtUtc` / `CompletedAtUtc` | datetime2 | ✔ / | `CompletedAtUtc` empty if the run stopped partway |
 | `LoanCount`, `FailedCount` | int | ✔ | |
-| `TotalInterest` | decimal(19,6) | ✔ | |
+| `TotalInterest` | decimal(19,2) | ✔ | |
 
 ---
 
@@ -914,7 +914,7 @@ against it every day.
 | `LoanId` | int FK | ✔ | |
 | `TransactionType` | varchar(10) | ✔ | See below |
 | `PrincipalChange` | decimal(19,2) | ✔ | Change to what the borrower owes: + increases it, − reduces it |
-| `InterestChange` | decimal(19,6) | ✔ | Same sign rule. 6 decimals, like `InterestAccrued` |
+| `InterestChange` | decimal(19,2) | ✔ | Same sign rule |
 | `LateFeeChange` | decimal(19,2) | ✔ | Same sign rule, on `LateFeeAssessed − LateFeePaid` |
 | `EffectiveDate` | date | ✔ | The day it counts for (a backdated payment's date, an interest day) |
 | `PaymentId` | int FK | | For `PAYMENT`, `REVERSAL` and `RECALC` rows caused by a payment |
@@ -945,7 +945,7 @@ Each loan's balances at the end of each business day, taken by the end-of-day jo
 | `BusinessDate` | date | ✔ | PK with `LoanId` |
 | `LoanId` | int FK | ✔ | |
 | `PrincipalBalance` | decimal(19,2) | ✔ | |
-| `InterestBalance` | decimal(19,6) | ✔ | The loan's `InterestAccrued` (unpaid interest) |
+| `InterestBalance` | decimal(19,2) | ✔ | The loan's `InterestAccrued` (unpaid interest) |
 | `LateFeeBalance` | decimal(19,2) | ✔ | `LateFeeAssessed − LateFeePaid` |
 | `LenderId` | int FK | ✔ | Copied so the per-lender report needs no joins |
 | `LastLoanTransactionId` | bigint | ✔ | This loan's latest journal row the balances include; the next day's check starts after it. Kept per loan because two loans' saves can finish out of row-number order, but one loan's can't (its row version makes an overlapping save fail) |
@@ -974,9 +974,9 @@ Each loan's balances at the end of each business day, taken by the end-of-day jo
 | `LoanId`, `LenderId` | int FK | ✔ | |
 | `Balance` | varchar(10) | ✔ | `PRINCIPAL`, `INTEREST` or `LATEFEE` |
 | `AdviceType` | varchar(20) | ✔ | `NO_TRANSACTION`, `NO_BALANCE_CHANGE`, `AMOUNT_DIFFERS` |
-| `BalanceChange` | decimal(19,6) | ✔ | Today's snapshot − yesterday's |
-| `TransactionTotal` | decimal(19,6) | ✔ | Sum of the day's journal rows |
-| `Difference` | decimal(19,6) | ✔ | `BalanceChange − TransactionTotal` |
+| `BalanceChange` | decimal(19,2) | ✔ | Today's snapshot − yesterday's |
+| `TransactionTotal` | decimal(19,2) | ✔ | Sum of the day's journal rows |
+| `Difference` | decimal(19,2) | ✔ | `BalanceChange − TransactionTotal` |
 | `Status` | varchar(10) | ✔ | ✅ `OPEN` or `REVIEWED` |
 | `ReviewNote` | nvarchar(1000) | | ✅ Required to mark it reviewed: what caused it |
 | `ReviewedByUserId` / `ReviewedAtUtc` | int FK / datetime2 | | ✅ |
@@ -1056,6 +1056,128 @@ Unique on (`LoanId`, `ReportingMonth`).
 | `CreatedAtUtc` | datetime2 | |
 | `RecordCount` | int | |
 | `Status` | varchar(10) | `BUILT`, `SENT`, `ACCEPTED`, `REJECTED` |
+
+---
+
+## SCRA check with the Department of Defense ✅ (Q-105, R-58 – R-60)
+
+Like HELMS's SCRACERT and SCRARETURN jobs (programs SLBSRREQ, SLBSRQSP and SLBSRRET). Pegasus makes a
+**request file** of borrowers; staff upload it to the DoD's SCRA website (Defense Manpower Data Center, DMDC),
+download the **return file** DMDC sends back, and load it into Pegasus. Each borrower's result is **saved on
+the person** and shown on the People page, and the active duty matches are listed on a report. A match
+**doesn't start the SCRA benefit**: that still happens when the servicemember asks (Q-92). The saved DMDC
+certificate ID can be the proof staff record for that request (Q-93 (c)).
+
+**Who is sent:** every person who is the **borrower** (Q-92: only the borrower qualifies) on at least one loan
+that is `ACTIVE`, or that was **paid off** within the last `ScraPaidOffDays` days (a setting, like HELMS's
+SCRACERT_0BALDAYS). One record per person, however many loans. A person with no SSN on file can't be sent and
+is listed as a problem.
+
+**Status date:** each record asks DMDC for the borrower's status **as of the day the file is made** (Q-105). The
+return also gives the active duty start and end dates, so staff can see whether service began after the loan
+opened (Q-92).
+
+**When:** on request, from the **SCRA Checks** page. Sending and receiving the files is done by staff on the
+DMDC website: Pegasus doesn't connect to it.
+
+### Request file
+
+Fixed-width text, one 119-character record per line (CRLF), as HELMS's copybook SLCFSRQ3. A file holds at most
+`ScraMaxRecordsPerFile` records (a setting, like HELMS's SCRACERT_RECCOUNT); more people make more files,
+numbered 1, 2, 3... Each file ends with a line `EOF`, as HELMS's split program wrote.
+
+| Positions | Field | Value |
+|-----------|-------|-------|
+| 1–9 | SSN | 9 digits |
+| 10–17 | Date of birth | `CCYYMMDD`; spaces if not on file |
+| 18–43 | Last name | 26 characters |
+| 44–63 | First name | 20 characters |
+| 64–91 | Customer record ID | 28 characters: Pegasus's key for matching the return back, `SCRA` + the check number (6 digits) + `-` + account number, e.g. `SCRA000012-0000000018`. No SSN |
+| 92–99 | Active duty status date | `CCYYMMDD`: the day the file was made |
+| 100–119 | Middle name | 20 characters: the middle initial |
+
+Names are upper case, with letters other than A–Z changed to their plain form (É → E) and anything but letters,
+spaces, hyphens and apostrophes removed.
+
+**The file holds full SSNs, so it's never saved.** Pegasus saves who is in each check; the file is built from
+the encrypted SSNs each time it's downloaded, until the return is loaded. Each download writes a "viewed SSN"
+row to the audit log for every person in it.
+
+### Return file
+
+Fixed-width text, one record per line, as HELMS's copybook SLCFSRT3. Lines starting `EOF` are skipped. The
+return file isn't saved either (it holds SSNs).
+
+| Positions | Field | Saved as |
+|-----------|-------|----------|
+| 1–9 | SSN | Checked against the person's SSN (by its one-way hash), not saved |
+| 10–17, 18–43, 44–63 | Date of birth, last name, first name | Not saved (already on the person) |
+| 64–91 | Customer record ID | Finds the person in the check |
+| 92–99 | Active duty status date | |
+| 101 | On active duty on the status date | `ActiveDuty`: `Y`, `N`, or `Z` (DMDC can't tell) |
+| 102 | Left active duty within 367 days before it | `LeftActiveDuty` |
+| 103 | Notified of a future call-up to active duty | `FutureCallUp` |
+| 104–111 | Active duty end date | `ActiveDutyEndDate` |
+| 112 | Match code | `MatchCode` |
+| 113 | Error code (`9` = no error) | `ErrorCode` |
+| 114–121 | Match date | `MatchedOn` |
+| 122–129 | Active duty start date | `ActiveDutyStartDate` |
+| 130–137, 138–145 | Future call-up start and end dates | `CallUpStartDate`, `CallUpEndDate` |
+| 146–147, 148–149 | Service component; call-up service component | `ServiceComponent`, `CallUpServiceComponent` |
+| 150–169 | Middle name | Not saved |
+| 170–184 | Certificate ID | `CertificateId` |
+
+Dates of all zeros or spaces are saved as empty. Each record's **outcome**, as HELMS's report decided it:
+
+| Outcome | When |
+|---------|------|
+| `ERROR` | The error code isn't `9` |
+| `MILITARY` | Any of positions 101–103 is `Y` |
+| `NONE` | Positions 101–103 are `NNN` or `ZZZ` |
+| `UNKNOWN` | Anything else |
+
+A record whose customer record ID isn't in the check, or whose SSN doesn't match that person, isn't saved and is
+listed as a problem (HELMS: "BORROWER NOT FOUND"). A return can come back in several files; each is loaded on
+its own. A person already returned in that check isn't changed again.
+
+### ScraCheck
+
+One request: who was sent, and what came back.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `ScraCheckId` | int identity PK | ✔ | The check number in each customer record ID |
+| `StatusDate` | date | ✔ | The active duty status date asked about: the day it was made |
+| `PersonCount` | int | ✔ | |
+| `FileCount` | int | ✔ | |
+| `Status` | varchar(10) | ✔ | `MADE` (files can be downloaded), `RETURNED` (at least one return file loaded; no more downloads) |
+| `LastReturnLoadedAtUtc` | datetime2 | | |
+
+### ScraCheckPerson
+
+One row per person in a check, with DMDC's answer once the return is loaded.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `ScraCheckPersonId` | int identity PK | ✔ | |
+| `ScraCheckId` | int FK | ✔ | |
+| `PersonId` | int FK | ✔ | Unique with `ScraCheckId` |
+| `FileNumber` | smallint | ✔ | Which request file the person is in |
+| `CustomerRecordId` | varchar(28) | ✔ | Unique |
+| `Outcome` | varchar(10) | | Empty until returned: `MILITARY`, `NONE`, `UNKNOWN`, `ERROR` |
+| `ReturnedAtUtc` | datetime2 | | |
+| `ActiveDuty`, `LeftActiveDuty`, `FutureCallUp` | char(1) | | `Y`, `N` or `Z`, as returned |
+| `ActiveDutyStartDate`, `ActiveDutyEndDate` | date | | |
+| `CallUpStartDate`, `CallUpEndDate` | date | | |
+| `ServiceComponent`, `CallUpServiceComponent` | varchar(2) | | As returned |
+| `MatchCode`, `ErrorCode` | char(1) | | As returned |
+| `MatchedOn` | date | | |
+| `CertificateId` | varchar(15) | | DMDC's certificate, for the proof of service |
+
+*Assumed, confirm (2026-11-09):* `ScraPaidOffDays` 365 and `ScraMaxRecordsPerFile` 250,000 to start (HELMS's
+values weren't given); upload and download are manual on the DMDC website; the request file ends with `EOF` as
+HELMS's did; the meaning of each match and error code is shown as DMDC sends it, until we have DMDC's current
+file guide.
 
 ---
 

@@ -255,7 +255,7 @@ internal sealed class LoanLedger
     /// <summary>The annual rate charged on <paramref name="day"/>: the fixed rate, or the schedule's rate less any ACH discount.</summary>
     public decimal RateOn(DateOnly day) => RateFor(day);
 
-    /// <summary>One day's interest on today's principal at <paramref name="day"/>'s rate (Q-101's "daily interest"), 6 decimals.</summary>
+    /// <summary>One day's interest on today's principal at <paramref name="day"/>'s rate (Q-101's "daily interest"), to the cent.</summary>
     public decimal DailyInterestOn(DateOnly day) =>
         Loan.PrincipalBalance > 0 ? InterestMath.DailyInterest(Loan.PrincipalBalance, RateFor(day), day) : 0m;
 

@@ -25,7 +25,7 @@ Instead it relies on two new records that are only ever added to, never changed:
    come from comparing each recalculated row before and after, not from the loan's balances, so the check
    below stays independent.
 2. **The daily balance snapshot** (`LoanBalanceSnapshot`, see 02). At the end of each business day, each
-   loan's principal, interest (to 6 decimals) and late fee balance.
+   loan's principal, interest and late fee balance.
 
 ### The business day
 
@@ -57,7 +57,7 @@ counts for the business day in which that job ran.
 | `AMOUNT_DIFFERS` | There are transactions and the balance changed, but by a different amount |
 
 Transactions that net to zero on their own (for example a payment and its reversal on the same day) are fine.
-Amounts are compared exactly: to the cent for principal and fees, to 6 decimals for interest.
+Amounts are compared exactly, to the cent.
 
 4. Records the run (`CashNonCashRun`) with its counts. The run, snapshots and advices are saved together or
    not at all. If the job fails or doesn't run, the report for that day says so instead of showing an empty,
@@ -72,6 +72,10 @@ A backdated payment or reversal changes interest and payment splits on **past** 
 report for the day it was **posted**, as `RECALC` transactions with their effective dates shown. A past day's
 report never changes. Any past business day's report can be viewed again.
 
+**Exception (2026-11-09, Q-29):** when interest changed to whole cents, the stored interest on every past
+snapshot and journal row was rounded one by one, so reports for days checked before then can be a few cents
+apart without an advice. The report says so on those days. This only affects development data.
+
 ### The report (per lender, per business day)
 
 1. **Summary:** opening balances, then the day's activity by transaction type, then closing balances, for
@@ -82,7 +86,24 @@ report never changes. Any past business day's report can be viewed again.
      adjustments.
 2. **Advices:** each one with the loan number, borrower account number, which balance, the balance change,
    the transaction total and the difference. Each links to the loan.
-3. Downloads: **PDF** of the whole report; **CSV** of the advices and of the day's transactions.
+3. **Loan detail** ✅ (asked for 2026-11-09): for each loan, its opening balances, each of the day's transactions
+   (type, source, effective date, principal, interest, late fees), and its closing balances. A loan with an
+   advice is marked. The nightly interest job writes a transaction for every active loan every day, so
+   staff choose which loans to list:
+   - **Loans with cash activity** (payments and reversals), the default: the ones to match to the deposit
+     and the ACH file
+   - **Loans with advices**
+   - **Every loan that changed**
+
+   A loan "changed" if it has a transaction that day, its balances differ from the day before, or it has an
+   advice. The screen lists the first 200 loans; the PDF lists every loan in the chosen view. The baseline run
+   has no loan detail.
+4. Downloads: **PDF** of the whole report (with the loan detail as chosen); **CSV** of the advices, of the
+   day's transactions, and of the **loan detail** (one row per loan that changed, whatever the view: opening,
+   cash, non-cash and closing for each balance, and whether it has an advice).
+
+*Assumed, confirm (2026-11-09):* the default view is loans with cash activity; the loan detail CSV always
+holds every loan that changed.
 
 ### Reviewing advices ✅ (approved 2026-11-04)
 
@@ -102,6 +123,72 @@ Advice* and *Loan Transaction*:
 
 The report shows every lender. Restricting someone to certain lenders isn't part of the permission system
 yet.
+
+## Bills made ✅ (asked for 2026-11-09)
+
+The bills made on one day (their **billed date**), for every lender or one. Bills made by the nightly billing
+run and bills re-made by staff that day are both on it (see 02, "BillingStatement").
+
+1. **Summary:** for each lender and bill type (ACH, paper): the number of bills and loans, how many are held,
+   and the totals of past due, current due, late fees and total due. Then a total for the day.
+2. **Bills:** each bill with its number, borrower account and name, billing group, type, due date, print
+   status (with the held reason) and, for a re-made bill, the bill it replaced. Under it, each loan on the bill
+   with its loan number, installment, past due, current due, late fees and total due. Each loan number links to
+   its bills on the Billing Statements page.
+3. Downloads: **PDF** of the whole report; **CSV** with one row per loan on a bill.
+
+The page starts on the most recent day bills were made. The print status shown is today's (a bill made that
+day may since have been printed, mailed or replaced).
+
+**Permissions:** anyone who can see the Billing Statements page (its *Billing Statement* fields) can see this
+report. Names and account numbers are shown; nothing masked is on it.
+
+*Assumed, confirm (2026-11-09):* the report uses the Billing Statements permission rather than one of its own.
+Bills the run **couldn't** make (for example a lender without a bill template) are listed by the billing job
+when it runs, but aren't saved, so they aren't on this report yet.
+
+## Disclosures made ✅ (asked for 2026-11-09, R-61)
+
+The Loan Repayment Disclosures made on one day (their **disclosure date**) by the nightly letter run, for every
+lender or one (see 02, "RepaymentDisclosure"). New loans, changed terms and staff requests are all on it. A
+staff request is on the report for the day the run **made** it, not the day it was asked for.
+
+1. **Summary:** for each lender and reason (new loans, changed terms, staff request): the number of
+   disclosures and loans, how many are held, and the totals of amount financed, finance charge and total of
+   payments. Then a total for the day.
+2. **Disclosures:** each one with its document ID (as printed, `RD-00000012`), borrower account and name,
+   billing group, reason, print status (with the held reason), number of payments and first payment date, and
+   its APR and Truth in Lending figures. Under it, each loan with its loan number, interest rate, principal,
+   interest and fees, APR, amount financed, finance charge and total of payments. Each loan number links to its
+   disclosures on the Repayment Disclosures page.
+3. How many staff requests are **still waiting** for the next run (any day), with a link to them.
+4. Downloads: **PDF** of the whole report; **CSV** with one row per loan on a disclosure.
+
+The page starts on the most recent day disclosures were made. The print status shown is today's.
+
+**Permissions:** anyone who can see the Repayment Disclosures page (its *Repayment Disclosure* fields) can see
+this report. Names and account numbers are shown; nothing masked is on it.
+
+*Assumed, confirm (2026-11-09):* the report uses the Repayment Disclosures permission rather than one of its
+own. Disclosures the run **couldn't** make (for example a lender without a disclosure template) are listed by
+the letters job when it runs, but aren't saved, so they aren't on this report; their loans stay waiting and the
+next run tries again.
+
+## ACH debits extracted (planned: built with the ACH file, Q-72, Q-75)
+
+The ACH debit file isn't built yet. When it is, it gets a report for each day's files, one per lender:
+
+1. **Summary** per file: effective entry date, number of debits and prenotes, total debited, and the file's
+   control totals (entry count, entry hash, total debit) so it can be matched to what the bank confirms.
+2. **Debits:** each entry with the loan number (or billing group and its loan numbers, with each loan's share),
+   borrower account and name, routing number, the **last 4 digits only** of the bank account, amount and
+   effective entry date. Prenotes listed separately.
+3. **Not debited:** loans on ACH that were due a debit but weren't in the file, with the reason (for
+   example, waiting for the prenote).
+4. Downloads: PDF and CSV, as for the other reports.
+
+Which loans are "due a debit", and whether the payment posts when the file is made or on its effective date
+(Q-75), are decided with the ACH file.
 
 ## Other reports this makes possible (not yet specified)
 

@@ -8,6 +8,8 @@
 @inject AuditHistoryService History
 @inject PersonNoteService NoteData
 @inject BusinessClock Business
+@inject ScraCheckService Scra
+@using Sls.Application.Scra
 
 <PageTitle>People · Pegasus</PageTitle>
 
@@ -202,6 +204,36 @@ else
                             }
                         }
                     </CascadingValue>
+
+                    @if (_scra is { } scra)
+                    {
+                        var s = scra.Result;
+                        <h3>Department of Defense SCRA check</h3>
+                        <p>
+                            <strong>@ScraCheckService.OutcomeName(s.Outcome)</strong>
+                            <span class="hint">· check <a href="scra-checks">@scra.ScraCheckId</a>, status on @scra.StatusDate.ToString("yyyy-MM-dd")</span>
+                        </p>
+                        @if (s.Outcome == ScraOutcomes.Military)
+                        {
+                            <p>
+                                @(s.ActiveDuty == "Y" ? "On active duty on that date." : s.LeftActiveDuty == "Y" ? "Left active duty within 367 days before that date." : "")
+                                @(s.FutureCallUp == "Y" ? " Notified of a future call-up." : "")
+                                @if (Span("Active duty", s.ActiveDutyStartDate, s.ActiveDutyEndDate) is { } duty)
+                                {
+                                    <span> @duty</span>
+                                }
+                                @if (Span("Call-up", s.CallUpStartDate, s.CallUpEndDate) is { } callUp)
+                                {
+                                    <span> @callUp</span>
+                                }
+                                @if (s.CertificateId is { } cert)
+                                {
+                                    <span> DMDC certificate @cert.</span>
+                                }
+                            </p>
+                            <p class="hint">This doesn't start the SCRA benefit. It starts when the servicemember asks.</p>
+                        }
+                    }
 
                     <div class="actions">
                         @if (_access.CanSave)
@@ -473,6 +505,16 @@ else
     private List<PersonLoan>? _loans;
     private Dictionary<int, bool> _affected = []; // identity theft, by LoanPartyId
     private string _savedTheftStatus = IdentityTheftStatuses.None;
+    private ScraPersonResult? _scra;
+
+    /// <summary>"Active duty since 2026-10-15." / "Active duty 2024-03-01 to 2026-01-31." / nothing.</summary>
+    private static string? Span(string what, DateOnly? from, DateOnly? to) => (from, to) switch
+    {
+        (null, null) => null,
+        ({ } f, null) => $"{what} since {f:yyyy-MM-dd}.",
+        (null, { } t) => $"{what} until {t:yyyy-MM-dd}.",
+        ({ } f, { } t) => $"{what} {f:yyyy-MM-dd} to {t:yyyy-MM-dd}.",
+    };
     private string? _deciderName;
     private List<NoteLine>? _notes;
     private string? _newNote;
@@ -519,6 +561,7 @@ else
         _clearSsn = _clearLicense = false;
         _savedTheftStatus = _person.IdentityTheftStatus;
         _deciderName = _person.IdentityTheftDecidedByUserId is { } decider ? await PersonData.UserNameAsync(decider) : null;
+        _scra = await Scra.LatestForPersonAsync(personId);
         _loans = null;
         _notes = null;
         _newNote = null;

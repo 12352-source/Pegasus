@@ -73,9 +73,8 @@ Every loan's piece is reversed together. On a single loan's list, a piece shows 
 
 ## Good to know
 
-- **Interest accrued** is shown in dollars and cents. Pegasus keeps it to a fraction of a cent, so when there's a
-  fraction it's shown after it, for example *$0.00 (exactly $0.004796)*. The fraction is carried into the next
-  interest, never lost.
+- **Interest accrued** is in dollars and cents. Each day's interest is rounded to the cent (half up, so
+  $0.136986 becomes $0.14) before it's added to the loan.
 - **How a payment is applied:** interest first, then late fees, then principal. A payment code can put it all on
   one balance instead (principal only, interest only or late fees only). The hint under **Applied as** says what the
   code does and whether it moves the due date.

@@ -24,6 +24,7 @@ public static partial class FieldCatalog
     public const string BillingGroupsPage = "Billing Groups";
     public const string BillingStatementsPage = "Billing Statements";
     public const string RepaymentDisclosuresPage = "Repayment Disclosures";
+    public const string ScraChecksPage = "SCRA Checks";
 
     /// <summary>Only administrators can change these; they are not on the permission grid.</summary>
     public static readonly IReadOnlySet<string> AdminEntities = new HashSet<string>
@@ -78,6 +79,9 @@ public static partial class FieldCatalog
         // Q-83: seeing any of these opens the report; Status and Review Note = U marks advices reviewed.
         (typeof(CashNonCashAdvice), CashNonCashPage, Kind.SystemMaintained),
         (typeof(LoanTransaction), CashNonCashPage, Kind.SystemMaintained),
+        // Q-105: Add new records = making a request file; Status = U loads a return file. Results are written by the system.
+        (typeof(ScraCheck), ScraChecksPage, Kind.AppendOnly),
+        (typeof(ScraCheckPerson), ScraChecksPage, Kind.SystemMaintained),
     ];
 
     /// <summary>Exceptions that staff may update on append-only or system-maintained entities.</summary>
@@ -94,6 +98,7 @@ public static partial class FieldCatalog
         new(nameof(RepaymentDisclosure), nameof(RepaymentDisclosure.Status)),     // marking disclosures printed / mailed (Q-89)
         new(nameof(CashNonCashAdvice), nameof(CashNonCashAdvice.Status)),         // marking an advice reviewed
         new(nameof(CashNonCashAdvice), nameof(CashNonCashAdvice.ReviewNote)),
+        new(nameof(ScraCheck), nameof(ScraCheck.Status)),                         // loading a DMDC return file (Q-105)
     ];
 
     /// <summary>What a saved term records for its Loan Repayment Disclosure (Q-88), worked out by the payoff check.</summary>

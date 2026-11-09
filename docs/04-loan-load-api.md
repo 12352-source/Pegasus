@@ -233,7 +233,7 @@ the loan load, and nothing is saved. Changes are audited as the key's own user (
 `asOfDate` (today, business time zone), `loanStatus`, `rateType`, `interestRate` (today's rate after any ACH
 discount), `principalBalance`, `interestOwed` (through yesterday, to the cent), `lateFeesOwed`,
 **`payoffAmount`** (principal + interest owed + late fees: what a payment today must be to pay it off),
-**`dailyInterest`** (one more day's interest, 6 decimals: a payoff on a later day is about payoff + days × this),
+**`dailyInterest`** (one more day's interest, to the cent: a payoff on a later day is about payoff + days × this),
 **`nextPaymentDueDate`**, `scheduledPaymentAmount`, `daysPastDue`, `amountPastDue`, `dateLastPaid`,
 `paymentMethod` (`ACH` / `PAPER`), `achRoutingNumber` and `achAccount` (last 4 only, e.g. `•••• 9012`),
 `inBillingGroup`, `people`, and **`recentPayments`**: the last 10, newest first, each with its effective date,

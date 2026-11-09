@@ -1,0 +1,182 @@
+@page "/reports/disclosures-made"
+@using Sls.Application.Reporting
+@using Sls.Application.Servicing
+@inject DisclosuresMadeReportService Reports
+@inject BusinessClock Business
+@inject IJSRuntime JS
+
+<PageTitle>Disclosures made · Pegasus</PageTitle>
+
+<div class="page-head"><h1>Disclosures made</h1><PageHelp Guide="disclosures-made" /></div>
+
+@if (!_loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!_canView)
+{
+    <p class="notice">You don't have access to the disclosures made report. Ask an administrator if you need it.</p>
+}
+else
+{
+    <Feedback Error="@_error" />
+    <section class="panel">
+        <form class="toolbar" @onsubmit="ShowAsync" @onsubmit:preventDefault>
+            <label>Disclosure date <input type="date" @bind="_day" /></label>
+            <label>Lender
+                <select @bind="_lender">
+                    <option value="">All lenders</option>
+                    @foreach (var lender in _lenders)
+                    {
+                        <option value="@lender.LenderId">@lender.LenderCode — @lender.LenderName</option>
+                    }
+                </select>
+            </label>
+            <button type="submit" class="primary">Show report</button>
+        </form>
+        <p class="hint">The Loan Repayment Disclosures the nightly run made on one day: for new loans, changed payment terms and staff requests. The print status is today's.</p>
+    </section>
+
+    @if (_report is { } r)
+    {
+        <section class="panel wide">
+            <h2>Disclosures made @r.DisclosureDate.ToString("yyyy-MM-dd") <span class="hint">· @(r.LenderCode ?? "all lenders")</span></h2>
+            <div class="toolbar">
+                <button type="button" @onclick="PdfAsync">Download PDF</button>
+                <button type="button" @onclick="CsvAsync" disabled="@(r.Disclosures.Count == 0)">Disclosures (CSV)</button>
+            </div>
+
+            @if (r.StillRequested > 0)
+            {
+                <p class="hint">@r.StillRequested disclosure(s) asked for by staff are waiting for the next nightly run. <a href="repayment-disclosures?status=@DisclosurePrintStatuses.Requested">See them</a></p>
+            }
+
+            @if (r.Disclosures.Count == 0)
+            {
+                <p class="notice">No repayment disclosures were made on this day.</p>
+            }
+            else
+            {
+                <h3>Summary</h3>
+                <table class="grid">
+                    <thead>
+                        <tr>
+                            <th scope="col">Lender</th><th scope="col">Reason</th><th scope="col" class="num">Disclosures</th><th scope="col" class="num">Loans</th>
+                            <th scope="col" class="num">Held</th><th scope="col" class="num">Amount financed</th><th scope="col" class="num">Finance charge</th>
+                            <th scope="col" class="num">Total of payments</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var s in r.Summary)
+                        {
+                            <tr><th scope="row">@s.LenderCode — @s.LenderName</th><td>@DisclosuresMadeReportService.ReasonName(s.Reason)</td>@Counts(s)</tr>
+                        }
+                        <tr class="total"><th scope="row">Total</th><td></td>@Counts(r.Total)</tr>
+                    </tbody>
+                </table>
+
+                <h3>Disclosures</h3>
+                <table class="grid">
+                    <thead>
+                        <tr>
+                            <th scope="col">Document</th><th scope="col">Borrower</th><th scope="col">Reason</th><th scope="col">Print status</th>
+                            <th scope="col">Loan</th><th scope="col" class="num">Rate</th><th scope="col" class="num">Principal</th>
+                            <th scope="col" class="num">Interest and fees</th><th scope="col" class="num">APR</th><th scope="col" class="num">Amount financed</th>
+                            <th scope="col" class="num">Finance charge</th><th scope="col" class="num">Total of payments</th>
+                        </tr>
+                    </thead>
+                    @foreach (var d in r.Disclosures)
+                    {
+                        <tbody>
+                            <tr class="total">
+                                <th scope="rowgroup" class="nowrap">@d.DocumentId<br /><span class="hint">@d.LenderCode</span></th>
+                                <td>@d.BorrowerName <span class="hint">@d.AccountNumber</span>
+                                    @if (d.BillingGroupId is { } groupId)
+                                    {
+                                        <span class="hint">&nbsp;· group <a href="billing-groups/@groupId">@groupId</a></span>
+                                    }
+                                    @if (d.NumberOfPayments is { } n && d.FirstPaymentDate is { } first)
+                                    {
+                                        <br /><span class="hint">@n payments from @first.ToString("yyyy-MM-dd")</span>
+                                    }
+                                </td>
+                                <td>@DisclosuresMadeReportService.ReasonName(d.Reason)</td>
+                                <td>@d.Status
+                                    @if (d.HeldReason is { } why)
+                                    {
+                                        <span class="warn">@why</span>
+                                    }
+                                </td>
+                                <td>All</td><td></td>
+                                <td class="num">@Money(d.Loans.Sum(l => l.PrincipalBalance))</td><td class="num">@Money(d.Loans.Sum(l => l.InterestAndFees))</td>
+                                <td class="num">@DisclosuresMadeReportService.Apr(d.AnnualPercentageRate)</td>@Amounts(d.Amounts)
+                            </tr>
+                            @foreach (var l in d.Loans)
+                            {
+                                <tr>
+                                    <td></td><td></td><td></td><td></td>
+                                    <td><a href="repayment-disclosures?loan=@l.LoanNumber">@l.LoanNumber</a></td>
+                                    <td class="num">@DisclosuresMadeReportService.Rate(l.InterestRate)</td>
+                                    <td class="num">@Money(l.PrincipalBalance)</td><td class="num">@Money(l.InterestAndFees)</td>
+                                    <td class="num">@DisclosuresMadeReportService.Apr(l.AnnualPercentageRate)</td>@Amounts(l.Amounts)
+                                </tr>
+                            }
+                        </tbody>
+                    }
+                </table>
+            }
+        </section>
+    }
+}
+
+@code {
+    private bool _loaded, _canView;
+    private string? _error;
+    private List<LenderChoice> _lenders = [];
+    private DateOnly? _day;
+    private string _lender = "";
+    private DisclosuresMadeReport? _report;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canView = await Reports.CanViewAsync();
+        if (_canView)
+        {
+            _lenders = await Reports.LendersAsync();
+            _day = await Reports.LatestDateAsync() ?? Business.Today;
+        }
+        _loaded = true;
+    }
+
+    private async Task ShowAsync()
+    {
+        _error = null;
+        _report = null;
+        if (_day is not { } day)
+        {
+            _error = "Choose a disclosure date.";
+            return;
+        }
+        _report = await Reports.GetAsync(day, int.TryParse(_lender, out var id) ? id : null);
+    }
+
+    private Task PdfAsync() => SaveAsync(".pdf", "application/pdf", DisclosuresMadePdf.Build(_report!, Business.ZoneId, Business.Now));
+
+    private Task CsvAsync() => SaveAsync(".csv", "text/csv", DisclosuresMadeReportService.Csv(_report!));
+
+    private async Task SaveAsync(string extension, string contentType, byte[] content)
+    {
+        var r = _report!;
+        var fileName = $"disclosures-made-{r.DisclosureDate:yyyy-MM-dd}-{r.LenderCode ?? "all"}{extension}";
+        using var stream = new DotNetStreamReference(new MemoryStream(content));
+        await JS.InvokeVoidAsync("slsDownload", fileName, contentType, stream);
+    }
+
+    private static RenderFragment Counts(DisclosuresMadeSummaryLine s) =>
+        @<text><td class="num">@s.Disclosures</td><td class="num">@s.Loans</td><td class="num">@s.Held</td>@Amounts(s.Amounts)</text>;
+
+    private static RenderFragment Amounts(DisclosureAmounts a) =>
+        @<text><td class="num">@Money(a.AmountFinanced)</td><td class="num">@Money(a.FinanceCharge)</td><td class="num">@Money(a.TotalOfPayments)</td></text>;
+
+    private static string Money(decimal value) => value.ToString("#,##0.00");
+}

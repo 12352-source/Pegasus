@@ -11,7 +11,11 @@ public static class CashNonCashPdf
 {
     private static readonly CultureInfo Us = CultureInfo.GetCultureInfo("en-US");
 
-    public static byte[] Build(CashNonCashReport report, string businessZone, DateTime printedLocal)
+    public static byte[] Build(CashNonCashReport report, string businessZone, DateTime printedLocal) =>
+        Build(report, [], LoanDetailView.CashActivity, businessZone, printedLocal);
+
+    /// <param name="loans">The loan detail, from CashNonCashReportService.LoanDetailAsync; only those in <paramref name="view"/> are printed.</param>
+    public static byte[] Build(CashNonCashReport report, IReadOnlyList<LoanDetailLine> loans, LoanDetailView view, string businessZone, DateTime printedLocal)
     {
         ReportFonts.EnsureRegistered();
         var document = new Document();
@@ -57,8 +61,8 @@ public static class CashNonCashPdf
             Row(summary, label, line.Count, line.Amounts);
         }
         Row(summary, "Closing balances", null, report.Closing, bold: true);
-        if (!report.AddsUp)
-            Note(section, "Opening balances plus the day's activity don't equal the closing balances. The advices below explain the difference.", bold: true);
+        if (report.NotAddingUpReason is { } why)
+            Note(section, why, bold: true);
 
         if (report.Advices.Count > 0)
         {
@@ -75,6 +79,35 @@ public static class CashNonCashPdf
             }
         }
 
+        if (!run.IsBaseline)
+        {
+            var shown = loans.Where(l => l.IsIn(view)).ToList();
+            Heading(section, $"Loan detail — {CashNonCashReportService.ViewName(view).ToLowerInvariant()}");
+            if (shown.Count == 0)
+                Note(section, "No loans.");
+            else
+            {
+                var detail = NewTable(section, ("Loan", 2.2), ("Borrower acct", 2.4), ("", 7.4), ("Effective", 2.2), ("Principal", 3.2), ("Interest", 3.2), ("Late fees", 3.2));
+                foreach (var l in shown)
+                {
+                    Line(l.LoanNumber + (l.HasAdvice ? " ADVICE" : ""), l.BorrowerAccountNumber ?? "", "Opening balances", "", l.Opening, bold: true);
+                    foreach (var t in l.Transactions)
+                        Line("", "", (t.IsCash ? "Cash: " : "Non-cash: ") + CashNonCashReportService.TypeName(t.TransactionType)
+                            + (t.IsCash && t.Source is { } s ? $" ({CashNonCashReportService.SourceName(s)})" : ""),
+                            t.EffectiveDate.ToString("yyyy-MM-dd", Us), t.Amounts);
+                    Line("", "", "Closing balances", "", l.Closing, bold: true);
+                }
+
+                void Line(string loan, string account, string label, string effective, BalanceTotals amounts, bool bold = false)
+                {
+                    var row = detail.AddRow();
+                    row.Format.Font.Bold = bold;
+                    Cells(row, loan, account, label, effective, Money(amounts.Principal), Interest(amounts.Interest), Money(amounts.LateFee));
+                    for (var i = 4; i <= 6; i++) row.Cells[i].Format.Alignment = ParagraphAlignment.Right;
+                }
+            }
+        }
+
         var renderer = new PdfDocumentRenderer { Document = document };
         renderer.RenderDocument();
         using var stream = new MemoryStream();
@@ -82,14 +115,14 @@ public static class CashNonCashPdf
         return stream.ToArray();
     }
 
-    private static void Note(Section section, string text, bool bold = false)
+    internal static void Note(Section section, string text, bool bold = false)
     {
         var p = section.AddParagraph(text);
         p.Format.SpaceBefore = Unit.FromPoint(6);
         p.Format.Font.Bold = bold;
     }
 
-    private static void Heading(Section section, string text)
+    internal static void Heading(Section section, string text)
     {
         var p = section.AddParagraph(text);
         p.Format.Font.Size = 11;
@@ -98,7 +131,7 @@ public static class CashNonCashPdf
         p.Format.SpaceAfter = Unit.FromPoint(4);
     }
 
-    private static Table NewTable(Section section, params (string Header, double WidthCm)[] columns)
+    internal static Table NewTable(Section section, params (string Header, double WidthCm)[] columns)
     {
         var table = section.AddTable();
         table.Borders.Width = 0.5;
@@ -121,14 +154,14 @@ public static class CashNonCashPdf
         for (var i = 1; i <= 4; i++) row.Cells[i].Format.Alignment = ParagraphAlignment.Right;
     }
 
-    private static void Cells(Row row, params string[] values)
+    internal static void Cells(Row row, params string[] values)
     {
         for (var i = 0; i < values.Length; i++) row.Cells[i].AddParagraph(values[i]);
     }
 
-    private static string Money(decimal value) => value.ToString("#,##0.00;-#,##0.00", Us);
+    internal static string Money(decimal value) => value.ToString("#,##0.00;-#,##0.00", Us);
 
-    private static string Interest(decimal value) => value.ToString("#,##0.000000;-#,##0.000000", Us);
+    private static string Interest(decimal value) => Money(value);
 }
 
 /// <summary>

@@ -10,7 +10,7 @@ public class LoanDailyInterest : AuditableEntity
     public decimal PrincipalBalance { get; set; }
     public decimal AnnualRate { get; set; }           // percent, after any ACH discount
     public short DaysInYear { get; set; }
-    public decimal InterestAmount { get; set; }       // 6 decimals
+    public decimal InterestAmount { get; set; }       // rounded to the cent (Q-29)
     public int? AccrualRunId { get; set; }            // null when payment posting wrote it
 }
 

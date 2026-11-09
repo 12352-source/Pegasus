@@ -12,7 +12,7 @@ public class LoanTransaction : AuditableEntity
     public Loan Loan { get; set; } = null!;
     public string TransactionType { get; set; } = "";
     public decimal PrincipalChange { get; set; }
-    public decimal InterestChange { get; set; }       // 6 decimals, like Loan.InterestAccrued
+    public decimal InterestChange { get; set; }
     public decimal LateFeeChange { get; set; }
     public DateOnly EffectiveDate { get; set; }
     public int? PaymentId { get; set; }
@@ -30,7 +30,7 @@ public class LoanBalanceSnapshot : AuditableEntity
     public int LoanId { get; set; }
     public int LenderId { get; set; }
     public decimal PrincipalBalance { get; set; }
-    public decimal InterestBalance { get; set; }      // 6 decimals
+    public decimal InterestBalance { get; set; }
     public decimal LateFeeBalance { get; set; }
 
     /// <summary>

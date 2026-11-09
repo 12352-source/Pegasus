@@ -37,7 +37,7 @@ public class LoanConfiguration : IEntityTypeConfiguration<Loan>
         b.HasOne(l => l.VariableRateSchedule).WithMany().HasForeignKey(l => l.VariableRateScheduleId);
         b.Check("VariableRateSchedule", "[RateType] <> 'V' OR [VariableRateScheduleId] IS NOT NULL");
 
-        b.Property(l => l.InterestAccrued).HasPrecision(19, 6);
+        b.Property(l => l.InterestAccrued).HasPrecision(19, 2);
         b.Property(l => l.InterestPaid).Money();
         b.Property(l => l.LateFeeAssessed).Money();
         b.Property(l => l.LateFeePaid).Money();

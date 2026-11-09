@@ -185,6 +185,20 @@ public class CashNonCashTests(DatabaseFixture fixture)
         var lines = await fixture.AsUser(viewer, (sp, _) => sp.GetRequiredService<CashNonCashReportService>().TransactionsAsync(clean.CashNonCashRunId!.Value, lenderId));
         Assert.Equal(report.Activity.Sum(a => a.Count), lines.Count);
 
+        // Loan detail: the loan's opening + its transactions = its closing, split into cash and non-cash.
+        var detail = await fixture.AsUser(viewer, (sp, _) => sp.GetRequiredService<CashNonCashReportService>().LoanDetailAsync(clean.CashNonCashRunId!.Value, lenderId));
+        var mine = Assert.Single(detail, l => l.LoanId == loanId);
+        Assert.Equal((new BalanceTotals(10_000m, 0m, 0m), report.Closing, false), (mine.Opening, mine.Closing, mine.HasAdvice));
+        Assert.Equal(mine.Closing, mine.Opening + mine.Cash + mine.NonCash);
+        Assert.True(mine.IsIn(LoanDetailView.CashActivity));
+        Assert.False(mine.IsIn(LoanDetailView.Advices));
+        Assert.True(mine.Cash.Principal < 0); // payments brought the principal down
+        Assert.Equal(lines.Count, mine.Transactions.Count);
+        Assert.StartsWith("%PDF", global::System.Text.Encoding.ASCII.GetString(
+            CashNonCashPdf.Build(report, detail, LoanDetailView.AllChanged, "America/Chicago", DateTime.Now), 0, 4));
+        var csv = global::System.Text.Encoding.UTF8.GetString(CashNonCashReportService.LoanDetailCsv(report, detail));
+        Assert.Contains(mine.LoanNumber, csv);
+
         await Assert.ThrowsAsync<FieldPermissionException>(() =>
             fixture.AsUser(nobody, (sp, _) => sp.GetRequiredService<CashNonCashReportService>().GetAsync(clean.CashNonCashRunId!.Value, lenderId)));
 

@@ -54,8 +54,8 @@ var summary = await scope.ServiceProvider.GetRequiredService<AccrualService>().R
 Console.WriteLine($"INTEREST ACCRUAL {(dryRun ? "(DRY RUN, nothing saved) " : $"run {summary.AccrualRunId} ")}through {summary.AsOfDate:yyyy-MM-dd}");
 Console.WriteLine($"{"Loan",-10} {"Interest",14}");
 foreach (var (loanNumber, interest) in summary.Loans)
-    Console.WriteLine($"{loanNumber,-10} {interest,14:0.000000}");
-Console.WriteLine($"{summary.LoanCount} loans, {summary.TotalInterest:0.000000} interest, {summary.FailedCount} failed");
+    Console.WriteLine($"{loanNumber,-10} {interest,14:0.00}");
+Console.WriteLine($"{summary.LoanCount} loans, {summary.TotalInterest:0.00} interest, {summary.FailedCount} failed");
 foreach (var (loanNumber, problem) in summary.Failures)
     Console.WriteLine($"FAILED {loanNumber}: {problem}");
 return summary.FailedCount == 0 ? 0 : 1;
