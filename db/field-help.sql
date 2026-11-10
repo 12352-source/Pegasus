@@ -153,15 +153,15 @@ USING (VALUES
     ('PaymentTerm', 'NumberOfPayments', N'How many monthly payments the term runs for, unless a later term starts first: then it stops the month before. All the payments left, across every term, can''t be more than the program''s maximum term.'),
     ('PaymentTerm', 'EffectiveDate', N'The date this set of terms was agreed. The first payment due date can''t be before it.'),
     ('PaymentTerm', 'FirstPaymentDueDate', N'The first payment due date under this term. Must be on day 1 to 28 of a month, and can''t be before the effective date. A term starting on another day moves the due day. No more than 2 months between the previous term''s last payment and this date. For the term a loan arrives with, it''s the interest start date plus the program''s days to first payment.'),
-    ('Payment', 'ApplicationCode', N'Optional. A payment code applies the money to one balance (principal, interest or late fees) and decides whether the payment moves the due date. Blank is the standard way: interest, then late fees, then principal, moving the due date. A single-balance payment can''t be more than that balance.'),
+    ('Payment', 'ApplicationCode', N'Optional. A payment code applies the money to one balance (principal, interest or late fees) and decides whether the payment moves the due date. Blank is the standard way: late fees, then interest, then principal, moving the due date. A single-balance payment can''t be more than that balance.'),
     ('PaymentApplicationCode', 'ApplicationCode', N'The code staff pick when posting a payment. Letters, digits, dashes and underscores. Can''t be changed once added.'),
-    ('PaymentApplicationCode', 'ApplicationMethod', N'Where the money goes: the standard order (interest, late fees, principal), or all of it to principal, interest or late fees. Can''t be changed once added; posted payments keep what it was.'),
+    ('PaymentApplicationCode', 'ApplicationMethod', N'Where the money goes: the standard order (late fees, interest, principal), or all of it to principal, interest or late fees. Can''t be changed once added; posted payments keep what it was.'),
     ('PaymentApplicationCode', 'AdvancesDueDate', N'Ticked: payments with this code move the next due date by the due date rules. Not ticked: the due date stays where it is (for example an extra payment to principal). Changing it affects payments posted from then on.'),
     ('PaymentApplicationCode', 'IsActive', N'Only active codes can be picked when posting. Untick it to retire a code that has been used.'),
     ('PaymentTerm', 'AnnualPercentageRate', N'The APR of the whole remaining schedule when this term was saved, with the amount financed, finance charge and total of payments. Printed on the Loan Repayment Disclosure, which the nightly letter run sends while this says "to be sent".'),
 
     -- Payments page
-    ('Payment', 'TotalAmount', N'The amount received, in dollars and cents: more than 0, and not more than the payoff (principal + interest + late fees) on the effective date. It''s applied to interest first, then late fees, then principal.'),
+    ('Payment', 'TotalAmount', N'The amount received, in dollars and cents: more than 0, and not more than the payoff (principal + interest + late fees) on the effective date. It''s applied to late fees first, then interest, then principal.'),
     ('Payment', 'EffectiveDate', N'The day the payment counts for: it pays interest through the day before. Can''t be in the future or before the loan opened. An earlier date than today recalculates the loan from that day.'),
     ('Payment', 'PaymentSource', N'Where the money came from: check, ACH or other.'),
 
@@ -184,7 +184,7 @@ USING (VALUES
     ('GroupPayment', 'TotalAmount', N'The amount the borrower paid, in dollars and cents. It''s split across the group''s active loans by each loan''s scheduled payment; leftover cents go to the loan with the largest one. A share bigger than its loan''s payoff pays that loan off and the rest goes to the others. Can''t be more than the whole group owes on the effective date.'),
     ('GroupPayment', 'EffectiveDate', N'The day the payment counts for, on every loan: it pays interest through the day before. Can''t be in the future or before any of the loans opened.'),
     ('GroupPayment', 'PaymentSource', N'Where the money came from: check, ACH or other. Every loan''s piece records the same source.'),
-    ('GroupPayment', 'ApplicationCode', N'Optional. A payment code applies every loan''s piece the same way: to one balance, or the standard way (interest, late fees, principal). A loan''s piece can''t be more than that balance; the rest goes to the other loans.'),
+    ('GroupPayment', 'ApplicationCode', N'Optional. A payment code applies every loan''s piece the same way: to one balance, or the standard way (late fees, interest, principal). A loan''s piece can''t be more than that balance; the rest goes to the other loans.'),
     -- Monthly bills (Q-97): lender Billing tab, program, bill templates and messages
     ('LoanProgram', 'BillDaysBeforeDue', N'How many days before each due date the monthly bill is made, from 1 to 25. Usually 21. Loans in the same billing group must have the same number, so the group gets one bill.'),
     ('LoanProgram', 'DisclosureRepaymentTerms', N'Printed in the repayment disclosure''s Additional repayment terms box (page 1), for example prepayment terms. Optional, up to 1,000 characters.'),

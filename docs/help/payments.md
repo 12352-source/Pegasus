@@ -24,7 +24,7 @@ to a whole **billing group** and split it across the group's loans.
 4. Check the **Effective date**. It's the day the payment counts for interest, and it pays interest through the day
    before. It starts as today and can't be in the future.
 5. Pick the **Source**: **Check**, **ACH** or **Other**.
-6. Leave **Applied as** on **Standard: interest, late fees, principal**, unless you've been told to use a payment code.
+6. Leave **Applied as** on **Standard: late fees, interest, principal**, unless you've been told to use a payment code.
 7. Click **Post payment**. You see **Payment of … posted.**
 
 ## How to pay off a loan
@@ -77,7 +77,7 @@ Every loan's piece is reversed together. On a single loan's list, a piece shows 
 
 - **Interest accrued** is in dollars and cents. Each day's interest is rounded to the cent (half up, so
   $0.136986 becomes $0.14) before it's added to the loan.
-- **How a payment is applied:** interest first, then late fees, then principal. A payment code can put it all on
+- **How a payment is applied:** late fees first, then interest, then principal. A payment code can put it all on
   one balance instead (principal only, interest only or late fees only). The hint under **Applied as** says what the
   code does and whether it moves the due date.
 - **How the due date moves:** each scheduled payment's worth moves the due date a month. A smaller amount is

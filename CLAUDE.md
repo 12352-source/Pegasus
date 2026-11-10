@@ -4,7 +4,7 @@
 - Open business decisions: `docs/07-open-questions.md`. Don't build on top of a 🔴 question that hasn't been answered. Ask instead.
 - Stack: .NET 9, EF Core 9 (SQL Server), ASP.NET Core Web API, Blazor Server, xUnit. Same as HELMS-Modern (`C:\neldevsrc\HELMS-Modern`).
 - Money is `decimal(19,2)` and rates are `decimal(9,6)`. Never use float/double.
-- Interest: simple daily, actual/actual (365 or 366 in leap years). Payments apply interest → late fees → principal.
+- Interest: simple daily, actual/actual (365 or 366 in leap years). Payments apply late fees → interest → principal (Q-09, changed 2026-11-10; the HELMS order).
 - NextPaymentDueDate drives all late actions. Advancing it uses payment + PartialPaymentAmount against the scheduled payment and OnTimePaymentPercent. PartialPaymentAmount is only a counter; money is never held. Due days are 1–28 only. See "Due date rules" in docs/02-data-model.md.
 - Dev database: server `helmsdev02` (the FQDN doesn't resolve; SQL Server 2016), database ScholarshipLoanServicing, Windows integrated security. Never commit passwords.
 - Schema changes: edit entity + its IEntityTypeConfiguration in src/Sls.Infrastructure/Configurations, then `dotnet ef migrations add` (see README). Review the generated SQL (`dotnet ef migrations script`) before `database update`.

@@ -16,7 +16,7 @@ static partial class Video
         await t.Say("Each code decides where the money goes, and whether the payment moves the loan's due date.");
 
         await t.Point(page.Locator("a.page-help"), "Stuck? \"How to use this page\" opens the written step-by-step guide for this screen.");
-        await t.Point(page.Locator("p.hint").First, "A payment posted without a code is applied the standard way: interest, then late fees, then principal. And it moves the due date.");
+        await t.Point(page.Locator("p.hint").First, "A payment posted without a code is applied the standard way: late fees, then interest, then principal. And it moves the due date.");
 
         await t.Point(page.Locator("table.grid thead"), "Each row shows the code, its description, what it's applied to, whether it moves the due date, and whether it's active.");
         var prin = page.Locator("table.grid tbody tr:has(strong:text-is('PRIN'))");

@@ -113,7 +113,7 @@ public sealed class RepaymentSchedule : IDueSchedule
 /// <summary>
 /// Plays a schedule forward to see whether it pays the loan off (Q-88): each payment made on its due date (or
 /// <see cref="Start.Today"/> if that's passed), interest charged day by day up to the day before, then the payment
-/// applied interest → late fees → principal. No new late fees; the rate stays as it is. The last payment may be
+/// applied late fees → interest → principal. No new late fees; the rate stays as it is. The last payment may be
 /// smaller than scheduled.
 /// </summary>
 public static class PayoffCalculator

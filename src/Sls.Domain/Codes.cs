@@ -143,7 +143,7 @@ public static class AdviceStatuses
 }
 
 /// <summary>
-/// How a payment's money is applied (Q-91): the standard order (interest → late fees → principal), or all of it to
+/// How a payment's money is applied (Q-91): the standard order (late fees → interest → principal), or all of it to
 /// one balance. A single-balance payment can't be more than that balance.
 /// </summary>
 public static class ApplicationMethods
@@ -156,7 +156,7 @@ public static class ApplicationMethods
         PrincipalOnly => "Principal only",
         InterestOnly => "Interest only",
         LateFeeOnly => "Late fees only",
-        _ => "Standard (interest, late fees, principal)",
+        _ => "Standard (late fees, interest, principal)",
     };
 }
 

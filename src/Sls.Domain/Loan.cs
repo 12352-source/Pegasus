@@ -124,7 +124,7 @@ public class Payment : AuditableEntity
     public int LoanId { get; set; }
     public Loan Loan { get; set; } = null!;
 
-    // Applied in this order: interest, late fee, principal.
+    // Applied in this order: late fee, interest, principal.
     public decimal InterestAmount { get; set; }
     public decimal LateFeeAmount { get; set; }
     public decimal PrincipalAmount { get; set; }

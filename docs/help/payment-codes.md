@@ -21,7 +21,7 @@ Payment codes are the choices staff pick from when posting a payment. Each code 
    saved as capitals.
 4. Type a **Description** that tells staff when to use it.
 5. Choose what it's **Applied to**:
-   - **Standard (interest, late fees, principal)**
+   - **Standard (late fees, interest, principal)**
    - **Principal only**
    - **Interest only**
    - **Late fees only**
@@ -54,8 +54,8 @@ code, so it can't be deleted. Untick Active to stop it being used."*
 
 ## Good to know
 
-- **No code = standard.** A payment posted without a code is applied the standard way (interest, then late
-  fees, then principal) and moves the due date. If the table is empty you see *"No codes yet: every payment is
+- **No code = standard.** A payment posted without a code is applied the standard way (late fees, then
+  interest, then principal) and moves the due date. If the table is empty you see *"No codes yet: every payment is
   applied the standard way."*
 - **Single-balance codes can't overpay.** A **Principal only**, **Interest only** or **Late fees only**
   payment can't be more than that balance on its effective date. Posting one that is, is refused.

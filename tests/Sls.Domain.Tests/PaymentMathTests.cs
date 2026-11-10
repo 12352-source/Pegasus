@@ -39,11 +39,14 @@ public class PaymentMathTests
         Assert.Equal(decimal.Parse(expected), InterestMath.ToCents(decimal.Parse(value)));
 
     [Fact]
-    public void A_payment_pays_interest_then_late_fees_then_principal()
+    public void A_payment_pays_late_fees_then_interest_then_principal()
     {
+        // Q-09 (changed 2026-11-10): fees $15, interest $12.35, principal $1,000.
         Assert.Equal(new PaymentSplit(12.35m, 15m, 72.65m), PaymentSplit.Apply(100m, 12.345m, 15m, 1000m));
-        Assert.Equal(new PaymentSplit(10m, 0m, 0m), PaymentSplit.Apply(10m, 12.345m, 15m, 1000m));   // not even all the interest
-        Assert.Equal(new PaymentSplit(12.35m, 7.65m, 0m), PaymentSplit.Apply(20m, 12.345m, 15m, 1000m)); // part of the fee
+        Assert.Equal(new PaymentSplit(0m, 10m, 0m), PaymentSplit.Apply(10m, 12.345m, 15m, 1000m));     // not even all the fee
+        Assert.Equal(new PaymentSplit(5m, 15m, 0m), PaymentSplit.Apply(20m, 12.345m, 15m, 1000m));     // all the fee, part of the interest
+        Assert.Equal(new PaymentSplit(12.35m, 15m, 0m), PaymentSplit.Apply(27.35m, 12.345m, 15m, 1000m)); // fee and interest exactly, no principal
+        Assert.Equal(new PaymentSplit(12.35m, 0m, 87.65m), PaymentSplit.Apply(100m, 12.345m, 0m, 1000m)); // no fee: interest then principal
     }
 
     [Fact]

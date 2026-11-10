@@ -16,12 +16,13 @@ public static class InterestMath
     public static decimal ToCents(decimal amount) => Math.Round(amount, 2, MidpointRounding.AwayFromZero);
 }
 
-/// <summary>How one payment divides between interest, late fees and principal (Q-09: in that order).</summary>
+/// <summary>How one payment divides between late fees, interest and principal (Q-09: in that order, as HELMS does).</summary>
 public readonly record struct PaymentSplit(decimal Interest, decimal LateFee, decimal Principal)
 {
     /// <summary>
-    /// Interest owed is the accrued interest (already in cents, Q-29); the payment covers that first, then the
-    /// late fee balance, then principal. Throws if the payment is more than the payoff amount (Q-63).
+    /// The payment covers the late fee balance first, then the interest owed (the accrued interest, already in cents,
+    /// Q-29: past-due and current interest are one balance), then principal. Throws if the payment is more than the
+    /// payoff amount (Q-63).
     /// </summary>
     /// <param name="method">One of <see cref="ApplicationMethods"/> (Q-91). A single-balance payment can't be more than that balance.</param>
     public static PaymentSplit Apply(decimal amount, decimal interestAccrued, decimal lateFeeBalance, decimal principal,
@@ -44,9 +45,9 @@ public readonly record struct PaymentSplit(decimal Interest, decimal LateFee, de
 
         var payoff = interestDue + fees + principal;
         if (amount > payoff) throw new PaymentTooLargeException(payoff);
-        var interest = Math.Min(amount, interestDue);
-        var fee = Math.Min(amount - interest, fees);
-        return new PaymentSplit(interest, fee, amount - interest - fee);
+        var fee = Math.Min(amount, fees);
+        var interest = Math.Min(amount - fee, interestDue);
+        return new PaymentSplit(interest, fee, amount - fee - interest);
     }
 
     public static decimal Payoff(decimal interestAccrued, decimal lateFeeBalance, decimal principal) =>
