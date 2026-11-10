@@ -1,5 +1,10 @@
 # 04 — Loan Load API
 
+> **Handing this to another team?** Give them [api/integration-guide.md](api/integration-guide.md) and
+> [api/pegasus-openapi.json](api/pegasus-openapi.json) instead: a standalone version written for outside programmers.
+> **When the API changes, update this spec first, then the guide, then re-export the OpenAPI file** (run `Sls.Api` in
+> Development and save `/swagger/v1/swagger.json`).
+
 The originating system calls this API to send loans that have converted from scholarships. ✅ **We define
 the contract and the originating system codes to it** (2026-11-02). Borrowers, cosigners and references
 arrive inside each loan, so a loan and its people are saved together or not at all.

@@ -1,0 +1,1034 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "Pegasus API",
+    "description": "Loan Load API (docs/04-loan-load-api.md). Send your API key in the X-Api-Key header.",
+    "version": "v1"
+  },
+  "paths": {
+    "/api/v1/loans/{loanNumber}": {
+      "get": {
+        "tags": [
+          "Account access"
+        ],
+        "summary": "A loan by loan number: rate, payoff today, daily interest, next payment due and the last 10 payments",
+        "operationId": "GetLoan",
+        "parameters": [
+          {
+            "name": "loanNumber",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoanAccountView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/v1/loans": {
+      "get": {
+        "tags": [
+          "Account access"
+        ],
+        "summary": "The same, found by your own loan ID (the sourceLoanId it was loaded with)",
+        "operationId": "GetLoanBySourceId",
+        "parameters": [
+          {
+            "name": "sourceLoanId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoanAccountView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/v1/people/{accountNumber}": {
+      "get": {
+        "tags": [
+          "Account access"
+        ],
+        "summary": "A person's contact details and which of your loans they're on",
+        "operationId": "GetPerson",
+        "parameters": [
+          {
+            "name": "accountNumber",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonContactView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/v1/people/{accountNumber}/contact": {
+      "patch": {
+        "tags": [
+          "Account access"
+        ],
+        "summary": "Change a person's email, primary mailing address and/or phones. Leave a part out to keep it",
+        "operationId": "UpdateContact",
+        "parameters": [
+          {
+            "name": "accountNumber",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonContactView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request"
+          }
+        }
+      }
+    },
+    "/api/v1/loans/{loanNumber}/ach": {
+      "post": {
+        "tags": [
+          "Account access"
+        ],
+        "summary": "Put a loan on ACH, or change its bank account, with the borrower's online consent",
+        "operationId": "SignUpAch",
+        "parameters": [
+          {
+            "name": "loanNumber",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AchSignUpRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoanAccountView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request"
+          }
+        }
+      }
+    },
+    "/api/v1/loans/{loanNumber}/ach/stop": {
+      "post": {
+        "tags": [
+          "Account access"
+        ],
+        "summary": "Take a loan off ACH at the borrower's request: back to paper bills",
+        "operationId": "StopAch",
+        "parameters": [
+          {
+            "name": "loanNumber",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AchStopRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoanAccountView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request"
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": [
+          "Sls.Api"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/loan-loads": {
+      "post": {
+        "tags": [
+          "Sls.Api"
+        ],
+        "summary": "Load a batch of 1–500 new loans with their borrowers, cosigners and references",
+        "operationId": "LoadLoans",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoanLoadRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoanLoadResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AchConsent": {
+        "type": "object",
+        "properties": {
+          "agreedAtUtc": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "ipAddress": {
+            "type": "string",
+            "nullable": true
+          },
+          "agreementVersion": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "AchSignUpRequest": {
+        "type": "object",
+        "properties": {
+          "routingNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "accountNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "consent": {
+            "$ref": "#/components/schemas/AchConsent"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AchStopRequest": {
+        "type": "object",
+        "properties": {
+          "consent": {
+            "$ref": "#/components/schemas/AchConsent"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AddressDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "countryCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "line1": {
+            "type": "string",
+            "nullable": true
+          },
+          "line2": {
+            "type": "string",
+            "nullable": true
+          },
+          "line3": {
+            "type": "string",
+            "nullable": true
+          },
+          "city": {
+            "type": "string",
+            "nullable": true
+          },
+          "stateProvince": {
+            "type": "string",
+            "nullable": true
+          },
+          "postalCode": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "AddressView": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "countryCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "line1": {
+            "type": "string",
+            "nullable": true
+          },
+          "line2": {
+            "type": "string",
+            "nullable": true
+          },
+          "line3": {
+            "type": "string",
+            "nullable": true
+          },
+          "city": {
+            "type": "string",
+            "nullable": true
+          },
+          "stateProvince": {
+            "type": "string",
+            "nullable": true
+          },
+          "postalCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "returnedMail": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ContactUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "mailingAddress": {
+            "$ref": "#/components/schemas/AddressDetails"
+          },
+          "phones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhoneDetails"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "DriverLicenseDetails": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "string",
+            "nullable": true
+          },
+          "state": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "LoadError": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "nullable": true
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "LoadedPaymentTerm": {
+        "type": "object",
+        "properties": {
+          "expectedPaymentAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "numberOfPayments": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "firstPaymentDueDate": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LoanAccountView": {
+        "type": "object",
+        "properties": {
+          "loanNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "sourceLoanId": {
+            "type": "string",
+            "nullable": true
+          },
+          "sourceAccountNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "lenderCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "loanTypeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "loanStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "loanOpenDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "originalPrincipalAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "asOfDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "rateType": {
+            "type": "string",
+            "nullable": true
+          },
+          "interestRate": {
+            "type": "number",
+            "format": "double"
+          },
+          "principalBalance": {
+            "type": "number",
+            "format": "double"
+          },
+          "interestOwed": {
+            "type": "number",
+            "format": "double"
+          },
+          "lateFeesOwed": {
+            "type": "number",
+            "format": "double"
+          },
+          "payoffAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "dailyInterest": {
+            "type": "number",
+            "format": "double"
+          },
+          "nextPaymentDueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "scheduledPaymentAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "daysPastDue": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "amountPastDue": {
+            "type": "number",
+            "format": "double"
+          },
+          "dateLastPaid": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "paymentMethod": {
+            "type": "string",
+            "nullable": true
+          },
+          "achRoutingNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "achAccount": {
+            "type": "string",
+            "nullable": true
+          },
+          "inBillingGroup": {
+            "type": "boolean"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LoanPartyView"
+            },
+            "nullable": true
+          },
+          "recentPayments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentView"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "LoanLoadItem": {
+        "type": "object",
+        "properties": {
+          "sourceLoanId": {
+            "type": "string",
+            "nullable": true
+          },
+          "sourceAccountNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "lenderCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "loanTypeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "loanOpenDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "originalPrincipalAmount": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "principalBalance": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "interestStartDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "paymentTerm": {
+            "$ref": "#/components/schemas/PaymentTermDetails"
+          },
+          "borrower": {
+            "$ref": "#/components/schemas/PersonDetails"
+          },
+          "cosigner": {
+            "$ref": "#/components/schemas/PersonDetails"
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonDetails"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "LoanLoadItemResult": {
+        "type": "object",
+        "properties": {
+          "sourceLoanId": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "loanNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "borrowerAccountNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LoadError"
+            },
+            "nullable": true
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LoadError"
+            },
+            "nullable": true
+          },
+          "paymentTerm": {
+            "$ref": "#/components/schemas/LoadedPaymentTerm"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LoanLoadRequest": {
+        "type": "object",
+        "properties": {
+          "batchId": {
+            "type": "string",
+            "nullable": true
+          },
+          "loans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LoanLoadItem"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "LoanLoadResponse": {
+        "type": "object",
+        "properties": {
+          "batchId": {
+            "type": "string",
+            "nullable": true
+          },
+          "received": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "loaded": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "duplicates": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rejected": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LoanLoadItemResult"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "LoanPartyView": {
+        "type": "object",
+        "properties": {
+          "accountNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "role": {
+            "type": "string",
+            "nullable": true
+          },
+          "sequence": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "firstName": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "PaymentTermDetails": {
+        "type": "object",
+        "properties": {
+          "expectedPaymentAmount": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "numberOfPayments": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "PaymentView": {
+        "type": "object",
+        "properties": {
+          "effectiveDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "totalAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "principalAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "interestAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "lateFeeAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "source": {
+            "type": "string",
+            "nullable": true
+          },
+          "isReversed": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PersonContactView": {
+        "type": "object",
+        "properties": {
+          "accountNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "firstName": {
+            "type": "string",
+            "nullable": true
+          },
+          "middleInitial": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastName": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "mailingAddress": {
+            "$ref": "#/components/schemas/AddressView"
+          },
+          "phones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhoneView"
+            },
+            "nullable": true
+          },
+          "loans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonLoanView"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "PersonDetails": {
+        "type": "object",
+        "properties": {
+          "firstName": {
+            "type": "string",
+            "nullable": true
+          },
+          "middleInitial": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastName": {
+            "type": "string",
+            "nullable": true
+          },
+          "generationCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "dateOfBirth": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "ssn": {
+            "type": "string",
+            "nullable": true
+          },
+          "driverLicense": {
+            "$ref": "#/components/schemas/DriverLicenseDetails"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AddressDetails"
+            },
+            "nullable": true
+          },
+          "phones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhoneDetails"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "PersonLoanView": {
+        "type": "object",
+        "properties": {
+          "loanNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "sourceLoanId": {
+            "type": "string",
+            "nullable": true
+          },
+          "role": {
+            "type": "string",
+            "nullable": true
+          },
+          "loanStatus": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "PhoneDetails": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "string",
+            "nullable": true
+          },
+          "type": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "PhoneView": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "string",
+            "nullable": true
+          },
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "isPrimary": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "securitySchemes": {
+      "ApiKey": {
+        "type": "apiKey",
+        "name": "X-Api-Key",
+        "in": "header"
+      }
+    }
+  },
+  "security": [
+    {
+      "ApiKey": [ ]
+    }
+  ]
+}
