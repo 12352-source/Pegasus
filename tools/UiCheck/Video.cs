@@ -32,7 +32,7 @@ static partial class Video
           justify-content: center; z-index: 2147483647; font-family: "Segoe UI", system-ui, sans-serif; opacity: 0; transition: opacity .5s; pointer-events: none; }
         #tour-card.on { opacity: 1; }
         #tour-card h1 { font-size: 52px; margin: 0 0 12px; color: #fff; }
-        #tour-card p { font-size: 26px; margin: 0; opacity: .85; }`;
+        #tour-card p { font-size: 26px; margin: 0; opacity: .85; max-width: 900px; padding: 0 40px; text-align: center; line-height: 1.4; }`;
       const add = (tag, id, html) => { const e = document.createElement(tag); e.id = id; if (html) e.innerHTML = html; document.documentElement.appendChild(e); return e; };
       const start = () => {
         add('style', 'tour-css').textContent = css;
