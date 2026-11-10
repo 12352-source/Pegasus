@@ -19,6 +19,7 @@ make every encrypted SSN unreadable, and the install scripts look the certificat
 | 2 | [docs/02-data-model.md](docs/02-data-model.md) | Every table and column, with data types |
 | 3 | [docs/03-security-and-permissions.md](docs/03-security-and-permissions.md) | Active Directory login and field-by-field N / I / U permissions |
 | 4 | [docs/04-loan-load-api.md](docs/04-loan-load-api.md) | The API the originating system uses to send loans |
+| 4a | [docs/api/integration-guide.md](docs/api/integration-guide.md) | **For outside programmers:** a standalone guide to the whole API, with [pegasus-openapi.json](docs/api/pegasus-openapi.json). Update both when the API changes |
 | 5 | [docs/05-website-pages.md](docs/05-website-pages.md) | One page per table, and how permissions control each field |
 | 6 | [docs/06-architecture.md](docs/06-architecture.md) | Technology stack and how the solution is organized |
 | 7 | [docs/07-open-questions.md](docs/07-open-questions.md) | **Decisions needed from the business before or during the build** |
@@ -177,6 +178,10 @@ dotnet run -- video lenders                           # writes docs/help/videos/
 dotnet run -- video all                               # every page that has a script, one after another (over an hour)
 ```
 
+- **Product overview** (about 5 minutes, for decision makers; not a Help guide): script in `tools/UiCheck/Videos/Overview.cs`.
+  Needs the full sample data (`setup`, `ui`, `bill`, `letters`, `eod`, `scra`). Record it with
+  `$env:SMOKE_VIDEOS = "<repo>\docs\videos"; dotnet run -- video overview` → `docs/videos/overview.mp4`. It lists unbuilt
+  work as "What's next", so update its closing cards when a phase ships.
 - Needs the full **ffmpeg** to add the voice: `winget install Gyan.FFmpeg`. If winget says *Access is denied* at
   the end, copy the `bin` folder from the unpacked download under `%TEMP%\WinGet` to `%LOCALAPPDATA%\Programs\ffmpeg`,
   which the tool also checks (or set `FFMPEG` to ffmpeg.exe).

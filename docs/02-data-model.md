@@ -298,7 +298,7 @@ are saved together, so ending the current rate and adding the next one is a sing
 | `PartialPaymentAmount` | decimal(19,2) | ✔ | ✅ Money paid toward the *next* month that isn't enough yet to advance the due date. **Used only for advancing the due date.** The money itself has already been applied to the loan. Default 0 |
 | `DaysPastDue` | int | ✔ | Recalculated nightly: today − `NextPaymentDueDate` if that date has passed, otherwise 0 |
 | `AmountPastDue` | decimal(19,2) | ✔ | Number of due dates passed but not satisfied × scheduled payment, minus `PartialPaymentAmount` ✅ |
-| `DateOfFirstDelinquency` | date | | Metro 2 field. Start of the current delinquency |
+| `DateOfFirstDelinquency` | date | | ✅ (Q-86) Metro 2 field. Set by the nightly job the first night `DaysPastDue` is **30 or more** (as HELMS does, so it is the night the loan was first seen, not the missed due date; see Q-114). Cleared when the loan is no longer delinquent: nothing past due, `DaysPastDue` below the program's first late-schedule step, or the balance is paid. Not cleared by a payment that only moves the due date while the loan is still behind |
 | `CurrentPaymentTermId` | int FK | | → PaymentTerm. ✅ (Q-88) Set by the system, not staff: the term that `NextPaymentDueDate` falls in (see [Payment schedule](#payment-schedule-and-payoff-check-q-88)) |
 | `PaymentMethod` | char(1) | ✔ | `A` ACH, `P` Paper bill |
 | `AchRoutingNumber` | char(9) | | Required when `PaymentMethod = A` |
@@ -377,7 +377,7 @@ Payment Terms page, or by a loan load), the system plays the schedule forward:
 1. Start from what the borrower owes now: principal, accrued interest and late fees. A new loan starts from
    its principal on the interest start date.
 2. Each payment is made **exactly on its due date**. Interest is charged day by day up to the day before
-   (actual/actual, as the real loan is). Then the payment pays interest, then late fees, then principal, as
+   (actual/actual, as the real loan is). Then the payment pays late fees, then interest, then principal, as
    a real payment does.
 3. **No new late fees** are assumed. The rate is the loan's current rate, which already includes the ACH
    discount for a borrower on ACH. A variable rate is assumed to stay where it is today.
@@ -439,7 +439,7 @@ The codes staff choose from when posting a payment.
 |--------|------|----------|-------|
 | `ApplicationCode` | varchar(10) PK | ✔ | Letters, digits, `-` and `_`. Fixed once added |
 | `Description` | nvarchar(100) | ✔ | |
-| `ApplicationMethod` | varchar(10) | ✔ | `STANDARD` (interest → late fees → principal), `PRINCIPAL`, `INTEREST` or `LATEFEE` (all of the money to that one balance). Fixed once added |
+| `ApplicationMethod` | varchar(10) | ✔ | `STANDARD` (late fees → interest → principal), `PRINCIPAL`, `INTEREST` or `LATEFEE` (all of the money to that one balance). Fixed once added |
 | `AdvancesDueDate` | bit | ✔ | Only payments with this set move `NextPaymentDueDate` (the due date rules below). Without it, the due date and `PartialPaymentAmount` stay as they were |
 | `IsActive` | bit | ✔ | Only active codes can be chosen. A code that's been used can't be deleted |
 
@@ -452,8 +452,8 @@ The codes staff choose from when posting a payment.
 
 ### Posting, backdating and reversing ✅ (Q-61 – Q-64)
 
-- A payment effective on day D first brings interest up to D − 1, then pays: interest (rounded half up to cents),
-  then late fees, then principal. Day D's interest is charged on the new balance.
+- A payment effective on day D first brings interest up to D − 1, then pays: late fees,
+  then interest (rounded half up to cents), then principal. Day D's interest is charged on the new balance.
 - The scheduled payment for the due date rules is the amount due on the loan's next due date (the term that
   date falls in, Q-88).
 - A payment can't be more than the payoff amount (Q-63). One that clears everything marks the loan PAIDOFF (Q-64).
@@ -468,7 +468,7 @@ The codes staff choose from when posting a payment.
 
 ### Due date rules ✅
 
-The whole payment is **always applied to the loan** right away (interest → late fees → principal). These
+The whole payment is **always applied to the loan** right away (late fees → interest → principal). These
 rules only decide how far `NextPaymentDueDate` moves. No money is ever held back.
 
 1. **Scheduled payment** = the `ExpectedPaymentAmount` of the term the due date falls in (see
@@ -592,7 +592,7 @@ One payment made to a billing group: the single amount the borrower paid. Each l
    payment code, that balance) is cut to that amount, and the rest is split over the other loans by step 3,
    repeated until it all fits. A payment bigger than the **whole group's payoff** is refused, as for one loan
    (Q-63).
-5. **Each piece is posted** as a normal payment on its loan: interest → late fees → principal (or as its code
+5. **Each piece is posted** as a normal payment on its loan: late fees → interest → principal (or as its code
    says), its own due date rules, its own journal rows. Each loan's due date moves only by its own piece.
 6. **Reversing** reverses the group payment and every piece together. A piece can't be reversed on its own.
    An ACH return reverses the whole group payment with its return code.
@@ -1016,7 +1016,8 @@ One row each time a late-schedule step fires on a loan.
 | `DelinquencyDueDate` | date | ✔ | The loan's `NextPaymentDueDate` when the action was triggered |
 | `DaysLateWhenTriggered` | int | ✔ | |
 | `TriggeredDate` | date | ✔ | When the system created the action |
-| `Status` | varchar(10) | ✔ | `PENDING`, `DONE`, `FAILED`, `CANCELLED` (cancelled if the loan becomes current first) |
+| `CountsAsFired` | bit | ✔ | ✅ (Q-86) 1 while this firing keeps the step "done" on the loan. The nightly job sets it to 0 when `DaysPastDue` falls below the step's `DaysLate` (the step is **re-armed**). The row stays as history |
+| `Status` | varchar(10) | ✔ | `PENDING`, `DONE`, `FAILED`, `CANCELLED` (cancelled if the loan becomes current first, or the step is re-armed before staff finish it) |
 | `CompletedDate` | date | | |
 | `CompletedByUserId` | int FK | | For staff calls. `SYSTEM` user for automatic actions |
 | `Outcome` | varchar(20) | | Calls: `CONTACTED`, `LEFT_MSG`, `NO_ANSWER`, `BAD_NUMBER`. Email/letter: `SENT`, `BOUNCED` |
@@ -1024,8 +1025,22 @@ One row each time a late-schedule step fires on a loan.
 | `AttemptCount` | tinyint | ✔ | ✅ (Q-87) How many times the action has been tried: 1, or 2 after its one retry |
 | `Notes` | nvarchar(1000) | | |
 
-Unique on (`LoanId`, `DelinquencyStepId`, `DelinquencyDueDate`). Each step fires **once per missed due date**.
-If the borrower catches up and later misses another payment, the schedule starts over.
+**Rolling delinquency ✅ (Q-86).** The schedule is measured by **days late**, not by due date, so a payment
+that moves `NextPaymentDueDate` forward while the borrower is still behind doesn't restart it. Each night, for
+every loan with `DaysPastDue` > 0 (modeled on HELMS):
+1. **Re-arm:** for each fired step (`CountsAsFired` = 1) whose `DaysLate` is **above** today's `DaysPastDue`, set
+   `CountsAsFired` = 0 (and cancel it if still `PENDING`).
+2. **Fire:** for each active step with `DaysLate` ≤ `DaysPastDue` and no row with `CountsAsFired` = 1 for the
+   loan and step, create the action (and charge the late fee if **Assess late fee** is ticked).
+Example: steps at 10, 15, 20, 30 and 60 days. A loan at 65 days pays once and drops to 35: the 10 to 30 day
+steps stay done (no second email), the 60-day step is re-armed and fires again when the loan reaches 60 days.
+A borrower who catches all the way up (`DaysPastDue` = 0) has every step re-armed, so a later missed payment
+starts the schedule from the first step.
+*Edge case, to confirm:* HELMS also re-arms a step when days late **equal** its `DaysLate` and sends it again
+the same night. Pegasus re-arms only when strictly below, so the two differ only on that exact day.
+
+Unique on (`LoanId`, `DelinquencyStepId`) **where `CountsAsFired` = 1** (a filtered index, so use `sqlcmd -I`).
+`DelinquencyDueDate` is kept for history only.
 
 **Retrying ✅ (Q-87): a failed action is tried again once.** The retry reuses the same row (so the
 once-per-due-date rule still holds), adds 1 to `AttemptCount`, and keeps the first attempt's outcome in `Notes`.
