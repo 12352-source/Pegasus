@@ -199,6 +199,8 @@ effective entry date. HELMS's detail-record "Literal" isn't carried over.
 | `LateFeeValue` | decimal(19,6) | ✔ | ✅ Dollar amount when `F` (e.g. `15.000000`); percent when `P` (e.g. `5.000000` = 5%) |
 | `LateFeeMinimum` | decimal(19,2) | | ✅ The fee is never less than this. Mainly for `P` fees |
 | `LateFeeMaximum` | decimal(19,2) | | ✅ The fee is never more than this. Must be ≥ minimum |
+| `LateFeeLifetimeMaximum` | decimal(19,2) | | ✅ (Q-113a) The most late fees the program may ever charge on **one loan**. Empty = no cap. The loan's late fees **counted toward the cap** are `LateFeeAssessed − LateFeeWaived` (Q-34, Phase 7). When a new fee would take that figure over the cap, the fee is cut to what's left, and no fee is charged once nothing is left. **A waived fee frees up room** (decided 2026-11-10): with a $100 cap and $99 counted, the next fee is cut to $1; if that fee is later waived because it should never have been charged, that $1 can be charged again if warranted. Must be ≥ `LateFeeMaximum` when both are set |
+| `MinimumPastDueAmount` | decimal(19,2) | ✔ | ✅ (Q-111) Late-schedule actions and late fees start only when the loan's `AmountPastDue` is **above** this. Default 0.00 (any amount). At or below it the loan counts as not delinquent: steps are re-armed (see LoanDelinquencyAction) and `DateOfFirstDelinquency` is cleared. Can't be negative |
 | `OnTimePaymentPercent` | decimal(9,6) | ✔ | ✅ Share of the scheduled payment that counts as paying a month, e.g. `90.000000` = a payment of at least 90% advances the due date. See [Due date rules](#due-date-rules) |
 | `AchDebitDaysBeforeDue` | tinyint | ✔ | ✅ (R-25) When ACH borrowers are debited: `0` on the due date, or this many days before it (at most 15). Default 0. What happens when that day isn't a banking day is Q-74 |
 | `BillDaysBeforeDue` | tinyint | ✔ | ✅ (Q-97) How many days before each due date its bill is made: 1 to 25. Default 21. See [Monthly bills](#billingstatement-q-97) |
@@ -293,6 +295,7 @@ are saved together, so ending the current rate and adding the next one is a sing
 | `DateLastPaid` | date | | |
 | `LateFeeAssessed` | decimal(19,2) | ✔ | Total late fees charged |
 | `LateFeePaid` | decimal(19,2) | ✔ | Total late fees paid |
+| `LateFeeWaived` | decimal(19,2) | ✔ | ✅ (Q-34, Q-113) Total late fees waived by staff (Phase 7). Default 0. The loan's **late fee balance** is `LateFeeAssessed − LateFeePaid − LateFeeWaived`. Changes only through a `FEEWAIVE` journal row, never typed in |
 | `NextPaymentDueDate` | date | ✔ | ✅ The date the late schedule is measured from. Moves forward as payments are applied (see [Due date rules](#due-date-rules)) |
 | `PaymentDueDay` | tinyint | ✔ | ✅ Day of month payments are due. **1–28 only.** A first due date that lands on the 29th, 30th or 31st moves to the 1st of the next month, and every later payment is due on the 1st. ✅ (Q-88) Always the day of `NextPaymentDueDate`, so it changes when the loan reaches a payment term on a different day |
 | `PartialPaymentAmount` | decimal(19,2) | ✔ | ✅ Money paid toward the *next* month that isn't enough yet to advance the due date. **Used only for advancing the due date.** The money itself has already been applied to the loan. Default 0 |
@@ -701,7 +704,7 @@ time zone (`BilledDate`):
    - Due on that date (`NextPaymentDueDate` = the due date): past due = 0, current = *S* −
      `PartialPaymentAmount`, never below 0.
    - Paid ahead (`NextPaymentDueDate` after the due date): past due = 0, current = 0. ✅ Still billed.
-   - Late fees due = late fees charged − paid − waived (waivers come with Phase 7).
+   - Late fees due = `LateFeeAssessed − LateFeePaid − LateFeeWaived` (waivers come with Phase 7).
    - Total due = past due + current + late fees due (✅ Q-97).
 4. **Payment summary** = the bill's loans' payments **processed** from `PeriodStartDate` through `BilledDate`,
    leaving out reversed ones.
@@ -935,7 +938,7 @@ against it every day.
 | `TransactionType` | varchar(10) | ✔ | See below |
 | `PrincipalChange` | decimal(19,2) | ✔ | Change to what the borrower owes: + increases it, − reduces it |
 | `InterestChange` | decimal(19,2) | ✔ | Same sign rule |
-| `LateFeeChange` | decimal(19,2) | ✔ | Same sign rule, on `LateFeeAssessed − LateFeePaid` |
+| `LateFeeChange` | decimal(19,2) | ✔ | Same sign rule, on `LateFeeAssessed − LateFeePaid − LateFeeWaived` (a waiver is a negative change) |
 | `EffectiveDate` | date | ✔ | The day it counts for (a backdated payment's date, an interest day) |
 | `PaymentId` | int FK | | For `PAYMENT`, `REVERSAL` and `RECALC` rows caused by a payment |
 | `AccrualRunId` | int FK | | For `INTEREST` rows written by the nightly job |
@@ -950,7 +953,7 @@ against it every day.
 | `INTEREST` | Non-cash | Interest is accrued (the nightly job, or payment posting bringing interest up to date) |
 | `RECALC` | Non-cash | A backdated payment or a reversal recalculated earlier interest days and payment splits: the net difference, worked out row by row from each recalculated row's old and new amounts |
 | `LATEFEE` | Non-cash | A late fee is charged (Phase 7) |
-| `FEEWAIVE` | Non-cash | A late fee is waived (Q-34, Phase 7) |
+| `FEEWAIVE` | Non-cash | A late fee is waived (Q-34, Phase 7). A waived fee no longer counts toward the program's `LateFeeLifetimeMaximum` (Q-113a) |
 | `ADJUST` | Non-cash | A recorded balance correction with a reason (later) |
 
 Only the code that changes balances writes these rows. Staff can view them (on the loan, and through the
@@ -966,7 +969,7 @@ Each loan's balances at the end of each business day, taken by the end-of-day jo
 | `LoanId` | int FK | ✔ | |
 | `PrincipalBalance` | decimal(19,2) | ✔ | |
 | `InterestBalance` | decimal(19,2) | ✔ | The loan's `InterestAccrued` (unpaid interest) |
-| `LateFeeBalance` | decimal(19,2) | ✔ | `LateFeeAssessed − LateFeePaid` |
+| `LateFeeBalance` | decimal(19,2) | ✔ | `LateFeeAssessed − LateFeePaid − LateFeeWaived` |
 | `LenderId` | int FK | ✔ | Copied so the per-lender report needs no joins |
 | `LastLoanTransactionId` | bigint | ✔ | This loan's latest journal row the balances include; the next day's check starts after it. Kept per loan because two loans' saves can finish out of row-number order, but one loan's can't (its row version makes an overlapping save fail) |
 
@@ -1027,7 +1030,8 @@ One row each time a late-schedule step fires on a loan.
 
 **Rolling delinquency ✅ (Q-86).** The schedule is measured by **days late**, not by due date, so a payment
 that moves `NextPaymentDueDate` forward while the borrower is still behind doesn't restart it. Each night, for
-every loan with `DaysPastDue` > 0 (modeled on HELMS):
+every loan with `DaysPastDue` > 0 **and `AmountPastDue` above the program's `MinimumPastDueAmount`** (Q-111; a
+loan at or below it is treated like `DaysPastDue` = 0, so all its steps are re-armed) (modeled on HELMS):
 1. **Re-arm:** for each fired step (`CountsAsFired` = 1) whose `DaysLate` is **above** today's `DaysPastDue`, set
    `CountsAsFired` = 0 (and cancel it if still `PENDING`).
 2. **Fire:** for each active step with `DaysLate` ≤ `DaysPastDue` and no row with `CountsAsFired` = 1 for the
