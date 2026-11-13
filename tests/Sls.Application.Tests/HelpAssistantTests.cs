@@ -112,6 +112,8 @@ public class HelpAssistantTests
     [InlineData("How do I download the delinquent loans report", "delinquent-loans")]
     [InlineData("how do I create an API key", "api-clients")]
     [InlineData("How do I move a loan to its own billing group", "billing-groups")]
+    [InlineData("how do I add a note to a borrower's loan?", "people")]
+    [InlineData("where do I write a note about a loan", "people")]
     public void Typical_staff_questions_find_the_right_guide(string question, string slug)
     {
         var library = Library();
@@ -203,6 +205,16 @@ public class HelpAssistantTests
         var answer = await Service(model, enabled: false).AskAsync("How do I add a payment?", "payments");
         Assert.Equal(HelpOutcome.Error, answer.Outcome);
         Assert.Equal(0, model.Calls);
+    }
+
+    [Fact]
+    public async Task A_note_question_is_answered_from_the_people_guides_note_steps_not_the_loans_page()
+    {
+        var answer = await Service(new ExtractiveHelpModel()).AskAsync("how do I add a note to a borrower's loan?", "loans");
+        Assert.Equal(HelpOutcome.Answered, answer.Outcome);
+        Assert.Equal("people", answer.Sources[0].Slug);
+        Assert.Contains("How to add a note", answer.Text);
+        Assert.Contains("New note", answer.Text);
     }
 
     [Fact]

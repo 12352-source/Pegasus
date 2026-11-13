@@ -2,8 +2,8 @@ using System.Text.RegularExpressions;
 
 namespace Sls.Application.HelpAssistant;
 
-/// <summary>One guide's slug, title and full Markdown text.</summary>
-public sealed record HelpGuideText(string Slug, string Title, string Text);
+/// <summary>One guide's slug, title and full Markdown text. <paramref name="BestHeading"/> is set by the picker: the section that best matches the question.</summary>
+public sealed record HelpGuideText(string Slug, string Title, string Text, string? BestHeading = null);
 
 /// <summary>A guide with how well it matches a question. <see cref="Matched"/> of <see cref="Asked"/> distinct question words were found.</summary>
 public sealed record ScoredGuide(HelpGuideText Guide, int Score, int Matched, int Asked);
@@ -25,9 +25,17 @@ public static partial class HelpGuidePicker
     [GeneratedRegex("[a-z0-9]+")]
     private static partial Regex Word();
 
-    /// <summary>Lower-case words with a light stem (loans and loan match), leaving out filler words.</summary>
+    /// <summary>Lower-case words with a light stem (loans and loan match), leaving out filler words. "Borrower" is "person" (the guides say person).</summary>
     public static IReadOnlyList<string> Tokens(string? text) =>
-        Word().Matches((text ?? "").ToLowerInvariant()).Select(m => m.Value).Where(w => !Stop.Contains(w) && w.Length > 1).Select(Stem).ToList();
+        Word().Matches((text ?? "").ToLowerInvariant()).Select(m => m.Value).Where(w => !Stop.Contains(w) && w.Length > 1).Select(Stem).Select(Synonym).ToList();
+
+    // staff say add, enter, create or post for the same act; the guides use whichever fits the page
+    private static string Synonym(string w) => w switch
+    {
+        "borrower" or "customer" => "person",
+        "post" or "enter" or "create" or "insert" or "new" => "add",
+        _ => w,
+    };
 
     private static string Stem(string w)
     {
@@ -39,44 +47,69 @@ public static partial class HelpGuidePicker
         return w;
     }
 
-    /// <summary>Every guide that matches at least one question word, best first.</summary>
+    /// <summary>
+    /// Every guide that matches at least one question word, best first. The unit that is scored is a <b>section</b>
+    /// (a "##" heading and what's under it), because that is what answers a how-to question; a guide scores as its
+    /// best section, and says which one. Words are weighted by how rare they are across all sections: "note" says far
+    /// more than "loan" or "add", which are on almost every page.
+    /// </summary>
     public static IReadOnlyList<ScoredGuide> Rank(string question, IEnumerable<HelpGuideText> guides)
     {
         var asked = Tokens(question).Distinct().ToList();
         if (asked.Count == 0) return [];
-        var scored = new List<ScoredGuide>();
+
+        var units = new List<Unit>();
         foreach (var guide in guides)
         {
             var title = Tokens(guide.Title).ToHashSet();
-            var headings = new HashSet<string>();
-            var body = new Dictionary<string, int>();
-            foreach (var line in guide.Text.Split('\n'))
+            foreach (var (heading, text) in Sections(guide.Text))
             {
-                var isHeading = line.StartsWith('#');
-                foreach (var t in Tokens(line))
-                {
-                    if (isHeading) headings.Add(t);
-                    body[t] = body.GetValueOrDefault(t) + 1;
-                }
+                var body = new Dictionary<string, int>();
+                foreach (var t in Tokens(text)) body[t] = body.GetValueOrDefault(t) + 1;
+                units.Add(new Unit(guide, heading, title, Tokens(heading).ToHashSet(), body));
             }
-            // a guide whose whole title the question names ("payment" for Payments) beats one that only shares a word ("Payment Codes")
-            int score = title.Count > 0 && title.All(asked.Contains) ? 8 : 0, matched = 0;
-            foreach (var word in asked)
-            {
-                var s = (title.Contains(word) ? 6 : 0) + (headings.Contains(word) ? 3 : 0) + Math.Min(body.GetValueOrDefault(word), 4);
-                if (s > 0) matched++;
-                score += s;
-            }
-            if (matched > 0) scored.Add(new ScoredGuide(guide, score, matched, asked.Count));
         }
-        return scored.OrderByDescending(s => s.Score).ThenBy(s => s.Guide.Title, StringComparer.Ordinal).ToList();
+
+        var idf = asked.ToDictionary(w => w, w =>
+        {
+            var df = units.Count(u => u.Has(w));
+            return df == 0 ? 0.0 : Math.Log(1 + (double)units.Count / df);
+        });
+
+        var best = new Dictionary<string, (double Score, int Matched, Unit Unit)>();
+        foreach (var u in units)
+        {
+            double score = 0;
+            var matched = 0;
+            foreach (var w in asked)
+            {
+                if (!u.Has(w)) continue;
+                matched++;
+                // a word in the heading counts triple, in the guide's title double, plus a little for how often the section says it
+                score += idf[w] * (1 + (u.Headings.Contains(w) ? 2 : 0) + (u.Title.Contains(w) ? 1 : 0) + Math.Log(1 + u.Body.GetValueOrDefault(w)));
+            }
+            // a heading made mostly of the question's words ("post a payment to a loan") beats a longer one that only contains them
+            if (u.Headings.Count > 0) score *= 1 + 0.3 * u.Headings.Count(asked.Contains) / u.Headings.Count;
+            // a guide whose whole title the question names ("payment" for Payments) beats one that only shares a word ("Payment Codes")
+            if (u.Title.Count > 0 && u.Title.All(asked.Contains)) score += 2 * u.Title.Sum(t => idf[t]);
+            if (matched > 0 && (!best.TryGetValue(u.Guide.Slug, out var b) || score > b.Score)) best[u.Guide.Slug] = (score, matched, u);
+        }
+        return best.Values
+            .OrderByDescending(b => b.Score).ThenBy(b => b.Unit.Guide.Title, StringComparer.Ordinal)
+            .Select(b => new ScoredGuide(b.Unit.Guide with { BestHeading = b.Unit.Heading.Length > 0 ? b.Unit.Heading : null }, (int)Math.Round(b.Score * 10), b.Matched, asked.Count))
+            .ToList();
+    }
+
+    private sealed record Unit(HelpGuideText Guide, string Heading, HashSet<string> Title, HashSet<string> Headings, Dictionary<string, int> Body)
+    {
+        public bool Has(string word) => Body.ContainsKey(word) || Headings.Contains(word) || Title.Contains(word);
     }
 
     /// <summary>
     /// True when the best guide is a real match: enough score, and at least half of the question's words found. Below
     /// this the model isn't called at all (docs/11, section 5, layer 1).
     /// </summary>
-    public static bool IsConfident(ScoredGuide best) => best.Score >= 4 && best.Matched * 2 >= best.Asked;
+    public static bool IsConfident(ScoredGuide best) => best.Score >= 10 && best.Matched * 2 >= best.Asked;
 
     /// <summary>The Markdown split at its "##" headings: (heading, text). The part before the first heading has an empty heading.</summary>
     public static IReadOnlyList<(string Heading, string Text)> Sections(string markdown)

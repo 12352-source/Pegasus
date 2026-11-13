@@ -34,15 +34,11 @@ public sealed class ExtractiveHelpModel : IHelpAssistantModel
     public Task<HelpModelReply> AskAsync(HelpModelRequest request, CancellationToken ct)
     {
         var guide = request.Guides[0];
-        var asked = HelpGuidePicker.Tokens(request.Question).Distinct().ToList();
-        var sections = HelpGuidePicker.Sections(guide.Text).Where(s => s.Heading.Length > 0).ToList();
-        var scored = sections
-            .Select(s => (Section: s, Score: HelpGuidePicker.Tokens(s.Heading + " " + s.Text).Distinct().Count(asked.Contains)
-                + 3 * HelpGuidePicker.Tokens(s.Heading).Distinct().Count(asked.Contains)))
-            .OrderByDescending(x => x.Score).ToList();
-        var useBest = scored.Count > 0 && scored[0].Score > 0;
-        var heading = useBest ? scored[0].Section.Heading : "";
-        var body = useBest ? scored[0].Section.Text : sections.Count > 0 ? sections[0].Text : guide.Text;
+        // the picker already found the best section of this guide for the question
+        var sections = HelpGuidePicker.Sections(guide.Text);
+        var chosen = sections.Where(s => s.Heading == guide.BestHeading).Select(s => ((string Heading, string Text)?)s).FirstOrDefault();
+        var heading = chosen?.Heading ?? "";
+        var body = chosen?.Text ?? (sections.FirstOrDefault(s => s.Heading.Length > 0).Text ?? guide.Text);
 
         // drop picture lines, bold marks and code ticks; keep the numbered steps
         var lines = body.Split('\n').Where(l => !l.TrimStart().StartsWith("![", StringComparison.Ordinal)).Select(l => l.Replace("**", "").Replace("`", ""));
@@ -94,7 +90,8 @@ public sealed partial class AnthropicHelpModel(HelpAssistantOptions options) : I
 
         var guides = new StringBuilder("<guides>\n");
         foreach (var g in request.Guides)
-            guides.Append("<guide slug=\"").Append(g.Slug).Append("\" title=\"").Append(g.Title).Append("\">\n")
+            guides.Append("<guide slug=\"").Append(g.Slug).Append("\" title=\"").Append(g.Title).Append('"')
+                .Append(g.BestHeading is null ? "" : $" most_relevant_section=\"{g.BestHeading}\"").Append(">\n")
                 .Append(g.Text.Length > 12000 ? g.Text[..12000] : g.Text).Append("\n</guide>\n");
         guides.Append("</guides>");
 
