@@ -29,6 +29,8 @@ var repoHelp = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath
 var helpFolder = builder.Environment.IsDevelopment() && Directory.Exists(repoHelp) ? repoHelp : Path.Combine(AppContext.BaseDirectory, "help");
 builder.Services.AddSingleton(new Sls.Application.Help.HelpLibrary(
     Directory.Exists(helpFolder) ? new Microsoft.Extensions.FileProviders.PhysicalFileProvider(helpFolder) : new Microsoft.Extensions.FileProviders.NullFileProvider()));
+// The help assistant (docs/11). Off unless HelpAssistant:Enabled is true; the offline provider needs no key.
+Sls.Application.HelpAssistant.HelpAssistantRegistration.AddHelpAssistant(builder.Services, builder.Configuration);
 
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 builder.Services.AddCascadingAuthenticationState();

@@ -1,0 +1,101 @@
+@using Sls.Application.HelpAssistant
+@inject HelpAssistantService Assistant
+@inject NavigationManager Navigation
+
+@* The help assistant panel (docs/11). It answers "how do I ... in Pegasus?" from the staff guides only. It cannot see any
+   loan or person, and nothing typed here is saved: the conversation lives in this browser session and is gone when it closes. *@
+@if (Assistant.Enabled)
+{
+    <AuthorizeView>
+        <Authorized>
+            @if (!_open)
+            {
+                <button type="button" class="chat-launch primary" @onclick="() => _open = true" aria-label="Open the help assistant">Ask Pegasus</button>
+            }
+            else
+            {
+                <section class="chat-panel" aria-label="Help assistant">
+                    <header>
+                        <strong>Ask Pegasus</strong>
+                        <button type="button" class="chat-close" @onclick="() => _open = false" aria-label="Close the help assistant">×</button>
+                    </header>
+                    <div class="chat-log" role="log" aria-live="polite">
+                        @if (_turns.Count == 0)
+                        {
+                            <p class="chat-hint">Ask how to do something in Pegasus, for example <em>"How do I add a payment?"</em></p>
+                        }
+                        @foreach (var turn in _turns)
+                        {
+                            <div class="chat-q">@turn.Question</div>
+                            @if (turn.Answer is null)
+                            {
+                                <div class="chat-a chat-wait">Looking in the guides...</div>
+                            }
+                            else
+                            {
+                                @if (turn.Answer.Redacted)
+                                {
+                                    <div class="chat-note">I removed some details so they aren't sent. Ask without borrower information.</div>
+                                }
+                                <div class="chat-a @(turn.Answer.Outcome == HelpOutcome.Answered ? "" : "chat-refusal")">@turn.Answer.Text</div>
+                                @if (turn.Answer.Sources.Count > 0)
+                                {
+                                    <div class="chat-sources">Source:
+                                        @foreach (var s in turn.Answer.Sources)
+                                        {
+                                            <a href="help/@s.Slug">@s.Title guide</a>
+                                        }
+                                    </div>
+                                }
+                            }
+                        }
+                    </div>
+                    <form @onsubmit="AskAsync" @onsubmit:preventDefault="true">
+                        <input type="text" @bind="_draft" @bind:event="oninput" maxlength="@HelpAssistantService.MaxQuestionLength"
+                               placeholder="Ask how to do something..." aria-label="Your question" autocomplete="off" disabled="@_busy" />
+                        <button type="submit" class="primary" disabled="@(_busy || string.IsNullOrWhiteSpace(_draft))">Ask</button>
+                    </form>
+                    <p class="chat-foot">Don't type borrower names or numbers. Nothing you type here is saved. Answers come from the how-to guides only (@Assistant.ModelLabel).</p>
+                </section>
+            }
+        </Authorized>
+    </AuthorizeView>
+}
+
+@code {
+    private sealed class Turn(string question) { public string Question { get; } = question; public HelpAnswer? Answer { get; set; } }
+
+    private readonly List<Turn> _turns = [];
+    private bool _open, _busy;
+    private string _draft = "";
+
+    // only the page's name goes to the assistant, never anything on the page
+    private string PageName
+    {
+        get
+        {
+            var path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
+            return path.Length == 0 ? "Home" : path.Split('/')[0];
+        }
+    }
+
+    private async Task AskAsync()
+    {
+        var question = _draft.Trim();
+        if (question.Length == 0 || _busy) return;
+        // the panel shows what was typed, but the redacted text is what the assistant works with; the typed text is
+        // replaced on screen by the redacted one as soon as it is known
+        var turn = new Turn(HelpRedactor.Redact(question).Text);
+        _turns.Add(turn);
+        _draft = "";
+        _busy = true;
+        try
+        {
+            turn.Answer = await Assistant.AskAsync(question, PageName);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

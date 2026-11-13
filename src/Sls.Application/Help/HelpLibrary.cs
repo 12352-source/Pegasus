@@ -89,6 +89,9 @@ public sealed class HelpLibrary(IFileProvider files)
 
     private string? Markdown(string slug)
     {
+    /// <summary>The guide's Markdown text, or null if there is no such guide. Also read by the help assistant.</summary>
+    public string? Text(string slug) => Markdown(slug);
+
         var file = files.GetFileInfo(slug + ".md");
         if (!file.Exists) return null;
         using var reader = new StreamReader(file.CreateReadStream());
