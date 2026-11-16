@@ -23,14 +23,30 @@
 #Requires -RunAsAdministrator
 param(
     [string]$PfxPath,
-    [int]$Port = 7238
+    [int]$Port = 0,
+    # Test = the UAT copy (SlsTestSite, port 7238, the UAT database). Dev = a second, separate copy (SlsDevSite,
+    # port 7239, the Dev database) that is rebuilt freely. The two never share files, a service or a login.
+    [ValidateSet('Test', 'Dev')][string]$Target = 'Test'
 )
 $ErrorActionPreference = 'Stop'
-$serviceName = 'SlsTestSite'
+$isDev = $Target -eq 'Dev'
+if ($Port -eq 0) { $Port = if ($isDev) { 7239 } else { 7238 } }
+$serviceName = if ($isDev) { 'SlsDevSite' } else { 'SlsTestSite' }
+$label = if ($isDev) { 'dev' } else { 'test' }
 $account = "NT SERVICE\$serviceName"
-$installPath = 'C:\Services\SlsTestSite'
-$secretsFolder = 'C:\Services\SlsTestSite-secrets'
+$installPath = "C:\Services\$serviceName"
+$secretsFolder = "C:\Services\$serviceName-secrets"
 $secretsFile = Join-Path $secretsFolder 'secrets.json'
+$loginScript = if ($isDev) { 'dev-site-login.sql' } else { 'test-site-login.sql' }
+# The package's own settings are the UAT ones; the dev copy overrides them with environment variables on its service.
+$serviceEnvironment = @('ASPNETCORE_ENVIRONMENT=Test', "SecretsFile=$secretsFile")
+if ($isDev) {
+    $serviceEnvironment += @(
+        'ConnectionStrings__Sls=Server=localhost;Database=ScholarshipLoanServicing_Dev;Integrated Security=True;TrustServerCertificate=True;',
+        "Kestrel__Endpoints__Https__Url=https://*:$Port",
+        'HelpAssistant__Enabled=true',
+        'HelpAssistant__Provider=Offline')
+}
 $keyRingSubject = 'CN=Scholarship Loan Servicing key ring'
 $source = Join-Path $PSScriptRoot 'site'
 if (-not (Test-Path (Join-Path $source 'Sls.Web.exe'))) { throw "Run this from the unzipped sls-test-site folder (no site\Sls.Web.exe next to it)." }
@@ -62,16 +78,15 @@ Write-Host "Copied the site to $installPath."
 
 # 2. The service, under its own virtual account. Restarts itself a minute after a crash.
 if (-not $service) {
-    New-Service -Name $serviceName -BinaryPathName "`"$installPath\Sls.Web.exe`"" -DisplayName 'Pegasus (test)' `
-        -Description 'Test copy of the Pegasus website. Test data only.' -StartupType Automatic | Out-Null
+    New-Service -Name $serviceName -BinaryPathName "`"$installPath\Sls.Web.exe`"" -DisplayName "Pegasus ($label)" `
+        -Description "The $label copy of the Pegasus website. Test data only." -StartupType Automatic | Out-Null
     & sc.exe config $serviceName obj= $account | Out-Null
     & sc.exe failure $serviceName reset= 86400 actions= restart/60000 | Out-Null
     Write-Host "Created the service $serviceName, running as $account."
 }
 # Also renames a service installed before the Pegasus name.
-Set-Service $serviceName -DisplayName 'Pegasus (test)' -Description 'Test copy of the Pegasus website. Test data only.'
-Set-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$serviceName" -Name Environment -Type MultiString `
-    -Value @('ASPNETCORE_ENVIRONMENT=Test', "SecretsFile=$secretsFile")
+Set-Service $serviceName -DisplayName "Pegasus ($label)" -Description "The $label copy of the Pegasus website. Test data only."
+Set-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$serviceName" -Name Environment -Type MultiString -Value $serviceEnvironment
 # The site logs warnings and errors to the Application event log; only an administrator can register its name.
 if (-not [Diagnostics.EventLog]::SourceExists('Sls.Web')) { New-EventLog -LogName Application -Source 'Sls.Web' }
 
@@ -112,15 +127,15 @@ Write-Host "Saved the secrets in $secretsFile."
 
 # 5. Database access for the service account.
 if (Get-Command sqlcmd -ErrorAction SilentlyContinue) {
-    & sqlcmd -S localhost -E -I -b -i (Join-Path $PSScriptRoot 'test-site-login.sql') | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'Setting up the database login failed. Run test-site-login.sql in SQL Server Management Studio as a SQL administrator, then run this again.' }
+    & sqlcmd -S localhost -E -I -b -i (Join-Path $PSScriptRoot $loginScript) | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Setting up the database login failed. Run $loginScript in SQL Server Management Studio as a SQL administrator, then run this again." }
     Write-Host "Gave $account read/write on the database."
 } else {
-    Write-Warning "sqlcmd isn't installed here. Run test-site-login.sql in SQL Server Management Studio once, as a SQL administrator."
+    Write-Warning "sqlcmd isn't installed here. Run $loginScript in SQL Server Management Studio once, as a SQL administrator."
 }
 
 # 6. Firewall, for the domain network only.
-$ruleName = 'Scholarship Loan Servicing (test)'
+$ruleName = "Scholarship Loan Servicing ($label)"
 if (-not (Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue)) {
     New-NetFirewallRule -DisplayName $ruleName -Direction Inbound -Protocol TCP -LocalPort $Port -Action Allow -Profile Domain | Out-Null
     Write-Host "Opened port $Port for the domain network."

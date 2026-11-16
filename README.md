@@ -288,6 +288,23 @@ stop and ask before going on.
 `rgraham@nelnet.net`), give them permissions, and click **Save permissions**. Until a Nelnet certificate for
 helmsdev02 is installed (the script picks one up automatically), browsers warn that the site's certificate
 is self-signed.
+**Dev copy (second site on the Dev database).** The same package also installs a separate copy for work in progress:
+the Windows service `SlsDevSite` at **https://helmsdev02:7239** on `ScholarshipLoanServicing_Dev`, with the help assistant
+switched on (offline provider). It has its own folder (`C:\Services\SlsDevSite`), secrets, database login and firewall
+rule, so installing or rebuilding it never touches `SlsTestSite` or the UAT database. Its database and port are set by
+environment variables on the service, which `install-test-site.ps1 -Target Dev` writes. On helmsdev02, as an
+administrator, from the unzipped package:
+
+```powershell
+.\install-test-site.ps1 -Target Dev     # first time: asks for the SSN matching key; the key ring certificate is already there
+.\install-test-site.ps1 -Target Dev     # every later update
+```
+
+The SSN matching key must be the one the Dev database was loaded with (your user secrets `Security:SsnHmacKey`).
+Add each person on the Dev database's Users page (your own account is already there). To put an API key on the dev copy later,
+add `HelpAssistant__Provider=Anthropic` and `HelpAssistant__ApiKey=...` to the service's environment (admin-only registry
+value) rather than any file in the repo.
+
 
 **Stopping the warning for testers (self-signed certificate).** On helmsdev02, as an administrator, export the
 *public* part of the site's certificate (never the private key or a .pfx) to a folder testers can reach:
