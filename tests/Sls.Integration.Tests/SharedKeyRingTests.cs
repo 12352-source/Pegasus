@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Sls.Domain;
 using Sls.Infrastructure;
@@ -19,6 +20,29 @@ public class SharedKeyRingTests(DatabaseFixture fixture) : IDisposable
     /// every test, as on the real database: a key encrypted to some other certificate couldn't be read.
     /// </summary>
     private static readonly X509Certificate2 Certificate = NewCertificate();
+
+    [Fact]
+    public void The_certificate_can_come_from_a_pfx_setting_or_file_for_containers()
+    {
+        using var rsa = RSA.Create(2048);
+        using var made = new CertificateRequest("CN=SLS pfx test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+            .CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+        var pfx = made.Export(X509ContentType.Pfx, "secret");
+        var fromText = SharedKeyRing.LoadCertificate(new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [SharedKeyRing.PfxBase64Setting] = Convert.ToBase64String(pfx), [SharedKeyRing.PfxPasswordSetting] = "secret",
+        }).Build(), required: true);
+        Assert.Equal(made.Thumbprint, fromText!.Thumbprint);
+        Assert.True(fromText.HasPrivateKey);
+
+        var file = Path.Combine(_profileFolder, "keyring.pfx");
+        File.WriteAllBytes(file, pfx);
+        var fromFile = SharedKeyRing.LoadCertificate(new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [SharedKeyRing.PfxFileSetting] = file, [SharedKeyRing.PfxPasswordSetting] = "secret",
+        }).Build(), required: true);
+        Assert.Equal(made.Thumbprint, fromFile!.Thumbprint);
+    }
 
     private static X509Certificate2 NewCertificate()
     {

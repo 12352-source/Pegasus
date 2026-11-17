@@ -30,7 +30,7 @@ public sealed record DisclosureSummary(int RepaymentDisclosureId, string Account
 /// </summary>
 public class DisclosureService(
     IDbContextFactory<SlsDbContext> dbFactory, IFieldPermissionService permissions, SaveAllowances allowances,
-    BusinessClock business, IConfiguration configuration)
+    BusinessClock business, IConfiguration configuration, IPrintFileStore printFiles)
 {
     /// <summary>Where READY disclosures are written for staff to print (Q-48). Not set: they're kept in the database only.</summary>
     public const string PrintFolderSetting = "Letters:PrintFolder";
@@ -359,9 +359,8 @@ public class DisclosureService(
         if (d.Status != DisclosurePrintStatuses.Ready || PrintFolder is not { } folder) return;
         try
         {
-            Directory.CreateDirectory(folder);
             var name = $"{d.DisclosureDate:yyyy-MM-dd}_{built.Lender.LenderCode}_{built.Person.AccountNumber}_{d.DocumentId}.pdf";
-            await File.WriteAllBytesAsync(PrintFiles.PathIn(folder, name), d.PdfContent!, ct);
+            await printFiles.WriteAsync(folder, name, d.PdfContent!, ct);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

@@ -27,7 +27,7 @@ public sealed record BillSummary(int BillingStatementId, string AccountNumber, s
 /// </summary>
 public class BillingService(
     IDbContextFactory<SlsDbContext> dbFactory, IFieldPermissionService permissions, ISensitiveDataProtector protector,
-    SaveAllowances allowances, BusinessClock business, IConfiguration configuration)
+    SaveAllowances allowances, BusinessClock business, IConfiguration configuration, IPrintFileStore printFiles)
 {
     /// <summary>Where READY bills are written for staff to print (Q-48). Not set: bills are kept in the database only.</summary>
     public const string PrintFolderSetting = "Billing:PrintFolder";
@@ -430,8 +430,7 @@ public class BillingService(
         var account = await db.People.Where(p => p.PersonId == bill.PersonId).Select(p => p.AccountNumber).SingleAsync(ct);
         try
         {
-            Directory.CreateDirectory(folder);
-            await File.WriteAllBytesAsync(PrintFiles.PathIn(folder, $"{bill.BilledDate:yyyy-MM-dd}_{lenderCode}_{account}_{bill.BillingStatementId}.pdf"), bill.PdfContent, ct);
+            await printFiles.WriteAsync(folder, $"{bill.BilledDate:yyyy-MM-dd}_{lenderCode}_{account}_{bill.BillingStatementId}.pdf", bill.PdfContent, ct);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

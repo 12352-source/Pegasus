@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Sls.Application.Editing;
 using Sls.Application.LoanLoad;
 using Sls.Application.Reference;
@@ -49,4 +50,6 @@ public static class DependencyInjection
         services.AddScoped<Scra.ScraCheckService>();
         return services;
     }
+        // The print folder; the AWS area replaces it with an S3 store (docs/10-portability-plan.md, B).
+        services.TryAddSingleton<IPrintFileStore, FolderPrintFileStore>();
 }

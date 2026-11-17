@@ -368,6 +368,26 @@ shares it at `https://rmt-540829l:7238` while it's running.
 
 1. **Review these documents.** Correct anything I got wrong. The most important file is
    [07-open-questions.md](docs/07-open-questions.md). Answer what you can and mark the rest "unknown".
+### Running in a container (groundwork for AWS)
+
+The one [Dockerfile](Dockerfile) builds the website, the API or any job; `PROJECT` picks which (see its first lines).
+It needs Docker, which isn't on every PC. The image installs the Liberation Sans fonts the PDFs use, listens on port 8080
+and trusts a load balancer's `X-Forwarded-*` headers. **Nothing secret goes in the image: every setting is an
+environment variable** (a double underscore stands for the colon in a setting's name):
+
+| Setting | Environment variable |
+|---|---|
+| Database | `ConnectionStrings__Sls`, with a SQL login (`User Id=...;Password=...`): there is no Windows login in a container |
+| Environment | `ASPNETCORE_ENVIRONMENT=Production` (or `Test`) |
+| Sign-in | `Authentication__Mode=EntraId`, `AzureAd__TenantId`, `AzureAd__ClientId` |
+| Key ring certificate | `DataProtection__CertificatePfxBase64` (the .pfx as base64 text) or `DataProtection__CertificatePfxFile` (a mounted file), and `DataProtection__CertificatePfxPassword` |
+| SSN matching key | `Security__SsnHmacKey` |
+| Print folders | `Billing__PrintFolder`, `Letters__PrintFolder` (a container's own disk is lost when it stops: mount a volume until the S3 store exists) |
+
+A job is the same image with the job's arguments: `docker run ... sls-accrual --as-of 2026-11-30 --dry-run`.
+Logs go to the console only. Everything above is checked only by building the solution and running the tests: the
+image itself hasn't been built or run yet (no Docker here), so expect to fix small things the first time.
+
 2. **Lock the data model** ([02-data-model.md](docs/02-data-model.md)). Changing tables later is the most
    expensive kind of change, so get this right first.
 3. **Build in phases** ([08-roadmap.md](docs/08-roadmap.md)). Each phase produces something you can run

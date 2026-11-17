@@ -1,0 +1,11 @@
+**/bin/
+**/obj/
+.git/
+.vs/
+artifacts/
+Reference_Source_code/
+tools/
+tests/
+**/*.pfx
+**/appsettings.*.local.json
+**/secrets.json

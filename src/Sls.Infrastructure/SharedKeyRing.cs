@@ -17,6 +17,9 @@ namespace Sls.Infrastructure;
 public static class SharedKeyRing
 {
     public const string ThumbprintSetting = "DataProtection:CertificateThumbprint";
+    public const string PfxFileSetting = "DataProtection:CertificatePfxFile";
+    public const string PfxBase64Setting = "DataProtection:CertificatePfxBase64";
+    public const string PfxPasswordSetting = "DataProtection:CertificatePfxPassword";
 
     /// <summary>
     /// The key ring certificate named by <see cref="ThumbprintSetting"/>, from the user's or the machine's
@@ -25,10 +28,18 @@ public static class SharedKeyRing
     /// </summary>
     public static X509Certificate2? LoadCertificate(IConfiguration configuration, bool required)
     {
+        // In a container there is no Windows certificate store: the .pfx comes from a mounted file or, as an AWS secret
+        // can only be an environment variable, as base64 text. Its password is a secret too (docs/10-portability-plan.md, B).
+        var password = configuration[PfxPasswordSetting];
+        if (configuration[PfxFileSetting] is { Length: > 0 } pfxFile)
+            return X509CertificateLoader.LoadPkcs12FromFile(pfxFile, password);
+        if (configuration[PfxBase64Setting] is { Length: > 0 } pfxBase64)
+            return X509CertificateLoader.LoadPkcs12(Convert.FromBase64String(pfxBase64), password);
+
         var thumbprint = configuration[ThumbprintSetting]?.Replace(" ", "").Trim();
         if (string.IsNullOrEmpty(thumbprint))
             return required
-                ? throw new InvalidOperationException($"{ThumbprintSetting} isn't set. Outside development the site needs the key ring certificate (see README, \"Test copy on helmsdev02\").")
+                ? throw new InvalidOperationException($"{ThumbprintSetting} isn't set (nor a .pfx file or base64 setting). Outside development the site needs the key ring certificate (see README, \"Test copy on helmsdev02\").")
                 : null;
 
         foreach (var location in new[] { StoreLocation.CurrentUser, StoreLocation.LocalMachine })
