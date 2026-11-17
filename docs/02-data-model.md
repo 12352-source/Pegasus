@@ -128,7 +128,6 @@ Freeform notes staff write about a person: calls, emails, anything worth remembe
 | `Website` | varchar(200) | | ✅ (Q-97) Printed on bills. An `https://` address |
 | `BillReferenceCode` | varchar(30) | | ✅ (Q-97) Printed in the bill's *Reference / Routing Code* box, for example a lockbox or payment processing code |
 | `BillTemplateCode` | varchar(20) FK | | ✅ (Q-97) → CorrespondenceTemplate (a bill template, channel `B`). Needed before the lender's first bill |
-| `DisclosureTemplateCode` | varchar(20) FK | | ✅ (Q-89) → CorrespondenceTemplate (a letter template, channel `L`, using the `TILA.*` field names). Needed before the lender's first [repayment disclosure](#repaymentdisclosure-q-89) |
 | `AchRoutingNumber` | char(9) | | ABA routing number, checksum validated |
 | `AchAccountNumber` | varbinary (encrypted) | | |
 | `AchRateDiscount` | decimal(9,6) | ✔ | Interest-rate reduction for ACH borrowers, e.g. `0.250000` = 0.25%. `0` = no discount |
@@ -210,6 +209,7 @@ effective entry date. HELMS's detail-record "Literal" isn't carried over.
 | `Metro2PortfolioType` | char(1) | | `I` installment. Required when reporting |
 | `Metro2AccountType` | char(2) | | e.g. `12` education loan. Required when reporting |
 
+| `DisclosureTemplateCode` | varchar(20) FK | | ✅ (Q-89, **moved from Lender to the program 2026-11-17**: two programs of one lender can need different legal wording) → CorrespondenceTemplate (a letter template, channel `L`, using the `TILA.*` field names). Needed before the program's first [repayment disclosure](#repaymentdisclosure-q-89). The migration copied each lender's old template onto all of its programs. The **bill** template stays on the Lender |
 ### LoanProgramDelinquencyStep ✅
 The program's **late schedule**: what to do when a loan is a given number of days late.
 
@@ -835,11 +835,13 @@ business time zone:
    - every active loan with a payment term whose `DisclosureStatus` is `PENDING`. Terms are marked `PENDING`
      whenever they're saved: by a loan load or Loan Entry (a **new loan**), or on the Payment Terms page
      (**changed terms**).
-2. **Which loans share one** (✅ Q-89, "one per loan group"):
-   - A loan in a **billing group**: one disclosure for the group's active loans, whichever loan's terms changed.
-     A staff request on a grouped loan covers the group too.
-   - **New loans** not in a group: those for the same borrower and lender waiting in the same run (normally the
-     same day's loads) share one, up to 16.
+2. **Which loans share one** (✅ Q-89, "one per loan group"). ✅ (2026-11-17) **Loans share a disclosure only if
+   their programs use the same disclosure template**; the lists below are split by template, so a borrower or
+   billing group with two templates gets two disclosures:
+   - A loan in a **billing group**: one disclosure for the group's active loans **that use the same template**,
+     whichever loan's terms changed. A staff request on a grouped loan covers those loans too.
+   - **New loans** not in a group: those for the same borrower, lender and template waiting in the same run
+     (normally the same day's loads) share one, up to 16.
    - Other loans not in a group: one each.
    - A loan is "new" when it's never been on a disclosure. Every loan in a `NEW` disclosure is new.
 3. **The figures.** Each loan's terms are played forward by the payoff check, as of the disclosure date (see
@@ -860,7 +862,7 @@ business time zone:
    print folder (setting `Letters:PrintFolder`) as `<date>_<lender code>_<account number>_RD-<id>.pdf`. Returned
    mail or no address: kept but `HELD`, as bills are (Q-98). Email comes with Phase 7.
 7. **Afterwards** the loans' `PENDING` terms are marked `SENT`, in the same transaction as the disclosure.
-8. **What stops a disclosure:** the lender has no disclosure template, the template is inactive, or a loan's
+8. **What stops a disclosure:** the loan's program has no disclosure template, the template is inactive, or a loan's
    terms no longer pay it off (for example after late fees). The job lists each; nothing is marked `SENT`, so it's
    tried again each night. Fixing a loan's terms saves a new `PENDING` term.
 9. More than 8 loans: both pages with loans 1–8, then page 2 again with loans 9–16.

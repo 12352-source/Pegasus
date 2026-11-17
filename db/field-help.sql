@@ -187,6 +187,7 @@ USING (VALUES
     ('GroupPayment', 'ApplicationCode', N'Optional. A payment code applies every loan''s piece the same way: to one balance, or the standard way (late fees, interest, principal). A loan''s piece can''t be more than that balance; the rest goes to the other loans.'),
     -- Monthly bills (Q-97): lender Billing tab, program, bill templates and messages
     ('LoanProgram', 'BillDaysBeforeDue', N'How many days before each due date the monthly bill is made, from 1 to 25. Usually 21. Loans in the same billing group must have the same number, so the group gets one bill.'),
+    ('LoanProgram', 'DisclosureTemplateCode', N'The PDF this program''s Loan Repayment Disclosures (Loan Conversion to Repay letters) are filled from, uploaded on the Bill and Letter Templates page as a Repayment disclosure template. Programs of one lender can use different templates when their legal wording differs. Needed before the program''s first disclosure: new loans and changed terms wait until it''s chosen. Loans share a disclosure only if their programs use the same template.'),
     ('LoanProgram', 'DisclosureRepaymentTerms', N'Printed in the repayment disclosure''s Additional repayment terms box (page 1), for example prepayment terms. Optional, up to 1,000 characters.'),
     ('LoanProgram', 'DisclosureNotices', N'Printed in the repayment disclosure''s Additional loan information / notices box (page 2). Optional, up to 2,000 characters.'),
     ('Lender', 'PaymentAddressLine1', N'Where borrowers mail their payments, printed on every bill. Needed, with the city, before the lender''s first bill.'),
@@ -195,7 +196,6 @@ USING (VALUES
     ('Lender', 'Website', N'Printed in the bill''s Website box. Optional. Must be a full https:// address, for example https://www.example.org.'),
     ('Lender', 'BillReferenceCode', N'Printed in the bill''s Reference / Routing Code box, for example a lockbox or payment processing code. Optional, up to 30 characters.'),
     ('Lender', 'BillTemplateCode', N'The PDF the lender''s monthly bills are filled from, uploaded on the Bill and Letter Templates page. Needed before the lender''s first bill. An inactive template stops the lender''s bills until another is chosen.'),
-    ('Lender', 'DisclosureTemplateCode', N'The PDF the lender''s Loan Repayment Disclosures (Loan Conversion to Repay letters) are filled from, uploaded on the Bill and Letter Templates page as a Repayment disclosure template. Needed before the lender''s first disclosure: new loans and changed terms wait until it''s chosen.'),
     ('CorrespondenceTemplate', 'TemplateCode', N'A short name for the template: 1 to 20 letters, digits, - or _. Uploading a PDF with a code that''s already used replaces that template''s PDF and raises its version.'),
     ('CorrespondenceTemplate', 'Description', N'What the template is for. Optional, up to 200 characters.'),
     ('BillMessage', 'LenderId', N'The lender whose bills print this message.'),

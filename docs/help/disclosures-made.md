@@ -64,6 +64,6 @@ for every lender.
 
 ## Good to know
 
-- Disclosures the run **couldn't** make (for example, a lender without a disclosure template) aren't on this
+- Disclosures the run **couldn't** make (for example, a loan program without a disclosure template) aren't on this
   report. Their loans stay waiting, and the run tries again each night.
 - To work held disclosures, search the **Repayment Disclosures** page with **Status** **HELD**.

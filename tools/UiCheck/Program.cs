@@ -342,25 +342,14 @@ switch (args[0])
             await Shot("8-letter-templates");
             await Axe(page, "bill and letter templates", axe);
         });
-        await Step("lender disclosure template", async () =>
-        {
-            await Go("lenders");
-            await page.Locator("table.grid tbody button.link").First.ClickAsync();
-            await page.GetByRole(AriaRole.Tab, new() { Name = "Billing" }).ClickAsync();
-            await page.WaitForTimeoutAsync(1500);
-            var select = page.Locator("section.wide label:has-text('Repayment disclosure template') select");
-            Console.WriteLine("     disclosure options: " + string.Join(", ", await select.Locator("option").AllInnerTextsAsync()));
-            await select.SelectOptionAsync("REPAYDISC");
-            await page.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync();
-            await page.GetByText("Lender saved.").WaitForAsync();
-            await Shot("9-lender-disclosure");
-            await Axe(page, "lender billing tab", axe);
-        });
-        await Step("program disclosure text", async () =>
+        await Step("program disclosure template and text", async () =>
         {
             await Go("loan-programs");
             await page.Locator("table.grid tbody button.link").First.ClickAsync();
             await page.WaitForTimeoutAsync(1500);
+            var select = page.Locator("label:has-text('Repayment disclosure template') select");
+            Console.WriteLine("     disclosure options: " + string.Join(", ", await select.Locator("option").AllInnerTextsAsync()));
+            await select.SelectOptionAsync("REPAYDISC");
             var terms = page.Locator("label:has-text('Additional repayment terms') textarea");
             await terms.FillAsync("You may pay ahead at any time without penalty.");
             await terms.PressAsync("Tab");

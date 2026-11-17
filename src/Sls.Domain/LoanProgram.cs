@@ -38,6 +38,11 @@ public class LoanProgram : AuditableEntity
     /// <summary>How many days before each due date its monthly bill is made (Q-97): 1 to 25.</summary>
     public byte BillDaysBeforeDue { get; set; } = BillRules.DefaultBillDaysBeforeDue;
 
+    /// <summary>
+    /// The Loan Repayment Disclosure template (a CorrespondenceTemplate on the letter channel, Q-89). It's the program's, not the
+    /// lender's (2026-11-17): programs of one lender can need different legal wording.
+    /// </summary>
+    public string? DisclosureTemplateCode { get; set; }
     /// <summary>Printed in the repayment disclosure's "Additional repayment terms" box (Q-89).</summary>
     public string? DisclosureRepaymentTerms { get; set; }
     /// <summary>Printed in the repayment disclosure's "Additional loan information / notices" box (Q-89).</summary>

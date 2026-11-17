@@ -25,11 +25,12 @@ The nightly letter run makes a disclosure:
 2. **When payment terms are saved** on a loan (on the Payment Terms page or the Loans page's Payment terms tab).
 3. **When staff ask for one** on the Loans page: it shows here as **REQUESTED** until that night's run makes it.
 
-A loan in a **billing group** always gets one disclosure for the **whole group**, whichever loan's terms
-changed. Other loans whose terms change get one of their own. After a disclosure is made, the loans' terms show
+A loan in a **billing group** gets one disclosure for the group's loans **that use the same disclosure
+template**, whichever loan's terms changed. If the group's programs use different templates, the group gets one
+disclosure per template. Other loans whose terms change get one of their own. After a disclosure is made, the loans' terms show
 **sent** in the Payment Terms page's **Disclosure** column.
 
-The disclosure is filled in from the lender's **Repayment disclosure template**, saved, and put in the print
+The disclosure is filled in from the loan program's **Repayment disclosure template**, saved, and put in the print
 folder with status **READY**. It's mailed to the **borrower** at their primary address.
 
 ## How the figures are worked out
@@ -56,11 +57,12 @@ day's interest.
 
 ## Before a lender's first disclosure
 
-A lender gets no disclosures until all of these are in place:
+A loan program gets no disclosures until all of these are in place:
 
 - The disclosure template is uploaded with **Used for** set to **Repayment disclosure** (under
   **Correspondence Templates** in the menu) and switched on.
-- On the **Lenders** page, **Billing** tab: the **Repayment disclosure template** is chosen.
+- On the **Loan Programs** page, **Repayment disclosure** section: the **Repayment disclosure template** is
+  chosen.
 
 It's worth also filling in the lender's address, **Website** and **Borrower call center phone**, and each
 program's disclosure text. A disclosure that can't be made is tried again each night once the problem is fixed.

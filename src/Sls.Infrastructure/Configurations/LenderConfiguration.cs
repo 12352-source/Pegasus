@@ -66,7 +66,5 @@ public class LenderConfiguration : IEntityTypeConfiguration<Lender>
         b.Property(l => l.BillReferenceCode).HasMaxLength(30);
         b.Property(l => l.BillTemplateCode).Code(20);
         b.HasOne<CorrespondenceTemplate>().WithMany().HasForeignKey(l => l.BillTemplateCode);
-        b.Property(l => l.DisclosureTemplateCode).Code(20);
-        b.HasOne<CorrespondenceTemplate>().WithMany().HasForeignKey(l => l.DisclosureTemplateCode);
     }
 }

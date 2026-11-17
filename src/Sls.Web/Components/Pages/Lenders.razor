@@ -313,17 +313,8 @@ else
                                     }
                                 </select>
                             </FieldBox>
-                            <FieldBox Field="@nameof(Lender.DisclosureTemplateCode)" Label="Repayment disclosure template" Hint="Sent for new loans and changed terms">
-                                <select @bind="_lender.DisclosureTemplateCode" disabled="@context">
-                                    <option value="">None (no disclosures yet)</option>
-                                    @foreach (var t in _billTemplates.Where(t => t.Use == Sls.Application.Billing.TemplateUse.RepaymentDisclosure))
-                                    {
-                                        <option value="@t.TemplateCode">@t.TemplateCode@(t.Description is null ? "" : $" — {t.Description}")@(t.IsActive ? "" : " (inactive)")</option>
-                                    }
-                                </select>
-                            </FieldBox>
                         </div>
-                        <p class="hint">Templates are uploaded on the <a href="bill-templates">Bill and Letter Templates</a> page.</p>
+                        <p class="hint">Templates are uploaded on the <a href="bill-templates">Bill and Letter Templates</a> page. The repayment disclosure template is chosen on each loan program.</p>
                     }
                     else
                     {

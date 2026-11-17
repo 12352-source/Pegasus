@@ -109,9 +109,6 @@ public class LenderService(
         if (l.BillTemplateCode is { } template
             && !await db.CorrespondenceTemplates.AnyAsync(t => t.TemplateCode == template && t.Channel == CorrespondenceChannels.Bill, ct))
             problems.Add($"There's no bill template {template}. Upload it on the Bill and Letter Templates page first.");
-        if (l.DisclosureTemplateCode is { } disclosure
-            && !await db.CorrespondenceTemplates.AnyAsync(t => t.TemplateCode == disclosure && t.Channel == CorrespondenceChannels.Letter, ct))
-            problems.Add($"There's no repayment disclosure template {disclosure}. Upload it on the Bill and Letter Templates page first.");
 
         if (l.LenderId != 0 && await db.LoanPrograms.AnyAsync(p => p.LenderId == l.LenderId && p.ReportToCreditBureaus, ct)
             && Metro2Rules.MissingLenderFields(l) is { Count: > 0 } missing)

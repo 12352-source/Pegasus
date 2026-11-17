@@ -47,13 +47,13 @@ public class DisclosureTests(DatabaseFixture fixture)
             {
                 LenderCode = s.LenderCode, LenderName = "Texas Scholarship Board", BorrowerCallCenterPhone = "+15125550100", Website = "https://www.example.org",
                 AddressLine1 = "1200 Congress Ave", City = "Austin", StateProvince = "TX", PostalCode = "78701",
-                DisclosureTemplateCode = withTemplate ? templateCode : null,
             };
             db.AddRange(lender, new LoanProgram
             {
                 LoanTypeCode = s.TypeCode, LoanProgramName = "Teacher Scholarship", Lender = lender, MinimumPaymentAmount = 10m,
                 MaximumRepaymentTermMonths = 120, RateType = RateTypes.Fixed, FixedInterestRate = 5m, DaysToFirstPayment = 30,
                 LateFeeType = LateFeeTypes.Fixed, LateFeeValue = 15m, OnTimePaymentPercent = 90m,
+                DisclosureTemplateCode = withTemplate ? templateCode : null,
                 DisclosureRepaymentTerms = "You may pay ahead at any time without penalty.", DisclosureNotices = "Questions? Call us.",
             });
             await db.SaveChangesAsync();
@@ -134,6 +134,38 @@ public class DisclosureTests(DatabaseFixture fixture)
         // Nothing more to make on a rerun.
         await RunAsync(D(10, 5));
         Assert.Single(await ForAsync(a));
+    }
+
+    [Fact]
+    public async Task Loans_whose_programs_use_different_templates_get_separate_disclosures()
+    {
+        // 2026-11-17: the disclosure template belongs to the program, and only loans on the same template share a disclosure.
+        var s = await NewLenderAsync();
+        var otherType = NewCode();
+        var otherTemplate = "RD" + NewCode()[..8];
+        await fixture.AsUser(System, async (sp, _) => await sp.GetRequiredService<BillTemplateService>()
+            .UploadAsync(otherTemplate, "Other wording", "other.pdf", SampleTemplate(), TemplateUse.RepaymentDisclosure));
+        await fixture.AsUser(System, async db =>
+        {
+            var first = await db.LoanPrograms.AsNoTracking().SingleAsync(p => p.LoanTypeCode == s.TypeCode);
+            db.LoanPrograms.Add(new LoanProgram
+            {
+                LoanTypeCode = otherType, LoanProgramName = "Other Scholarship", LenderId = first.LenderId, MinimumPaymentAmount = 10m,
+                MaximumRepaymentTermMonths = 120, RateType = RateTypes.Fixed, FixedInterestRate = 5m, DaysToFirstPayment = 30,
+                LateFeeType = LateFeeTypes.None, OnTimePaymentPercent = 90m, DisclosureTemplateCode = otherTemplate,
+            });
+            await db.SaveChangesAsync();
+        });
+        var a = await LoadLoanAsync(s);
+        var b = await LoadLoanAsync(s with { TypeCode = otherType });
+
+        await RunAsync(D(10, 5));
+        var forA = Assert.Single(await ForAsync(a));
+        var forB = Assert.Single(await ForAsync(b));
+        Assert.NotEqual(forA.RepaymentDisclosureId, forB.RepaymentDisclosureId);
+        Assert.NotEqual(forA.TemplateCode, forB.TemplateCode);
+        Assert.Equal([a], forA.Loans.Select(l => l.LoanId));
+        Assert.Equal([b], forB.Loans.Select(l => l.LoanId));
     }
 
     [Fact]

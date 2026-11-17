@@ -231,7 +231,7 @@ static partial class Video
 
         await t.Tab("Metro 2", "The Metro 2 tab holds the credit bureau reporting settings. They're only required once one of the lender's loan programs reports to the bureaus.");
         await t.Tab("NACHA", "The NACHA tab holds the bank details used to build ACH debit files. Get these from the lender's bank.");
-        await t.Tab("Billing", "The Billing tab sets where borrowers mail payments and which bill and disclosure templates to use.");
+        await t.Tab("Billing", "The Billing tab sets where borrowers mail payments and which bill template to use.");
         await t.Say("A lender gets no bills until it has both a payment mailing address and a bill template.");
         await t.Tab("History", "History shows who changed what, and when.");
 

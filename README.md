@@ -119,7 +119,7 @@ due date, so running it twice makes nothing new. Exit code 1 means some bills co
 
 Its own program (`src/Jobs/Sls.Jobs.Letters`, [docs/02-data-model.md](docs/02-data-model.md), "The disclosure run").
 It makes the Loan Repayment Disclosures waiting: new loans, changed payment terms and staff requests, one per
-billing group (or per same-day new loans, or per loan). It fills the lender's disclosure template, saves it, and
+billing group and template (or per same-day new loans, or per loan). It fills the loan program's disclosure template, saves it, and
 writes it to the print folder (`Letters:PrintFolder`; on helmsdev02 `C:\Services\SlsJobs\print\letters`). Run it
 after the interest job.
 

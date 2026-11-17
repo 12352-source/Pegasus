@@ -88,42 +88,43 @@ public class DisclosureService(
         var loans = await db.Loans.AsNoTracking().Where(l => wanted.Contains(l.LoanId))
             .Select(l => new
             {
-                l.LoanId, l.LoanNumber, l.LenderId, l.BillingGroupId, l.LoanOpenDate,
+                l.LoanId, l.LoanNumber, l.LenderId, l.BillingGroupId, l.LoanOpenDate, Template = l.Program.DisclosureTemplateCode ?? "",
                 Borrower = l.Parties.Where(p => p.Role == PartyRoles.Borrower).Select(p => p.PersonId).FirstOrDefault(),
             }).ToDictionaryAsync(l => l.LoanId, ct);
         var groupIds = loans.Values.Where(l => l.BillingGroupId != null).Select(l => l.BillingGroupId!.Value).Distinct().ToList();
         var groupLoans = (await db.Loans.AsNoTracking()
                 .Where(l => l.BillingGroupId != null && groupIds.Contains(l.BillingGroupId.Value) && l.LoanStatus == LoanStatuses.Active)
                 .OrderBy(l => l.LoanOpenDate).ThenBy(l => l.LoanNumber)
-                .Select(l => new { l.LoanId, l.LoanNumber, Group = l.BillingGroupId!.Value }).ToListAsync(ct))
-            .ToLookup(l => l.Group);
+                .Select(l => new { l.LoanId, l.LoanNumber, Group = l.BillingGroupId!.Value, Template = l.Program.DisclosureTemplateCode ?? "" }).ToListAsync(ct))
+            .ToLookup(l => (l.Group, l.Template));
         var disclosedBefore = (await db.RepaymentDisclosureLoans.AsNoTracking().Where(r => pending.Contains(r.LoanId))
             .Select(r => r.LoanId).Distinct().ToListAsync(ct)).ToHashSet();
 
         var units = new List<Unit>();
         var covered = new HashSet<int>();
-        Unit ForGroup(int group, string reason, int? requestId)
+        // Loans share a disclosure only if their programs use the same template (2026-11-17), so a group is split by template.
+        Unit ForGroup(int group, string template, string reason, int? requestId)
         {
-            var members = groupLoans[group].ToList();
+            var members = groupLoans[(group, template)].ToList();
             return new Unit(members.Select(m => m.LoanId).ToList(), members.Select(m => m.LoanNumber).ToList(), group, reason, requestId);
         }
 
-        // Staff requests: the loan's whole billing group, or just the loan.
+        // Staff requests: the loan's billing group (the loans that use its template), or just the loan.
         foreach (var r in requests)
         {
             var unit = r.RequestedLoanId is { } id && loans.TryGetValue(id, out var loan)
-                ? loan.BillingGroupId is { } g && groupLoans[g].Any() ? ForGroup(g, DisclosureReasons.Request, r.RepaymentDisclosureId)
+                ? loan.BillingGroupId is { } g && groupLoans[(g, loan.Template)].Any() ? ForGroup(g, loan.Template, DisclosureReasons.Request, r.RepaymentDisclosureId)
                     : new Unit([loan.LoanId], [loan.LoanNumber], null, DisclosureReasons.Request, r.RepaymentDisclosureId)
                 : new Unit([], [], null, DisclosureReasons.Request, r.RepaymentDisclosureId);
             units.Add(unit);
             covered.UnionWith(unit.LoanIds);
         }
 
-        // Changed terms (or new loans) in a billing group: one disclosure for the whole group.
-        foreach (var group in pending.Where(id => !covered.Contains(id) && loans[id].BillingGroupId != null)
-                     .Select(id => loans[id].BillingGroupId!.Value).Distinct())
+        // Changed terms (or new loans) in a billing group: one disclosure for the group's loans on each template.
+        foreach (var (group, template) in pending.Where(id => !covered.Contains(id) && loans[id].BillingGroupId != null)
+                     .Select(id => (loans[id].BillingGroupId!.Value, loans[id].Template)).Distinct())
         {
-            var unit = ForGroup(group, DisclosureReasons.Terms, null);
+            var unit = ForGroup(group, template, DisclosureReasons.Terms, null);
             if (unit.LoanIds.All(id => pending.Contains(id) && !disclosedBefore.Contains(id))) unit = unit with { Reason = DisclosureReasons.NewLoans };
             units.Add(unit);
             covered.UnionWith(unit.LoanIds);
@@ -132,7 +133,7 @@ public class DisclosureService(
         // Loans not in a group: new ones for the same borrower and lender share one (up to 16 a page set); changed terms, one each.
         var ungrouped = pending.Where(id => !covered.Contains(id) && loans[id].BillingGroupId == null).Select(id => loans[id])
             .OrderBy(l => l.LoanOpenDate).ThenBy(l => l.LoanNumber).ToList();
-        foreach (var batch in ungrouped.Where(l => !disclosedBefore.Contains(l.LoanId)).GroupBy(l => (l.Borrower, l.LenderId)))
+        foreach (var batch in ungrouped.Where(l => !disclosedBefore.Contains(l.LoanId)).GroupBy(l => (l.Borrower, l.LenderId, l.Template)))
             foreach (var chunk in batch.Chunk(DisclosureRules.MaxLoans))
                 units.Add(new Unit(chunk.Select(l => l.LoanId).ToList(), chunk.Select(l => l.LoanNumber).ToList(), null, DisclosureReasons.NewLoans, null));
         foreach (var l in ungrouped.Where(l => disclosedBefore.Contains(l.LoanId)))
@@ -245,12 +246,16 @@ public class DisclosureService(
         if (loans.Count > DisclosureRules.MaxLoans) throw new ValidationException($"A disclosure holds at most {DisclosureRules.MaxLoans} loans.");
 
         var lender = await db.Lenders.AsNoTracking().SingleAsync(l => l.LenderId == loans[0].LenderId, ct);
-        if (lender.DisclosureTemplateCode is null)
-            throw new ValidationException($"Lender {lender.LenderCode} needs a repayment disclosure template (Lenders page, Billing tab).");
+        // The template is the loan program's (2026-11-17); the run only puts loans with the same template together.
+        var templateCodes = loans.Select(l => l.Program.DisclosureTemplateCode).Distinct().ToList();
+        if (templateCodes.Count > 1) throw new ValidationException("A disclosure's loans must all use the same repayment disclosure template.");
+        var program = loans[0].Program;
+        if (templateCodes[0] is not { } templateCode)
+            throw new ValidationException($"Loan program {program.LoanTypeCode} needs a repayment disclosure template (Loan Programs page, Repayment disclosure section).");
         var template = await db.CorrespondenceTemplates.AsNoTracking()
-            .SingleOrDefaultAsync(t => t.TemplateCode == lender.DisclosureTemplateCode && t.Channel == CorrespondenceChannels.Letter && t.IsActive, ct);
+            .SingleOrDefaultAsync(t => t.TemplateCode == templateCode && t.Channel == CorrespondenceChannels.Letter && t.IsActive, ct);
         if (template?.PdfTemplate is not { Length: > 0 } pdf)
-            throw new ValidationException($"Lender {lender.LenderCode}'s repayment disclosure template {lender.DisclosureTemplateCode} is missing, inactive, or has no PDF.");
+            throw new ValidationException($"Loan program {program.LoanTypeCode}'s repayment disclosure template {templateCode} is missing, inactive, or has no PDF.");
         var pages = BillPdf.PageCount(pdf);
         if (loans.Count > DisclosureRules.LoansPerPage && pages < 2)
             throw new ValidationException($"Template {template.TemplateCode} has one page, so it can't list more than {DisclosureRules.LoansPerPage} loans.");

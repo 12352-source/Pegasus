@@ -66,8 +66,6 @@ public class Lender : AuditableEntity
     public string? BillReferenceCode { get; set; }
     /// <summary>The bill template (a CorrespondenceTemplate on the bill channel).</summary>
     public string? BillTemplateCode { get; set; }
-    /// <summary>The Loan Repayment Disclosure template (a CorrespondenceTemplate on the letter channel, Q-89).</summary>
-    public string? DisclosureTemplateCode { get; set; }
 
     public List<LoanProgram> Programs { get; set; } = [];
 }

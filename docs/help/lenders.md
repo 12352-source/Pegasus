@@ -12,7 +12,7 @@ bills. Every loan program, and so every loan, belongs to one lender.
   **I** are shown but locked, and fields set to **U** can be changed.
 - To add a lender you need **Lender › Add new records**. To delete one you need **Lender › Delete records**.
   Ask an administrator if a button is missing.
-- To pick a bill or repayment disclosure template on the **Billing** tab, the template must already be uploaded
+- To pick a bill template on the **Billing** tab, the template must already be uploaded
   on the **Bill and Letter Templates** page (under **Correspondence Templates** in the menu).
 
 ## How to find a lender
@@ -88,12 +88,11 @@ capitals.
 2. Under **Payment mailing address**, type where borrowers mail their payments.
 3. Under **On the bill**, type the **Website** and the **Bill reference code** (the *Reference / Routing Code*
    box on the bill, such as a lockbox code), and choose the **Bill template**.
-4. Choose the **Repayment disclosure template**: the letter sent when loans are added and when payment terms
-   change (see the **Repayment Disclosures** guide).
-5. Click **Save**.
+4. Click **Save**.
 
-A lender gets **no bills** until it has a payment mailing address and a bill template, and **no repayment
-disclosures** until it has a repayment disclosure template. The customer service phone printed on bills and
+A lender gets **no bills** until it has a payment mailing address and a bill template. The **repayment
+disclosure template** is not set here: each **loan program** picks its own (see the **Loan Programs** and
+**Repayment Disclosures** guides), because programs of one lender can need different disclosure wording. The customer service phone printed on bills and
 disclosures is the **Borrower call center phone** on the Details tab. The disclosure prints the lender's
 address from the Details tab as the creditor's address (or the payment mailing address if that's blank).
 

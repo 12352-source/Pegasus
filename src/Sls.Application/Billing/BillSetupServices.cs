@@ -42,10 +42,14 @@ public class BillTemplateService(IDbContextFactory<SlsDbContext> dbFactory, IFie
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var templates = await db.CorrespondenceTemplates.AsNoTracking().Where(t => t.Channel == CorrespondenceChannels.Bill || t.Channel == CorrespondenceChannels.Letter).OrderBy(t => t.TemplateCode).ToListAsync(ct);
-        var lenders = await db.Lenders.AsNoTracking().Select(l => new { l.BillTemplateCode, l.DisclosureTemplateCode, l.LenderCode }).ToListAsync(ct);
+        var lenders = await db.Lenders.AsNoTracking().Select(l => new { l.BillTemplateCode, l.LenderCode }).ToListAsync(ct);
+        // A disclosure template belongs to loan programs (2026-11-17); "Used by" lists them as LENDER/PROGRAM.
+        var programs = await db.LoanPrograms.AsNoTracking().Where(p => p.DisclosureTemplateCode != null)
+            .Select(p => new { p.DisclosureTemplateCode, p.LoanTypeCode, p.Lender.LenderCode }).ToListAsync(ct);
         return templates.Select(t => new BillTemplateSummary(t.TemplateCode, t.Channel == CorrespondenceChannels.Bill ? TemplateUse.Bill : TemplateUse.RepaymentDisclosure, t.Description, t.PdfFileName, t.Version, t.IsActive,
             t.PdfTemplate is { Length: > 0 } pdf ? BillPdf.FieldNames(pdf) : [],
-            lenders.Where(l => l.BillTemplateCode == t.TemplateCode || l.DisclosureTemplateCode == t.TemplateCode).Select(l => l.LenderCode).ToList(), t.RowVersion)).ToList();
+            lenders.Where(l => l.BillTemplateCode == t.TemplateCode).Select(l => l.LenderCode)
+                .Concat(programs.Where(p => p.DisclosureTemplateCode == t.TemplateCode).Select(p => $"{p.LenderCode}/{p.LoanTypeCode}")).ToList(), t.RowVersion)).ToList();
     }
 
     public async Task<byte[]?> PdfAsync(string templateCode, CancellationToken ct = default)

@@ -4,6 +4,7 @@
 @using Sls.Application.Reference
 @inject LoanProgramService Programs
 @inject AuditHistoryService History
+@inject Sls.Application.Billing.BillTemplateService BillTemplates
 
 <PageTitle>Loan programs · Pegasus</PageTitle>
 
@@ -188,6 +189,15 @@ else
 
                         <h3>Repayment disclosure</h3>
                         <div class="form fields">
+                            <FieldBox Field="@nameof(LoanProgram.DisclosureTemplateCode)" Label="Repayment disclosure template" Hint="Sent for new loans and changed terms">
+                                <select @bind="_program.DisclosureTemplateCode" disabled="@context">
+                                    <option value="">None (no disclosures yet)</option>
+                                    @foreach (var t in _disclosureTemplates.Where(t => t.IsActive || t.TemplateCode == _program.DisclosureTemplateCode))
+                                    {
+                                        <option value="@t.TemplateCode">@t.TemplateCode@(t.Description is null ? "" : $" — {t.Description}")@(t.IsActive ? "" : " (inactive)")</option>
+                                    }
+                                </select>
+                            </FieldBox>
                             <FieldBox Field="@nameof(LoanProgram.DisclosureRepaymentTerms)" Label="Additional repayment terms" Hint="Printed on page 1; up to 1,000 characters">
                                 <textarea @bind="_program.DisclosureRepaymentTerms" readonly="@context" maxlength="1000" rows="3" class="long"></textarea>
                             </FieldBox>
@@ -397,6 +407,7 @@ else
     private int _page;
     private List<LenderOption> _lenders = [];
     private List<TemplateOption> _templates = [];
+    private List<Sls.Application.Billing.BillTemplateSummary> _disclosureTemplates = [];
     private List<RateScheduleOption> _schedules = [];
 
     private LoanProgram? _program;
@@ -443,6 +454,7 @@ else
         await SearchAsync();
         _lenders = await Programs.ListLendersAsync();
         _templates = await Programs.ListTemplatesAsync();
+        _disclosureTemplates = (await BillTemplates.ListAsync()).Where(t => t.Use == Sls.Application.Billing.TemplateUse.RepaymentDisclosure).ToList();
         _schedules = await Programs.ListRateSchedulesAsync();
     }
 

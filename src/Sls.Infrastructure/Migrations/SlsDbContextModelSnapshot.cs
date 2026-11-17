@@ -1425,12 +1425,6 @@ namespace Sls.Infrastructure.Migrations
                     b.Property<int>("CreatedByUserId")
                         .HasColumnType("int");
 
-                    b.Property<string>("DisclosureTemplateCode")
-                        .HasMaxLength(20)
-                        .IsUnicode(false)
-                        .HasColumnType("varchar(20)")
-                        .IsFixedLength(false);
-
                     b.Property<string>("LenderCode")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -1561,8 +1555,6 @@ namespace Sls.Infrastructure.Migrations
                     b.HasIndex("BillTemplateCode");
 
                     b.HasIndex("CreatedByUserId");
-
-                    b.HasIndex("DisclosureTemplateCode");
 
                     b.HasIndex("LenderCode")
                         .IsUnique();
@@ -2475,6 +2467,12 @@ namespace Sls.Infrastructure.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<string>("DisclosureTemplateCode")
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)")
+                        .IsFixedLength(false);
+
                     b.Property<decimal?>("FixedInterestRate")
                         .HasPrecision(9, 6)
                         .HasColumnType("decimal(9,6)");
@@ -2560,6 +2558,8 @@ namespace Sls.Infrastructure.Migrations
                     b.HasKey("LoanTypeCode");
 
                     b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("DisclosureTemplateCode");
 
                     b.HasIndex("LenderId");
 
@@ -4550,11 +4550,6 @@ namespace Sls.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Sls.Domain.CorrespondenceTemplate", null)
-                        .WithMany()
-                        .HasForeignKey("DisclosureTemplateCode")
-                        .OnDelete(DeleteBehavior.Restrict);
-
                     b.HasOne("Sls.Domain.AppUser", null)
                         .WithMany()
                         .HasForeignKey("UpdatedByUserId")
@@ -4854,6 +4849,11 @@ namespace Sls.Infrastructure.Migrations
                         .HasForeignKey("CreatedByUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Sls.Domain.CorrespondenceTemplate", null)
+                        .WithMany()
+                        .HasForeignKey("DisclosureTemplateCode")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Sls.Domain.Lender", "Lender")
                         .WithMany("Programs")

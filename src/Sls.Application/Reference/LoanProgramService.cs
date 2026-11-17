@@ -122,6 +122,9 @@ public class LoanProgramService(IDbContextFactory<SlsDbContext> dbFactory, IFiel
             problems.Add($"ACH debit days before the due date can be at most {NachaRules.MaximumDebitDaysBeforeDue}.");
         if (p.BillDaysBeforeDue is < BillRules.MinBillDaysBeforeDue or > BillRules.MaxBillDaysBeforeDue)
             problems.Add($"Bill days before the due date must be from {BillRules.MinBillDaysBeforeDue} to {BillRules.MaxBillDaysBeforeDue}.");
+        if (p.DisclosureTemplateCode is { } disclosure
+            && !await db.CorrespondenceTemplates.AnyAsync(t => t.TemplateCode == disclosure && t.Channel == CorrespondenceChannels.Letter, ct))
+            problems.Add($"There's no repayment disclosure template {disclosure}. Upload it on the Bill and Letter Templates page first.");
         switch (p.RateType)
         {
             case RateTypes.Fixed:

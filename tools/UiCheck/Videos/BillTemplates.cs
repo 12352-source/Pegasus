@@ -20,7 +20,7 @@ static partial class Video
 
         await t.Point(page.Locator("table.grid thead").First, "The list shows what each template is used for, its description, file, version, how many fields it has, which lenders use it, and whether it's active.");
         var row = page.Locator("table.grid tbody tr:has(td:text-is('STANDARD'))");
-        await t.Point(row, "STANDARD is a monthly bill template. Each lender picks its bill template and its disclosure template on the Lenders page, Billing tab.");
+        await t.Point(row, "STANDARD is a monthly bill template. Each lender picks its bill template on the Lenders page, Billing tab. Each loan program picks its disclosure template on the Loan Programs page.");
         await t.Click(row.GetByRole(AriaRole.Button, new() { Name = "Download", Exact = true }), "Click Download to save a copy of the PDF.");
         await t.Pause(1500);
         await t.Point(row.GetByRole(AriaRole.Button, new() { Name = "Switch off", Exact = true }), "Switch off stops a template being used. Lenders using it get no bills or disclosures until they have an active template.");

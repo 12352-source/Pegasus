@@ -91,6 +91,10 @@ You can't delete a program that loans use: *"Loans use this program, so it can't
   before it, at most 15.
 - **Bill days before due**: how many days before each due date the monthly bill is made, from 1 to 25
   (usually 21).
+- **Repayment disclosure template** (under **Repayment disclosure**) is the PDF this program's repayment
+  disclosures are filled from. It must already be uploaded on the **Bill and Letter Templates** page. Programs of
+  one lender can use different templates when their disclosure wording differs. A program gets **no disclosures**
+  until one is chosen, and loans from programs with different templates never share a disclosure.
 - **Additional repayment terms** and **Additional loan information / notices** (under **Repayment disclosure**)
   print on the repayment disclosure, in the boxes of the same names. Leave them blank to print nothing. When a
   disclosure covers loans of several programs, each program's text is printed once.

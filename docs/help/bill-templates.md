@@ -16,8 +16,9 @@ its heading is **Bill and letter templates**.
 - You need the PDF itself, with its form fields named exactly as listed under **Field names** (bills) or
   **Repayment disclosure field names** below. See
   **How to make a template in Adobe Acrobat**.
-- After uploading, each lender picks its bill template and its repayment disclosure template on the **Lenders**
-  page, **Billing** tab.
+- After uploading, each lender picks its bill template on the **Lenders** page, **Billing** tab, and each loan
+  program picks its repayment disclosure template on the **Loan Programs** page (**Repayment disclosure**
+  section). Programs of one lender can use different disclosure templates.
 
 ## How to make a template in Adobe Acrobat
 
