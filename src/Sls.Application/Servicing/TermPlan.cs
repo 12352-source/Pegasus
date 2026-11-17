@@ -25,9 +25,12 @@ internal sealed class TermPlan
         new(loan.LastAccrualDate?.AddDays(1) ?? loan.InterestStartDate, today, loan.PrincipalBalance, loan.InterestAccrued,
             loan.LateFeeAssessed - loan.LateFeePaid);
 
-    public static TermPlan Build(IEnumerable<PaymentTerm> terms, DateOnly nextDue, PayoffCalculator.Start start, decimal rate)
+    public static TermPlan Build(IEnumerable<PaymentTerm> terms, DateOnly nextDue, PayoffCalculator.Start start, decimal rate) =>
+        Build(terms.Select(Step), nextDue, start, rate);
+
+    public static TermPlan Build(IEnumerable<TermStep> steps, DateOnly nextDue, PayoffCalculator.Start start, decimal rate)
     {
-        var schedule = RepaymentSchedule.Build(terms.Select(Step));
+        var schedule = RepaymentSchedule.Build(steps);
         // A next due date the new terms took off the schedule moves to the schedule's next date, never earlier.
         if (schedule.Payments.Count > 0 && !schedule.Payments.Any(p => p.DueDate == nextDue)
             && schedule.NextDueAfter(nextDue) is var moved && moved < nextDue.AddMonths(1))
@@ -44,8 +47,10 @@ internal sealed class TermPlan
     public List<string> Problems(LoanProgram program)
     {
         var problems = Schedule.GapProblems();
-        if (Remaining.Count > program.MaximumRepaymentTermMonths)
-            problems.Add($"{Remaining.Count} payments are left from the next due date ({NextDue:yyyy-MM-dd}), more than the program's maximum of {program.MaximumRepaymentTermMonths}.");
+        // The program's maximum is for the life of the loan (R-97): payments already due count, not only the ones to come.
+        if (Schedule.Payments.Count > program.MaximumRepaymentTermMonths)
+            problems.Add($"The schedule has {Schedule.Payments.Count} payments in all, {Schedule.Payments.Count - Remaining.Count} of them already due before "
+                + $"the next due date ({NextDue:yyyy-MM-dd}), more than the program's maximum of {program.MaximumRepaymentTermMonths} for the life of the loan.");
         if (problems.Count > 0 || Outcome.PaysOff) return problems;
 
         if (Remaining.Count == 0)
@@ -59,13 +64,14 @@ internal sealed class TermPlan
         var text = $"These terms don't pay off the loan: {Outcome.StillOwed:C} would still be owed after the last payment on {last.DueDate:yyyy-MM-dd}.";
 
         var payment = PayoffCalculator.PaymentNeeded(Start, Rate, Remaining, last.TermId);
-        var count = PayoffCalculator.PaymentsNeeded(Start, Rate, Remaining, program.MaximumRepaymentTermMonths);
+        var alreadyDue = Schedule.Payments.Count - Remaining.Count;
+        var count = PayoffCalculator.PaymentsNeeded(Start, Rate, Remaining, program.MaximumRepaymentTermMonths - alreadyDue);
         var fixes = new List<string>();
         if (payment is { } p) fixes.Add($"a payment of {p:C}{(several ? " in the last term" : "")}");
         if (count is { } n) fixes.Add($"{lastStep.Count + n - Remaining.Count} payments of {lastStep.Payment:C}{(several ? " in the last term" : "")}");
         text += fixes.Count > 0 ? $" It would pay off with {string.Join(", or ", fixes)}." : "";
         if (count is null)
-            text += $" At {lastStep.Payment:C} it won't pay off within the program's maximum of {program.MaximumRepaymentTermMonths} payments.";
+            text += $" At {lastStep.Payment:C} it won't pay off within the program's maximum of {program.MaximumRepaymentTermMonths} payments for the life of the loan.";
         problems.Add(text);
         return problems;
     }

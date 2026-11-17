@@ -22,6 +22,20 @@ public sealed record TermSummary(DateOnly NextDueDate, int Payments, decimal Tot
 
 public sealed record TermSaved(int PaymentTermId, string? Warning);
 
+/// <summary>One step of a reduced-payment plan, as staff type it (R-97).</summary>
+public sealed record PlanStep(decimal Payment, int Count, DateOnly FirstDue);
+
+/// <summary>The final term Pegasus works out after a plan's steps: the rest of the payments (R-97).</summary>
+public sealed record PlanRest(decimal Payment, int Count, DateOnly FirstDue, DateOnly LastDue);
+
+/// <summary>What a reduced-payment plan would do, without saving it.</summary>
+public sealed record PlanCheck(IReadOnlyList<string> Problems, string? Warning, TermSummary? Summary, PlanRest? Rest)
+{
+    public bool PaysOff => Problems.Count == 0;
+}
+
+public sealed record PlanSaved(IReadOnlyList<int> PaymentTermIds, string? Warning);
+
 /// <summary>
 /// The Payment Terms page, also a tab on the Loans page: a loan's terms as one schedule (docs/02-data-model.md,
 /// "Payment schedule and payoff check", Q-88). Terms that don't pay the loan off are refused.
@@ -63,7 +77,7 @@ public class PaymentTermService(
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var (loan, program, others) = await LoadAsync(db, edited, tracked: false, ct);
-        var problems = BasicProblems(edited, program);
+        var problems = BasicProblems(edited, program, await permissions.GetForCurrentUserAsync(ct));
         if (problems.Count > 0) return new TermCheck(problems, null, null);
         var plan = Plan(edited, loan, others);
         problems.AddRange(PlanProblems(plan, edited, program));
@@ -84,7 +98,7 @@ public class PaymentTermService(
 
         var (loan, program, others) = await LoadAsync(db, term, tracked: true, ct);
         if (loanRowVersion is not null) db.Entry(loan).Property(l => l.RowVersion).OriginalValue = loanRowVersion;
-        var problems = BasicProblems(term, program);
+        var problems = BasicProblems(term, program, set);
         EntityEditing.CheckColumnSizes(entry, problems);
         EntityEditing.ThrowIfAny(problems);
         var plan = Plan(term, loan, others);
@@ -107,6 +121,139 @@ public class PaymentTermService(
         return new TermSaved(term.PaymentTermId, plan.Warning);
     }
 
+    /// <summary>A reduced step may be under the program's minimum payment only for staff granted Payment Term › Is Reduced Payment (R-97, Q-147).</summary>
+    private static bool CanGoBelowMinimum(PermissionSet set) => set.CanUpdate(nameof(PaymentTerm), nameof(PaymentTerm.IsReducedPayment));
+
+    /// <summary>Runs a reduced-payment plan (R-97) without saving anything: the steps as typed plus the rest Pegasus works out.</summary>
+    public async Task<PlanCheck> CheckPlanAsync(int loanId, IReadOnlyList<PlanStep> steps, CancellationToken ct = default)
+    {
+        var set = await permissions.GetForCurrentUserAsync(ct);
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var (loan, program, others) = await LoadAsync(db, new PaymentTerm { LoanId = loanId }, tracked: false, ct);
+        var (built, problems) = BuildPlan(loan, program, others, steps, set);
+        if (built is null) return new PlanCheck(problems, null, null, null);
+        problems.AddRange(built.Plan.Problems(program));
+        if (problems.Count == 0) problems.AddRange(await GroupProblemsAsync(db, built.Plan, loan, ct));
+        return problems.Count > 0
+            ? new PlanCheck(problems, null, null, built.Rest)
+            : new PlanCheck(problems, built.Plan.Warning, Summarize(built.Plan), built.Rest);
+    }
+
+    /// <summary>
+    /// Adds every step of the plan, and the rest, as terms in one transaction (R-97). Refused unless the whole schedule
+    /// pays the loan off, like any saved term. One repayment disclosure goes out for the loan.
+    /// </summary>
+    public async Task<PlanSaved> SavePlanAsync(int loanId, IReadOnlyList<PlanStep> steps, byte[]? loanRowVersion, CancellationToken ct = default)
+    {
+        var set = await permissions.GetForCurrentUserAsync(ct);
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var (loan, program, others) = await LoadAsync(db, new PaymentTerm { LoanId = loanId }, tracked: true, ct);
+        if (loanRowVersion is not null) db.Entry(loan).Property(l => l.RowVersion).OriginalValue = loanRowVersion;
+        var (built, problems) = BuildPlan(loan, program, others, steps, set);
+        EntityEditing.ThrowIfAny(problems);
+        problems.AddRange(built!.Plan.Problems(program));
+        if (problems.Count == 0) problems.AddRange(await GroupProblemsAsync(db, built.Plan, loan, ct));
+        EntityEditing.ThrowIfAny(problems);
+
+        var saved = new Dictionary<int, PaymentTerm>(); // the plan's temporary term ids → the rows being added
+        foreach (var (fakeId, edited) in built.Terms)
+        {
+            var term = new PaymentTerm();
+            EntityEditing.CopyEdits(db.PaymentTerms.Add(term), edited, set, isNew: true);
+            built.Plan.Stamp(term);
+            saved[fakeId] = term;
+        }
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        using (allowances.Allow(LoanChanges))
+        using (allowances.Allow(BillingGroupService.SoloGroupFields))
+        {
+            await EntityEditing.SaveAsync(db, ct);
+            loan.NextPaymentDueDate = built.Plan.NextDue;
+            loan.PaymentDueDay = (byte)built.Plan.NextDue.Day;
+            if (built.Plan.Schedule.TermFor(built.Plan.NextDue) is { } termId)
+                loan.CurrentPaymentTermId = saved.TryGetValue(termId, out var added) ? added.PaymentTermId : termId;
+            await BillingGroupService.SyncSoloGroupAsync(db, loan, ct);
+            await EntityEditing.SaveAsync(db, ct);
+        }
+        await tx.CommitAsync(ct);
+        return new PlanSaved([.. saved.Values.Select(t => t.PaymentTermId)], built.Plan.Warning);
+    }
+
+    private sealed record BuiltPlan(List<(int FakeId, PaymentTerm Term)> Terms, TermPlan Plan, PlanRest? Rest);
+
+    /// <summary>
+    /// The plan's steps as terms (R-97), then the rest: the program's maximum minus every payment already counted, at the
+    /// lowest level payment that pays the loan off (the minimum, with fewer payments, if that's lower). No rest if the steps
+    /// pay the loan off, or the maximum is used up.
+    /// </summary>
+    private (BuiltPlan? Built, List<string> Problems) BuildPlan(
+        Loan loan, LoanProgram program, List<PaymentTerm> others, IReadOnlyList<PlanStep> steps, PermissionSet set)
+    {
+        var problems = new List<string>();
+        if (steps.Count == 0) problems.Add("Add at least one reduced-payment step.");
+        var today = business.Today;
+        // Every step pays at least one month's interest on the principal today, so the balance never grows (Q-147).
+        var floor = Math.Ceiling(loan.PrincipalBalance * loan.CurrentInterestRate / 100m / 12m * 100m) / 100m;
+        var terms = new List<(int FakeId, PaymentTerm Term)>();
+        for (var i = 0; i < steps.Count; i++)
+        {
+            var (s, label) = (steps[i], $"Step {i + 1}: ");
+            if (s.Payment <= 0) problems.Add(label + "the payment must be more than 0.");
+            else if (decimal.Round(s.Payment, 2) != s.Payment) problems.Add(label + "the payment can have at most 2 decimal places.");
+            else if (s.Payment < floor)
+                problems.Add(label + $"the payment must be at least one month of interest, {floor:C} ({loan.PrincipalBalance:C} at {loan.CurrentInterestRate}% a year).");
+            else if (s.Payment < program.MinimumPaymentAmount && !CanGoBelowMinimum(set))
+                problems.Add(label + $"the payment is under the program's minimum of {program.MinimumPaymentAmount:C}. Only staff granted Payment Term › Is Reduced Payment can go below it.");
+            if (s.Count < 1) problems.Add(label + "the number of payments must be at least 1.");
+            if (s.FirstDue.Day > DueDates.LastDueDay) problems.Add(label + "the first payment due date must be on day 1 to 28 of the month.");
+            if (i > 0 && (s.FirstDue.Year, s.FirstDue.Month).CompareTo((steps[i - 1].FirstDue.Year, steps[i - 1].FirstDue.Month)) <= 0)
+                problems.Add(label + "steps must be in date order, each starting in a later month than the one before.");
+            terms.Add((-(i + 1), new PaymentTerm
+            {
+                LoanId = loan.LoanId, ExpectedPaymentAmount = s.Payment, NumberOfPayments = s.Count, FirstPaymentDueDate = s.FirstDue,
+                EffectiveDate = s.FirstDue < today ? s.FirstDue : today, IsReducedPayment = true,
+            }));
+        }
+        if (problems.Count > 0) return (null, problems);
+
+        var start = TermPlan.StartFor(loan, today);
+        // A step the plan adds is newer than anything on the loan, and later steps are newer than earlier ones.
+        IEnumerable<TermStep> All(IEnumerable<(int FakeId, PaymentTerm Term)> added) => others.Select(TermPlan.Step)
+            .Concat(added.Select(a => new TermStep(long.MaxValue - 1000 - a.FakeId, a.FakeId, a.Term.ExpectedPaymentAmount, a.Term.NumberOfPayments, a.Term.FirstPaymentDueDate)));
+        TermPlan Play(IEnumerable<(int FakeId, PaymentTerm Term)> added) => TermPlan.Build(All(added), loan.NextPaymentDueDate, start, loan.CurrentInterestRate);
+
+        var plan = Play(terms);
+        PlanRest? rest = null;
+        var last = terms[^1].Term;
+        var restFirst = last.FirstPaymentDueDate.AddMonths(last.NumberOfPayments);
+        var restCount = program.MaximumRepaymentTermMonths - plan.Schedule.Payments.Count;
+        if (!plan.Outcome.PaysOff && restCount >= 1)
+        {
+            var restId = -(steps.Count + 1);
+            var restTerm = new PaymentTerm
+            {
+                LoanId = loan.LoanId, ExpectedPaymentAmount = program.MinimumPaymentAmount, NumberOfPayments = restCount,
+                FirstPaymentDueDate = restFirst, EffectiveDate = today,
+            };
+            terms.Add((restId, restTerm));
+            plan = Play(terms);
+            if (PayoffCalculator.PaymentNeeded(start, loan.CurrentInterestRate, plan.Remaining, restId) is { } needed)
+            {
+                restTerm.ExpectedPaymentAmount = Math.Max(needed, program.MinimumPaymentAmount);
+                plan = Play(terms);
+                if (restTerm.ExpectedPaymentAmount > needed) // the minimum pays off sooner: only as many payments as it takes
+                {
+                    restTerm.NumberOfPayments = Math.Max(1, plan.Outcome.Used - plan.Remaining.Count(p => p.TermId != restId));
+                    plan = Play(terms);
+                }
+            }
+            var lastDue = plan.Remaining.Where(p => p.TermId == restId).Select(p => (DateOnly?)p.DueDate).LastOrDefault() ?? restFirst;
+            rest = new PlanRest(restTerm.ExpectedPaymentAmount, restTerm.NumberOfPayments, restFirst, lastDue);
+        }
+        return (new BuiltPlan(terms, plan, rest), problems);
+    }
+
     private static async Task<(Loan Loan, LoanProgram Program, List<PaymentTerm> Others)> LoadAsync(
         SlsDbContext db, PaymentTerm term, bool tracked, CancellationToken ct)
     {
@@ -120,11 +267,11 @@ public class PaymentTermService(
     }
 
     /// <summary>The term on its own: program minimum, a payment count, a due day of 1–28.</summary>
-    private static List<string> BasicProblems(PaymentTerm term, LoanProgram program)
+    private static List<string> BasicProblems(PaymentTerm term, LoanProgram program, PermissionSet set)
     {
         var problems = new List<string>();
         if (term.ExpectedPaymentAmount <= 0) problems.Add("Expected payment must be more than 0.");
-        else if (term.ExpectedPaymentAmount < program.MinimumPaymentAmount)
+        else if (term.ExpectedPaymentAmount < program.MinimumPaymentAmount && !(term.IsReducedPayment && CanGoBelowMinimum(set))) // only a reduced step, for staff granted it (R-97)
             problems.Add($"Expected payment can't be less than the program's minimum of {program.MinimumPaymentAmount:C}.");
         else if (decimal.Round(term.ExpectedPaymentAmount, 2) != term.ExpectedPaymentAmount) problems.Add("Expected payment can have at most 2 decimal places.");
         if (term.NumberOfPayments < 1) problems.Add("Number of payments must be at least 1.");

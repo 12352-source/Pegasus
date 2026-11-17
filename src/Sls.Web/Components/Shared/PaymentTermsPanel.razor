@@ -17,8 +17,8 @@ else
     <p class="hint">
         The terms are steps of one monthly schedule. Each term runs from its first due date until the month before the next term
         starts; a newer term replaces older ones that start in its month or later. Terms must pay off the loan, with no more than
-        2 months between payments. Program limits: at least @_terms.MinimumPayment.ToString("C") a payment, at most
-        @_terms.MaximumTermMonths payments left. Next due date: @_terms.NextPaymentDueDate.ToString("yyyy-MM-dd").
+        2 months between payments. Program limits: at least @_terms.MinimumPayment.ToString("C") a payment (a reduced plan may go lower), at most
+        @_terms.MaximumTermMonths payments for the life of the loan. Next due date: @_terms.NextPaymentDueDate.ToString("yyyy-MM-dd").
     </p>
     <div class="table-scroll">
     <table class="grid steps">
@@ -41,7 +41,7 @@ else
                 var replaced = _terms.Replaced.Contains(t.PaymentTermId);
                 Func<string, bool> locked = field => replaced || !a.Editable(field); // a replaced term is kept only for the record
                 <tr class="@(current ? "selected" : null)">
-                    <td>@(t.PaymentTermId == 0 ? "New" : current ? "Current" : replaced ? "Replaced" : "")</td>
+                    <td>@(t.PaymentTermId == 0 ? "New" : current ? "Current" : replaced ? "Replaced" : "")@(t.IsReducedPayment ? " · Reduced" : "")</td>
                     <td>
                         @if (a.Visible(nameof(PaymentTerm.ExpectedPaymentAmount)))
                         {
@@ -106,9 +106,77 @@ else
             <p class="hint">Assumes each payment is made on its due date, no new late fees, and today's rate (including any ACH discount).</p>
         </section>
     }
+    @if (_planning)
+    {
+        <section class="panel" aria-label="Reduced payment plan">
+            <h3>Plan reduced payments</h3>
+            <p class="hint">
+                Enter each reduced step: the payment, how many payments, and the date of its first payment. Pegasus then adds a last step for
+                the rest of the payments: the program's maximum of @_terms.MaximumTermMonths payments for the whole loan, minus the payments
+                already counted in the steps before it. Each step must pay at least one month of interest. A step under the program's minimum payment needs the Is Reduced Payment permission.
+            </p>
+            <div class="table-scroll">
+            <table class="grid steps">
+                <thead>
+                    <tr>
+                        <th scope="col">Step</th>
+                        <th scope="col">Payment ($)</th>
+                        <th scope="col">Payments</th>
+                        <th scope="col">First due</th>
+                        <th scope="col"><span class="visually-hidden">Buttons</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (var i = 0; i < _planRows.Count; i++)
+                    {
+                        var row = _planRows[i];
+                        var number = i + 1;
+                        <tr>
+                            <td>@number</td>
+                            <td><input type="number" step="0.01" min="0" class="short" @bind="row.Payment" aria-label="@($"Step {number} payment")" /></td>
+                            <td><input type="number" step="1" min="1" class="short" @bind="row.Count" aria-label="@($"Step {number} number of payments")" /></td>
+                            <td><input type="date" @bind="row.FirstDue" aria-label="@($"Step {number} first payment due")" /></td>
+                            <td><div class="row-buttons">
+                                <button type="button" class="small" @onclick="() => RemoveStep(row)" disabled="@(_planRows.Count == 1)">Remove</button>
+                            </div></td>
+                        </tr>
+                    }
+                    @if (_planCheck?.Rest is { } rest)
+                    {
+                        <tr>
+                            <td>Then</td>
+                            <td>@rest.Payment.ToString("C")</td>
+                            <td>@rest.Count</td>
+                            <td>@rest.FirstDue.ToString("yyyy-MM-dd")</td>
+                            <td><span class="hint">The rest, worked out by Pegasus; the last payment is @rest.LastDue.ToString("yyyy-MM-dd") or sooner</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+            @if (_planCheck?.Summary is { } ps)
+            {
+                <p>
+                    From the next due date (@ps.NextDueDate.ToString("yyyy-MM-dd")): @ps.Payments payments, the last one @ps.FinalPayment.ToString("C")
+                    on @ps.FinalPaymentDate.ToString("yyyy-MM-dd").
+                    Total of payments @ps.TotalOfPayments.ToString("C"), finance charge @ps.FinanceCharge.ToString("C"), APR @ps.AnnualPercentageRate.ToString("0.000")%.
+                </p>
+            }
+            <div class="toolbar">
+                <button type="button" @onclick="AddStep">Add a step</button>
+                <button type="button" @onclick="CheckPlanAsync">Check plan</button>
+                <button type="button" class="primary" @onclick="SavePlanAsync">Save plan</button>
+                <button type="button" @onclick="CancelPlan">Cancel</button>
+            </div>
+        </section>
+    }
     @if (_perms.CanCreate(nameof(PaymentTerm)) && _rows.All(r => r.PaymentTermId != 0))
     {
         <button type="button" @onclick="Add">Add a payment term</button>
+        @if (!_planning)
+        {
+            <button type="button" @onclick="StartPlan">Plan reduced payments</button>
+        }
     }
 }
 
@@ -186,11 +254,70 @@ else
         else _error = problems.FirstOrDefault();
     }
 
+    private sealed class PlanRow
+    {
+        public decimal Payment { get; set; }
+        public int Count { get; set; } = 12;
+        public DateOnly FirstDue { get; set; }
+    }
+
+    private bool _planning;
+    private List<PlanRow> _planRows = [];
+    private PlanCheck? _planCheck;
+
+    private void StartPlan()
+    {
+        ClearFeedback();
+        var latest = _rows.FirstOrDefault(r => !_terms!.Replaced.Contains(r.PaymentTermId));
+        _planRows = [new PlanRow { Payment = latest?.ExpectedPaymentAmount ?? _terms!.MinimumPayment, FirstDue = _terms!.NextPaymentDueDate }];
+        _planning = true;
+    }
+
+    private void AddStep()
+    {
+        ClearFeedback();
+        var last = _planRows[^1];
+        _planRows.Add(new PlanRow { Payment = last.Payment, Count = last.Count, FirstDue = last.FirstDue.AddMonths(last.Count) });
+    }
+
+    private void RemoveStep(PlanRow row)
+    {
+        ClearFeedback();
+        _planRows.Remove(row);
+    }
+
+    private void CancelPlan()
+    {
+        ClearFeedback();
+        _planning = false;
+    }
+
+    private List<PlanStep> PlanSteps() => [.. _planRows.Select(r => new PlanStep(r.Payment, r.Count, r.FirstDue))];
+
+    private Task CheckPlanAsync() => RunAsync(async () =>
+    {
+        _planCheck = await Terms.CheckPlanAsync(LoanId, PlanSteps());
+        if (_planCheck.PaysOff) _message = "This plan pays off the loan.";
+        else ShowProblems(_planCheck.Problems);
+        _warning = _planCheck.Warning;
+    });
+
+    private Task SavePlanAsync() => RunAsync(async () =>
+    {
+        var saved = await Terms.SavePlanAsync(LoanId, PlanSteps(), _terms!.LoanRowVersion);
+        await LoadAsync();
+        _planning = false;
+        _message = "Reduced payment plan saved. A repayment disclosure will be sent with the nightly letters.";
+        _warning = saved.Warning;
+        await Changed.InvokeAsync();
+    });
+
     private void ClearFeedback()
     {
         _error = _message = _warning = null;
         _problems = [];
         _check = null;
+        _planCheck = null;
     }
 
     private async Task RunAsync(Func<Task> action)

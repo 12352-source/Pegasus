@@ -33,7 +33,19 @@ static class Shots
             ("getting-started", () => Open("")),
             ("people", () => Open($"people/{personId}")),
             ("loans", () => Open($"loans/{loanId}")),
-            ("payment-terms", () => Open($"payment-terms/{loanId}")),
+            ("payment-terms", async () =>
+            {
+                // A reduced payment plan worked out but not saved (R-97): one step of 6 payments at $40, then the rest.
+                await Open($"payment-terms/{loanId}");
+                await page.GetByRole(AriaRole.Button, new() { Name = "Plan reduced payments" }).ClickAsync();
+                await page.WaitForTimeoutAsync(800);
+                await page.GetByLabel("Step 1 payment").FillAsync("40");
+                await page.Keyboard.PressAsync("Tab");
+                await page.GetByLabel("Step 1 number of payments").FillAsync("6");
+                await page.Keyboard.PressAsync("Tab");
+                await page.GetByRole(AriaRole.Button, new() { Name = "Check plan" }).ClickAsync();
+                await page.WaitForTimeoutAsync(1500);
+            }),
             ("payments", () => Open($"payments/{loanId}")),
             ("billing-groups", () => Open($"billing-groups/{groupId}")),
             ("billing-statements", () => Open($"billing-statements?loan={loanNumber}")),

@@ -92,6 +92,8 @@ public class PaymentTerm : AuditableEntity
     public int NumberOfPayments { get; set; }
     public DateOnly EffectiveDate { get; set; }
     public DateOnly FirstPaymentDueDate { get; set; }
+    /// <summary>A step of a reduced-payment plan the borrower asked for (R-97): may be below the program's minimum payment. Fixed once added.</summary>
+    public bool IsReducedPayment { get; set; }
 
     // The whole remaining schedule when this term was saved, for its Loan Repayment Disclosure (Q-88). Set by the system.
     public decimal? AnnualPercentageRate { get; set; }   // percent

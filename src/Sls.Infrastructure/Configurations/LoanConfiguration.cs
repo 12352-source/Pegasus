@@ -89,6 +89,7 @@ public class PaymentTermConfiguration : IEntityTypeConfiguration<PaymentTerm>
         b.Property(t => t.ExpectedPaymentAmount).Money();
         b.Check("ExpectedPaymentAmount", "[ExpectedPaymentAmount] > 0");
         b.Check("NumberOfPayments", "[NumberOfPayments] > 0");
+        b.Property(t => t.IsReducedPayment).HasDefaultValue(false);
 
         b.Property(t => t.AnnualPercentageRate).Rate();
         b.Property(t => t.AmountFinanced).Money();

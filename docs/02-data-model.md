@@ -407,6 +407,7 @@ Phase 7.
 | `FinalPaymentAmount` | decimal(19,2) | | ✅ (Q-88) The last payment, which can be smaller than the others |
 | `FinalPaymentDueDate` | date | | ✅ (Q-88) When the last payment is due |
 | `DisclosureStatus` | varchar(10) | | ✅ (Q-88) `PENDING` when saved: the nightly letter run sends a Loan Repayment Disclosure and sets `SENT` (Q-89, [RepaymentDisclosure](#repaymentdisclosure-q-89)). Empty on terms saved before 2026-11-04 |
+| `IsReducedPayment` | bit | ✔ | ✅ (R-97, 2026-11-17) Default 0. Set on the steps of a **reduced-payment plan** the borrower asked for (below). Such a step may be **below the program's minimum payment** for staff whose permission on this field is U (✅ 2026-11-17; the field is the setting). The worked-out rest at the end of a plan is **not** marked reduced |
 
 The last seven columns describe the **whole remaining schedule** (every step, not only this term) as it was
 when this term was saved, so a disclosure prints exactly what was agreed. They're set by the system, never by
@@ -429,8 +430,10 @@ and the schedule carries on from Nov 15, on the 15th. There's never more than on
   (Nov 15). It only ever moves later, and by less than a month.
 - **No gaps.** Between the last payment of one step and the first payment of the next there can't be more
   than **2 months**. A due date can move later by up to a month this way.
-- **Program limits.** Each term's payment is at least the program's minimum. All the payments left (counted
-  from the loan's next due date, across every step) can't be more than the program's maximum term.
+- **Program limits.** Each term's payment is at least the program's minimum (except the steps of a
+  reduced-payment plan, below). ✅ (R-97, 2026-11-17) **The program's maximum term is for the life of the loan**:
+  every payment on the schedule, the ones already due and the ones to come, across every step, can't be more than
+  it. (Until 2026-11-17 only the payments left from the next due date were counted.)
 - **The current term** (`Loan.CurrentPaymentTermId`) is the step the loan's next due date falls in. The
   system keeps it up to date as payments move the due date; staff don't pick it.
 
@@ -463,6 +466,44 @@ The nightly letter run sends the **Loan Repayment Disclosure** for every pending
 APR uses the U.S. actuarial method (Regulation Z, Appendix J): the rate, per month, at which the scheduled
 payments add up to the amount financed, with odd days in a first period counted as fractions of a 30-day
 month. *To confirm with Compliance (Q-90).*
+
+### Reduced-payment plans ✅ (R-97, 2026-11-17)
+
+A borrower can ask to pay less for a while. Entering the steps one at a time can't work, because each save must
+pay the loan off by itself. So the Payment Terms page takes the **steps together** and works out the rest.
+
+**Example.** A loan is $100 for 120 payments from 2026-01-01, all paid on time; it's November 2026. The borrower
+asks for $75 for 12 payments from 2027-01-01, then $90 for 12 payments from 2028-01-01. Staff enter those two
+steps. Pegasus:
+
+1. Adds each step as a term marked `IsReducedPayment`. As always, a newer term cuts the older one short, so the
+   original $100 term now ends with the December 2026 payment (12 payments in 2026).
+2. Counts the payments so far in the schedule: 12 + 12 + 12 = **36**.
+3. Adds a final **rest** term starting the month after the last step ends (2029-01-01): the program's maximum
+   (120) **minus those 36** = **84 payments**, at the **lowest level payment, to the cent, that pays the loan
+   off** (the last payment may be smaller). If that payment is under the program minimum, the minimum is used with
+   as many payments as it takes.
+4. Runs the payoff check on the whole schedule. If the steps alone already pay the loan off, there is no rest term.
+5. Saves every term in **one transaction**, and the loan's due date and current term as for any saved term. The
+   disclosure figures describe the whole schedule, and **one repayment disclosure** goes out (a pending term on
+   the loan is enough; the nightly run makes one per loan).
+
+Rules:
+
+- A step is a payment (more than $0, 2 decimals), a number of payments (1 or more) and a first due date (day 1–28).
+  **A reduced step may be below the program's minimum payment, but only for staff granted Payment Term › Is
+  Reduced Payment** (Users page; decided by the users, Q-147). Without it, every step must be at least the minimum.
+  **Every step must pay at least one month of interest**: the principal today × the annual rate ÷ 12, rounded up to
+  the cent. Each step's effective date is today, or its first due date if that's earlier. The rest keeps the due day
+  of the last step. The whole plan is in the audit history.
+- The usual schedule rules still apply: no more than 2 months between steps, the next due date moves to the
+  schedule if needed, and a loan in a billing group with other loans keeps the group's due day.
+- If the program's maximum is already used up by the steps (36 of 36), there is no rest term, and the steps must
+  pay the loan off on their own, or the plan is refused with what would.
+- **Check** shows the worked-out rest and the payoff check without saving.
+- Nothing about a **deferment** is built yet. A deferment (Q-131) is meant to **keep the payments already counted**
+  toward the maximum: a loan that made 18 payments and then went into deferment returns to repayment with the
+  maximum minus 18. Whether skipped months count: Q-147 (a).
 
 ### Deferred loans (R-76, 2026-11-16)
 

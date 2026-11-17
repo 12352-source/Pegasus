@@ -318,6 +318,56 @@ public class ServicingTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task A_reduced_payment_plan_adds_its_steps_and_the_rest_in_one_save()
+    {
+        var loaded = await LoadLoanAsync(); // $1,000 at 5%, $100 from 2026-11-01; program minimum $50, at most 120 payments
+        var user = await AddFullUserAsync(typeof(PaymentTerm), typeof(Loan));
+        var steps = new List<PlanStep> { new(40m, 6, new(2027, 2, 1)), new(60m, 6, new(2027, 8, 1)) }; // $40 is under the minimum
+
+        // On its own a term under the program minimum is still refused.
+        var belowMinimum = await Assert.ThrowsAsync<ValidationException>(() => SaveTermAsync(user, new PaymentTerm
+        {
+            LoanId = loaded.LoanId, ExpectedPaymentAmount = 40m, NumberOfPayments = 6, EffectiveDate = new(2026, 11, 4), FirstPaymentDueDate = new(2027, 2, 1),
+        }));
+        Assert.Contains("minimum", belowMinimum.Message);
+
+        // Staff without Payment Term › Is Reduced Payment can't go under the program minimum; nobody can go under one month of interest ($4.17).
+        var noBelow = await AddUserAsync([.. new[] { typeof(PaymentTerm), typeof(Loan) }.SelectMany(t => FieldCatalog.Find(t.Name)!.Fields)
+            .Where(f => f.Field != nameof(PaymentTerm.IsReducedPayment)).Select(f => (f.Entity, f.Field, f.MaxAccess))]);
+        var denied = await As(noBelow, sp => sp.GetRequiredService<PaymentTermService>().CheckPlanAsync(loaded.LoanId, steps));
+        Assert.Contains("Only staff granted", Assert.Single(denied.Problems));
+        var tooLow = await As(user, sp => sp.GetRequiredService<PaymentTermService>().CheckPlanAsync(loaded.LoanId, [new PlanStep(4m, 6, new(2027, 2, 1))]));
+        Assert.Contains("one month of interest, $4.17", Assert.Single(tooLow.Problems));
+
+        var check = await As(user, sp => sp.GetRequiredService<PaymentTermService>().CheckPlanAsync(loaded.LoanId, steps));
+        Assert.True(check.PaysOff, string.Join("; ", check.Problems));
+        // 3 payments of the original $100 (Nov–Jan) + 6 + 6 are counted, so the rest could have 120 − 15 = 105 payments;
+        // it needs only a few, at the program minimum (what the level payment would be is under it).
+        Assert.NotNull(check.Rest);
+        var rest = check.Rest!;
+        Assert.Equal((new DateOnly(2028, 2, 1), 50m), (rest.FirstDue, rest.Payment));
+        Assert.InRange(rest.Count, 1, 10);
+
+        var saved = await As(user, async sp =>
+        {
+            var terms = sp.GetRequiredService<PaymentTermService>();
+            return await terms.SavePlanAsync(loaded.LoanId, steps, (await terms.GetAsync(loaded.LoanId))!.LoanRowVersion);
+        });
+        Assert.Equal(3, saved.PaymentTermIds.Count);
+        var all = await fixture.AsUser(System, (_, db) => db.PaymentTerms.AsNoTracking().Where(t => t.LoanId == loaded.LoanId).OrderBy(t => t.PaymentTermId).ToListAsync());
+        Assert.Equal([false, true, true, false], all.Select(t => t.IsReducedPayment)); // the original, two steps, the rest
+        Assert.Equal([100m, 40m, 60m, 50m], all.Select(t => t.ExpectedPaymentAmount));
+        Assert.All(all.Skip(1), t => Assert.Equal(DisclosureStatuses.Pending, t.DisclosureStatus));
+        Assert.Equal(rest.Count, all[^1].NumberOfPayments);
+        Assert.Equal(new DateOnly(2026, 11, 1), (await GetLoanAsync(loaded.LoanId)).NextPaymentDueDate); // November is still owed
+
+        // The program's maximum is for the life of the loan: 3 already counted + 130 is too many.
+        var tooMany = await As(user, sp =>
+            sp.GetRequiredService<PaymentTermService>().CheckPlanAsync(loaded.LoanId, [new PlanStep(60m, 130, new(2027, 2, 1))]));
+        Assert.Contains("life of the loan", Assert.Single(tooMany.Problems));
+    }
+
+    [Fact]
     public async Task A_new_term_on_another_day_moves_the_due_date_and_replaces_later_terms()
     {
         var loaded = await LoadLoanAsync(); // next due 2026-11-01, $100 × 12

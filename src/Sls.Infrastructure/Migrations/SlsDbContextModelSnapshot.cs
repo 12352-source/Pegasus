@@ -3039,6 +3039,11 @@ namespace Sls.Infrastructure.Migrations
                     b.Property<DateOnly>("FirstPaymentDueDate")
                         .HasColumnType("date");
 
+                    b.Property<bool>("IsReducedPayment")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<int>("LoanId")
                         .HasColumnType("int");
 
