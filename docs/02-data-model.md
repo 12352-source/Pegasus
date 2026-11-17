@@ -38,6 +38,9 @@ the same person could be a borrower on one loan and a cosigner on another.
 | `IdentityTheftClaimedDate` | date | | When the claim was made. Required unless `NONE`; can't be in the future |
 | `IdentityTheftDecidedDate` | date | | When it was confirmed or not upheld. Required for those two, blank otherwise; not before the claimed date or in the future |
 | `IdentityTheftDecidedByUserId` | int FK → AppUser | | Who confirmed it or found it not upheld. Set by the system when the status changes to one of those |
+| `ScraStatus` | varchar(12) | ✔ | ✅ (R-92, 2026-11-17; values and how it is set are Q-143) The person's SCRA status. Proposed values `NONE` (default), `ACTIVE_DUTY`, `CALL_UP`, `ENDED`. Information only: **it doesn't start the SCRA benefit on a loan** (Q-92, Q-105) |
+| `ScraStartDate` | date | | ✅ (R-92) When the status began. Required unless `NONE` |
+| `ScraEndDate` | date | | ✅ (R-92) When it ended. Empty = still in effect (Q-143d). Not before the start date. The migration fills all three from each person's latest saved DMDC result (`ScraCheckPerson`, Q-143f) |
 
 ### Identity theft ✅ (Q-78)
 
@@ -131,9 +134,16 @@ Freeform notes staff write about a person: calls, emails, anything worth remembe
 | `AchRoutingNumber` | char(9) | | ABA routing number, checksum validated |
 | `AchAccountNumber` | varbinary (encrypted) | | |
 | `AchRateDiscount` | decimal(9,6) | ✔ | Interest-rate reduction for ACH borrowers, e.g. `0.250000` = 0.25%. `0` = no discount |
+| `GoverningStateBasis` | char(1) | ✔ | ⚠ (Q-117, proposed 2026-11-12) Which state's rules apply to this lender's loans: `O` the state the loan **originated** in, `R` the borrower's **residence** state now, `S` the **stricter** of the two. Default `S` until Compliance answers. See [State rules](#staterule-q-117) |
+
+In the agency model (GrantPro sends a scholarship that turned into a loan), the state agency that bought GrantPro
+**is the Lender** here. One agency, one lender; the agency's own state is that lender's address state, but the
+state whose law governs a loan is chosen by `GoverningStateBasis`, not assumed.
 
 ### Lender: Metro 2 credit reporting fields ✅
 Used to build the **Header Record** of the Metro 2 file, and the furnisher ID on each account record.
+⚠ **Open (R-90, Q-141):** the business asks whether these belong at an **overall level** instead, or an overall
+record plus lender-specific ones only where they differ. Until it is answered they stay on the Lender, one set per lender.
 They're required only if the lender has at least one program that reports to the credit bureaus.
 
 | Column | Type | Metro 2 field | Notes |
@@ -194,7 +204,8 @@ effective entry date. HELMS's detail-record "Literal" isn't carried over.
 | `VariableRateScheduleId` | uniqueidentifier FK | `V` only | ✅ The rate schedule a variable program uses. Required for a variable program, empty for a fixed one (Q-58) |
 | `ZeroRateAllowed` | bit | ✔ | Whether the program's rate may be 0% |
 | `DaysToFirstPayment` | int | ✔ | Days after interest start date that the first payment is scheduled |
-| `LateFeeType` | char(1) | ✔ | ✅ `F` fixed dollar amount, `P` percentage of the **scheduled payment**, `N` no late fee |
+| `LoadsDeferred` | bit | ✔ | ✅ (R-76, 2026-11-16) Whether loans of this program **load in a deferred status**. Default 0. A deferred loan has **no payment terms and no repayment disclosure, and no payment is required**; only interest accrues until its **repayment trigger date**. See [Deferred loans](#deferred-loans-r-76-2026-11-16). Can be changed for new loans only: a loan already loaded keeps the status it got |
+| `LateFeeType` | char(1) | ✔ | ✅ `F` fixed dollar amount, `P` percentage of the **installment base** (the scheduled payment, less any positive `PartialPaymentAmount` for the oldest missed installment, Q-113), `N` no late fee. One fee per **missed installment**, see LoanLateFee |
 | `LateFeeValue` | decimal(19,6) | ✔ | ✅ Dollar amount when `F` (e.g. `15.000000`); percent when `P` (e.g. `5.000000` = 5%) |
 | `LateFeeMinimum` | decimal(19,2) | | ✅ The fee is never less than this. Mainly for `P` fees |
 | `LateFeeMaximum` | decimal(19,2) | | ✅ The fee is never more than this. Must be ≥ minimum |
@@ -203,13 +214,15 @@ effective entry date. HELMS's detail-record "Literal" isn't carried over.
 | `OnTimePaymentPercent` | decimal(9,6) | ✔ | ✅ Share of the scheduled payment that counts as paying a month, e.g. `90.000000` = a payment of at least 90% advances the due date. See [Due date rules](#due-date-rules) |
 | `AchDebitDaysBeforeDue` | tinyint | ✔ | ✅ (R-25) When ACH borrowers are debited: `0` on the due date, or this many days before it (at most 15). Default 0. What happens when that day isn't a banking day is Q-74 |
 | `BillDaysBeforeDue` | tinyint | ✔ | ✅ (Q-97) How many days before each due date its bill is made: 1 to 25. Default 21. See [Monthly bills](#billingstatement-q-97) |
+| `DisclosureTemplateCode` | varchar(20) FK | | ✅ (Q-89, **moved from Lender to the program 2026-11-17**: two programs of one lender can need different legal wording) → CorrespondenceTemplate (a letter template, channel `L`, using the `TILA.*` field names). Needed before the program's first [repayment disclosure](#repaymentdisclosure-q-89). The migration copied each lender's old template onto all of its programs. The **bill** template stays on the Lender |
+| `ForgivenessFormTemplateCode` | varchar(20) FK | | ⚠ (R-94 – R-96, proposed 2026-11-17, Q-146) → CorrespondenceTemplate (a letter template, channel `L`): the program's **forgiveness application form** (the sample is the federal PSLF form). **Empty = this program has no form**: nothing is sent and a staff request is refused. Not built until Q-146 is answered |
+| `SendForgivenessFormYearly` | bit | ✔ | ⚠ (R-95, proposed, Q-146) Default 0. Whether the form is also sent to the program's borrowers every year. Needs a form chosen above. The month and who qualifies are Q-146c |
 | `DisclosureRepaymentTerms` | nvarchar(1000) | | ✅ (Q-89) Printed in the repayment disclosure's *Additional repayment terms* box |
 | `DisclosureNotices` | nvarchar(2000) | | ✅ (Q-89) Printed in the repayment disclosure's *Additional loan information / notices* box |
 | `ReportToCreditBureaus` | bit | ✔ | ✅ Whether loans of this type go in the Metro 2 file |
 | `Metro2PortfolioType` | char(1) | | `I` installment. Required when reporting |
 | `Metro2AccountType` | char(2) | | e.g. `12` education loan. Required when reporting |
 
-| `DisclosureTemplateCode` | varchar(20) FK | | ✅ (Q-89, **moved from Lender to the program 2026-11-17**: two programs of one lender can need different legal wording) → CorrespondenceTemplate (a letter template, channel `L`, using the `TILA.*` field names). Needed before the program's first [repayment disclosure](#repaymentdisclosure-q-89). The migration copied each lender's old template onto all of its programs. The **bill** template stays on the Lender |
 ### LoanProgramDelinquencyStep ✅
 The program's **late schedule**: what to do when a loan is a given number of days late.
 
@@ -220,7 +233,7 @@ The program's **late schedule**: what to do when a loan is a given number of day
 | `DaysLate` | int | ✔ | e.g. 10, 15, 20, 30 |
 | `ActionCode` | varchar(10) | ✔ | `EMAIL`, `CALL`, `LETTER`, `LATEFEE` |
 | `TemplateCode` | varchar(20) | | Which email or letter template to use, for `EMAIL` / `LETTER` |
-| `AssessLateFee` | bit | ✔ | ✅ (Q-85) Tick to charge the program's late fee when the loan reaches this many days late. Any bucket can charge one, so each program decides how often fees repeat (e.g. at 30, 60 and 90 days). At most one step per `DaysLate` can have it ticked, so a bucket never charges twice |
+| `AssessLateFee` | bit | ✔ | ✅ (Q-85, changed by Q-113 on 2026-11-13) Marks the **fee step**: a missed installment is charged the program's late fee once its own days late reach this step's `DaysLate` (e.g. 30). **At most one step per program** can have it ticked ⚠ (Q-126b): the fee is charged **once per missed installment**, not once per bucket, so a second tick could only repeat it. See LoanLateFee |
 | `IsActive` | bit | ✔ | |
 
 Unique on (`LoanTypeCode`, `DaysLate`, `ActionCode`). Example:
@@ -241,7 +254,10 @@ the fee:
 | `EMAIL` / `CALL` / `LETTER`, box ticked | Contact and charge the late fee |
 | `LATEFEE` (shown as "Assess late fee only") | Charge the late fee, no contact. Its box is always ticked |
 
-A days-late bucket charges at most one fee, whichever way it's set up.
+✅ (Q-113, 2026-11-13) **The fee is per missed installment, not per bucket.** Whichever step carries the fee, a
+given installment (one due date) is charged **once**, and the next fee comes only when the **next** installment
+is deemed late. The contact steps keep the rolling rule of Q-86; the fee does not, because it is tracked per
+installment in LoanLateFee.
 
 ---
 
@@ -278,8 +294,10 @@ are saved together, so ending the current rate and adding the next one is a sing
 | `SourceLoanId` | varchar(50) | ✔ | ✅ The loan's ID on the originating system. Unique **within its agency** (`SourceAgencyCode`, `SourceLoanId`), so two agencies can use the same ID. Prevents the same loan being loaded twice |
 | `SourceAccountNumber` | varchar(50) | | ✅ (R-31) Optional. The account number the agency's system uses for this loan. When given, unique **within its agency** (`SourceAgencyCode`, `SourceAccountNumber`; a filtered index, so many loans can leave it blank). A loan whose number is already on another of the agency's loans is rejected. Fixed once loaded. Printable on letters as `SourceAccountNumber` |
 | `LenderId` | int FK | ✔ | ✅ Always equals the program's lender (one lender per program). The database enforces this |
+| `OriginationState` | char(2) | | ⚠ (Q-117, proposed) The US state the scholarship or grant originated in, sent by the agency with the load (a new optional field in [04](04-loan-load-api.md)). Fixed once loaded. Empty is allowed; the rules then fall back to the borrower's residence state and then to the lender and system defaults |
 | `LoanTypeCode` | varchar(10) FK | ✔ | → LoanProgram |
-| `LoanStatus` | varchar(10) | ✔ | ✅ `ACTIVE`, `PAIDOFF`, `CLOSED` (see Q-26 for more) |
+| `LoanStatus` | varchar(10) | ✔ | ✅ `ACTIVE`, `PAIDOFF`, `CLOSED` (see Q-26 for more). ✅ (R-76) **`DEFERRED`**: loaded by a program with `LoadsDeferred`; becomes `ACTIVE` when its terms are generated on the trigger date |
+| `RepaymentTriggerDate` | date | | ✅ (R-77, 2026-11-16) On a `DEFERRED` loan, the date repayment terms are to be generated. Where it comes from, and what happens that day, is Q-131. Empty on every other loan once terms exist (kept for history) |
 | `LoanStatusDate` | date | ✔ | Date the status last changed |
 | `OriginalPrincipalAmount` | decimal(19,2) | ✔ | Amount converted to a loan. Metro 2 "Highest Credit / Original Loan Amount" |
 | `LoanOpenDate` | date | ✔ | Date the scholarship converted to a loan. Metro 2 "Date Opened" |
@@ -296,8 +314,8 @@ are saved together, so ending the current rate and adding the next one is a sing
 | `LateFeeAssessed` | decimal(19,2) | ✔ | Total late fees charged |
 | `LateFeePaid` | decimal(19,2) | ✔ | Total late fees paid |
 | `LateFeeWaived` | decimal(19,2) | ✔ | ✅ (Q-34, Q-113) Total late fees waived by staff (Phase 7). Default 0. The loan's **late fee balance** is `LateFeeAssessed − LateFeePaid − LateFeeWaived`. Changes only through a `FEEWAIVE` journal row, never typed in |
-| `NextPaymentDueDate` | date | ✔ | ✅ The date the late schedule is measured from. Moves forward as payments are applied (see [Due date rules](#due-date-rules)) |
-| `PaymentDueDay` | tinyint | ✔ | ✅ Day of month payments are due. **1–28 only.** A first due date that lands on the 29th, 30th or 31st moves to the 1st of the next month, and every later payment is due on the 1st. ✅ (Q-88) Always the day of `NextPaymentDueDate`, so it changes when the loan reaches a payment term on a different day |
+| `NextPaymentDueDate` | date | ✔ | ✅ The date the late schedule is measured from. Moves forward as payments are applied (see [Due date rules](#due-date-rules)). ✅ (R-76) **Empty on a `DEFERRED` loan** (nothing is due, so it is never late); set when the terms are generated |
+| `PaymentDueDay` | tinyint | ✔ | ✅ (Empty on a `DEFERRED` loan, like `NextPaymentDueDate`.) Day of month payments are due. **1–28 only.** A first due date that lands on the 29th, 30th or 31st moves to the 1st of the next month, and every later payment is due on the 1st. ✅ (Q-88) Always the day of `NextPaymentDueDate`, so it changes when the loan reaches a payment term on a different day |
 | `PartialPaymentAmount` | decimal(19,2) | ✔ | ✅ Money paid toward the *next* month that isn't enough yet to advance the due date. **Used only for advancing the due date.** The money itself has already been applied to the loan. Default 0 |
 | `DaysPastDue` | int | ✔ | Recalculated nightly: today − `NextPaymentDueDate` if that date has passed, otherwise 0 |
 | `AmountPastDue` | decimal(19,2) | ✔ | Number of due dates passed but not satisfied × scheduled payment, minus `PartialPaymentAmount` ✅ |
@@ -328,6 +346,48 @@ Links a loan to its borrower, cosigner and references.
 Rules enforced by the database: exactly one borrower, at most one cosigner, at most three references per loan.
 
 ---
+
+## StateRule ⚠ (Q-117, proposed 2026-11-12)
+
+Values that differ by state law, such as the days a borrower has to cure a missed payment. HELMS kept these on
+the lender and on a guarantor record (the state's guarantee agency); Pegasus has no guarantors, so a rule table
+keyed by state replaces that second level. States change their lending laws without warning, so every value is
+**dated** and new laws are new rows, not code changes.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `StateRuleId` | int identity PK | ✔ | |
+| `StateCode` | char(2) | | The US state (or territory) the value is for. Empty on a lender-level row |
+| `LenderId` | int FK | | The lender the value is for. Empty on a state-level row. **Exactly one** of `StateCode` and `LenderId` is filled |
+| `SettingKey` | varchar(50) | ✔ | Which rule, e.g. `RightToCureDays`. The list of keys, each one's type, its default and which direction is **stricter** are defined in code (as for [SystemSetting](#systemsetting-r-32-q-82)) |
+| `Value` | nvarchar(200) | ✔ | Stored as text, checked against the setting's type when saved |
+| `EffectiveFrom` | date | ✔ | First day the value applies |
+| `EffectiveTo` | date | | Last day it applies; empty = until replaced. Two rows for the same state (or lender) and key can't overlap |
+| `Note` | nvarchar(200) | | The law or ruling it comes from |
+
+**Which value a loan uses**, for a setting and a day, first match wins:
+
+1. The state row for the loan's **governing state** (below) in force that day.
+2. The lender's own row in force that day.
+3. The system default for the setting, defined in code.
+
+**Governing state** comes from the lender's `GoverningStateBasis`: `O` the loan's `OriginationState`; `R` the
+primary address state of the borrower **on the day the action runs** (so it follows a move); `S` the stricter
+of the two, found by looking both up and taking the one the setting calls stricter. Each setting states its own direction, and Compliance confirms it
+(for example, whether a longer or a shorter cure period is the stricter one for the borrower's protection). A
+missing state is skipped. Everything is decided in one place, so changing the basis is a setting change and needs
+no schema change.
+
+A letter or fee that used a state rule records which rule it used (the `StateRuleId`, or "lender", or "default")
+and the value, on its `GeneratedLetter` or journal row, so a later question ("why did this borrower get 15
+days?") can be answered after the law changes.
+
+| Setting | Type | Default | Meaning |
+|---------|------|---------|---------|
+| `RightToCureDays` | number of days | ⚠ (Q-112) the shortest period any state requires, from Compliance | The cure period printed on, and used to time, the Right to Cure letter. The default applies to every borrower unless a state or lender row replaces it |
+
+Staff edit these on a **State Rules** page (administrators, with the audit history); the page is built with
+Phase 7.
 
 ## PaymentTerm
 
@@ -403,6 +463,139 @@ The nightly letter run sends the **Loan Repayment Disclosure** for every pending
 APR uses the U.S. actuarial method (Regulation Z, Appendix J): the rate, per month, at which the scheduled
 payments add up to the amount financed, with odd days in a first period counted as fractions of a 30-day
 month. *To confirm with Compliance (Q-90).*
+
+### Deferred loans (R-76, 2026-11-16)
+
+Some loan programs **load in a deferred status**: the borrower doesn't repay yet. Decided 2026-11-16:
+
+- **The choice is on the loan program** (`LoadsDeferred`), set on the Loan Programs page.
+- A loan from such a program loads with `LoanStatus` = `DEFERRED`. It has **no payment term** (so no
+  `CurrentPaymentTermId`, and no first payment due date), **no `NextPaymentDueDate` or `PaymentDueDay`**, and
+  **no repayment disclosure** is made or queued (the nightly disclosure job skips it).
+- **Payments are not required.** With nothing due, `DaysPastDue` and `AmountPastDue` stay 0, so no late
+  schedule step fires and no late fee is charged. No bill is made (bills are for `ACTIVE` loans).
+- **Interest accrues.** The nightly interest job must treat `DEFERRED` like `ACTIVE`. Interest is charged day
+  by day exactly as for any loan (simple daily, actual/actual, Q-29).
+- A **repayment trigger date** (`RepaymentTriggerDate`, R-77) says when the repayment terms should be
+  **generated**. On that date the loan stops being deferred, gets its terms, and its repayment disclosure is made
+  like any new loan's (Q-89). **How the date is set, who or what generates the terms, and what happens to the
+  interest accrued meanwhile are not decided: Q-131.** Nothing is built for the trigger until Q-131 is answered.
+
+Not yet decided (Q-131 – Q-133): whether payments are **accepted** during deferment, billing groups and
+credit reporting for a deferred loan, and changing or cancelling a trigger date.
+
+**Pending terms (users, 2026-11-17; Q-131 g, h).** A number of days before the trigger date, or before a
+deferment ends, the repayment terms are created as **pending** and the repayment disclosure is sent. Payment
+terms then have three states: **pending** (created, not in force, never billed), **current** and **historical**
+(replaced or suspended, R-82). Proposed: a `PaymentTerm.State` replaces today's *Current / Replaced / neither*
+reading; the nightly job turns a pending term current on the trigger date. The number of days (proposed:
+`LoanProgram.PendingTermsDaysBefore`, like `BillDaysBeforeDue`) isn't built until Q-131 is answered.
+
+### Deferments after repayment has begun, and deferment types (R-80 – R-82, 2026-11-17)
+
+✅ **Decided 2026-11-17:** a loan **already in repayment** (`ACTIVE`) can also be put into deferment, not only
+loaded deferred. There are **several kinds of deferment** (for example in-school and forbearance, and probably
+more: the list is Q-134). While deferred, **interest keeps accruing** (the nightly job treats `DEFERRED` like
+`ACTIVE`) and nothing is due.
+
+**DefermentType** (a control table, like payment codes, kept by administrators)
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `DefermentTypeCode` | varchar(10) PK | ✔ | e.g. `INSCHOOL`, `FORBEAR`. Can't be changed once added |
+| `Description` | nvarchar(100) | ✔ | |
+| `IsActive` | bit | ✔ | Off = can't be chosen for new deferments; old ones keep it |
+| `AccruesInterest` | bit | ✔ | ⚠ (Q-134) Default 1: the business says interest accrues in deferment. A type that doesn't accrue would need the nightly job to skip it, so it isn't built until Q-134 says one exists |
+
+**LoanDeferment** (one row for each period a loan is deferred; never deleted)
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `LoanDefermentId` | int identity PK | ✔ | |
+| `LoanId` | int FK | ✔ | |
+| `DefermentTypeCode` | varchar(10) FK | ✔ | |
+| `StartDate` | date | ✔ | The day the deferment starts. A loan loaded deferred (R-76) starts on its interest start date |
+| `ExpectedEndDate` | date | | The date repayment is to resume: the loan's **repayment trigger date** (R-77). Empty while open-ended |
+| `EndDate` | date | | The day it actually ended (empty while open) |
+| `SuspendedPaymentTermId` | int FK | | The payment term in force when a loan **in repayment** was deferred (empty for a loan loaded deferred). The term is kept, not deleted or moved |
+| `Status` | varchar(10) | ✔ | `OPEN`, `ENDED`, `CANCELLED` (entered by mistake: kept, with a reason in `Note`) |
+| `Note` | nvarchar(500) | | Why, in the staff's words |
+
+At most one `OPEN` deferment per loan (a filtered unique index, so use `sqlcmd -I`). `Loan.RepaymentTriggerDate`
+(R-77) is the open deferment's `ExpectedEndDate`, kept on the loan so jobs can find it quickly.
+
+**What happens to the repayment record when a loan in repayment is deferred (proposed, to confirm: Q-135).**
+The payment terms are **kept where they are, not archived to another table**: terms are never deleted (a
+replaced term already stays on the loan, shown as *Replaced*, section "Payment schedule and payoff check"), and
+moving rows out would break the reports, disclosures and audit history that read them. Instead:
+1. The term in force gets the status **Suspended** (shown beside *Replaced*) and is linked from the deferment.
+   `CurrentPaymentTermId`, `NextPaymentDueDate` and `PaymentDueDay` are emptied, like a loan loaded deferred.
+2. Nothing falls due, no bill is made, no late step fires, and no repayment disclosure is sent.
+3. When the deferment ends, **new terms are generated** (Q-131) as a new term with its own repayment disclosure.
+   The suspended term stays as history. The "no more than 2 months between steps" rule (Q-88) does **not** count
+   the deferred months as a gap.
+Open points for Q-135: a loan that is **past due** the day it is deferred, a **partial payment** on the loan, and
+payments already queued (an ACH debit, a printed bill).
+
+### LoanEvent: the loan's timeline (R-83 – R-85, 2026-11-17)
+
+✅ **Decided 2026-11-17:** a loan's page shows a **timeline of milestone events** over its whole life: *what
+happened to the loan*, as opposed to the **change history** (the AuditLog: *who changed which field and when*) and
+the **transaction journal** (balance changes). One row for each milestone, written by the service that did the
+thing, **in the same database transaction**, so a milestone can't be missing or invented. **Never edited or
+deleted**; a correction is a new event (like notes, Q-66).
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `LoanEventId` | bigint identity PK | ✔ | Increases in the order written |
+| `LoanId` | int FK | ✔ | |
+| `EventDate` | date | ✔ | The business day it took effect (a backdated change keeps its own date; when it was written is the standard `CreatedAtUtc`, and who, the standard stamp) |
+| `EventType` | varchar(20) | ✔ | See the list below |
+| `Summary` | nvarchar(200) | ✔ | One line staff read, e.g. "Repayment terms generated: 10 payments of $100.00 from 2026-11-01" |
+| `Details` | nvarchar(2000) | | The facts that belong with it, in plain text (see **Terms shown** below). Never an SSN, driver license or bank account number (the same masking rule as everywhere) |
+| `PaymentTermId` | int FK | | For term events |
+| `LoanDefermentId` | int FK | | For deferment events |
+| `PaymentId` | int FK | | For events from a payment (forgiveness, a returned payment) |
+
+Event types (✅ the first group is the business's own list; ⚠ the rest are proposed, Q-136):
+
+| Type | Written when |
+|------|--------------|
+| `LOADED` ✅ | The loan is loaded (API or Loan Entry): its program, principal and whether it loaded deferred |
+| `TERMS_GENERATED` ✅ | A payment term is generated or added. `Details` **shows the terms**: payment amount, number of payments, first and last due dates, the APR, the amount financed and the total of payments (the same figures the repayment disclosure prints) |
+| `DEFERMENT_BEGAN` ✅ / `DEFERMENT_ENDED` ✅ | A deferment starts or ends, with its type and the dates |
+| `ACH_BEGAN` ✅ / `ACH_ENDED` ✅ | The loan goes onto ACH (with the rate discount that came off), and later leaves it (and puts it back) |
+| `RATE_CHANGED` ✅ | A **variable-rate** loan's rate changes (from the schedule), with the old and new rate. One event for each change, **not** one for each day |
+| `TERMS_CHANGED` ⚠ | A new term replaces an earlier one (terms changed, due day moved) |
+| `STATUS_CHANGED` ⚠ | Paid off, closed, charge-off, bankrupt, deceased, forgiven, etc. (Q-26, Q-77) |
+| `FORGIVEN` ⚠ | A forgiveness is posted (R-72) |
+| `FEE_CHARGED` ⚠ / `FEE_WAIVED` ⚠ | A late, returned-payment or skip-tracing fee is charged or waived (R-86 – R-88) |
+| `DISCLOSURE_SENT` ⚠ | A repayment disclosure is sent |
+
+Shown newest first on a **Timeline** tab of the Loans page, beside History; read with the loan's existing permission
+(a `LoanEvent` entity in `FieldCatalog`, view only: nobody types events). A loan **loaded before this existed** has no
+earlier events; whether to build them from the history is Q-136.
+
+### LoanFee: fees other than late fees (R-86 – R-88, proposed 2026-11-17)
+
+⚠ **Proposed, details are Q-137 – Q-139.** Beyond the late fee (R-12, per missed installment, LoanLateFee), lenders
+charge two more fees: a **returned payment fee** (a bounced check, or an ACH debit the bank returned) and a **skip
+tracing fee**, charged when the lender can't reach the borrower: mail comes back undeliverable, phones are
+disconnected and emails go unanswered.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `LoanFeeId` | int identity PK | ✔ | |
+| `LoanId` | int FK | ✔ | |
+| `FeeTypeCode` | varchar(10) | ✔ | `RETURNED` (bounced check or returned ACH), `SKIPTRACE`. Late fees stay in LoanLateFee |
+| `Amount` | decimal(19,2) | ✔ | After the program's rule (Q-137) |
+| `EffectiveDate` | date | ✔ | The day it counts for |
+| `PaymentId` | int FK | | `RETURNED`: the payment that was returned (reversed). One returned-payment fee for each returned payment |
+| `Reason` | nvarchar(500) | ✔ | `SKIPTRACE`: what staff found (returned mail on which address, disconnected phone, no reply). Required |
+| `Status` | varchar(10) | ✔ | `CHARGED` or `WAIVED` (waived with a reason, like Q-34) |
+
+Each fee writes a journal row (`FEE`, non-cash, section LoanTransaction) and joins the loan's **fee balance**
+(Q-138: the same balance as late fees, or a separate one). It appears on the timeline as `FEE_CHARGED`.
 
 ---
 
@@ -914,6 +1107,31 @@ The loan's `InterestAccrued` and `LastAccrualDate` move with these rows. Those r
 written to the field-by-field AuditLog: these rows are their record, and repeating them in the audit log would
 add about two rows per loan per day.
 
+### Proposed: period interest ⚠ (Q-104, 2026-11-12, not decided)
+
+If Compliance accepts rounding **once per period** instead of once per day (Q-104), interest is worked out by one
+**period calculator** and the daily rows become an estimate that is trued up. Nothing below is built, and Q-29's
+"each day is rounded to the cent" stays the rule until Q-104 is answered.
+
+- **Calculator.** Input: a start date, an end date, the balance on the start date, and the changes inside the
+  range (payments, capitalization and reversals that change the balance; rate changes from the variable schedule
+  or the ACH discount). It splits the range at every change. Each period is one calculation,
+  `balance × rate ÷ 100 × days ÷ days in year` (actual/actual: days in a 365-day year are divided by 365, days in
+  a 366-day year by 366), rounded once to the cent, half up. The periods are added. A range that crosses a leap
+  year boundary is split there too.
+- **Start options (same engine).** *Normal*: the day after `LastAccrualDate`. *Inception to date*: the later of
+  `LastAccrualDate` and `DateLastPaid`. *Max accrual*: `LoanOpenDate` (the day the loan came onto Pegasus).
+- **At payment posting.** Before the payment is applied, interest due is recalculated through the payment's
+  effective date with the calculator, and the payment goes to late fees, then interest, then principal. The
+  difference from the daily rows already written is posted as an `INTADJ` journal row (a credit or a charge),
+  never by deleting or changing a daily row.
+- **Month end.** A Max accrual true-up for loans with no payment since the last true-up, posted as `INTADJ`, run
+  before the Metro 2 snapshot (Phase 8). Payoff quotes, final payments and closing a loan always use the
+  calculator, so they are exact.
+- **Daily rows.** Still written by the nightly job as a convenience and audit trail (they also keep
+  `InterestAccrued` current for reports). Whether to keep them, or write only period rows, is a later decision tied
+  to the size of this table (about 365 rows per loan per year).
+
 ### AccrualRun
 
 | Column | Type | Required | Notes |
@@ -944,7 +1162,7 @@ against it every day.
 | `EffectiveDate` | date | ✔ | The day it counts for (a backdated payment's date, an interest day) |
 | `PaymentId` | int FK | | For `PAYMENT`, `REVERSAL` and `RECALC` rows caused by a payment |
 | `AccrualRunId` | int FK | | For `INTEREST` rows written by the nightly job |
-| `LoanDelinquencyActionId` | int FK | | For late fee rows |
+| `LoanLateFeeId` | int FK | | For `LATEFEE` and `FEEWAIVE` rows (the installment's late fee, Q-113) |
 | `Note` | nvarchar(200) | | e.g. which payment's split a `RECALC` row corrects |
 
 | Type | Cash? | Written when |
@@ -955,6 +1173,7 @@ against it every day.
 | `INTEREST` | Non-cash | Interest is accrued (the nightly job, or payment posting bringing interest up to date) |
 | `RECALC` | Non-cash | A backdated payment or a reversal recalculated earlier interest days and payment splits: the net difference, worked out row by row from each recalculated row's old and new amounts |
 | `LATEFEE` | Non-cash | A late fee is charged (Phase 7) |
+| `FEE` ⚠ | Non-cash | A returned-payment or skip-tracing fee is charged (LoanFee, Q-137 – Q-139) |
 | `FEEWAIVE` | Non-cash | A late fee is waived (Q-34, Phase 7). A waived fee no longer counts toward the program's `LateFeeLifetimeMaximum` (Q-113a) |
 | `ADJUST` | Non-cash | A recorded balance correction with a reason (later) |
 
@@ -1026,7 +1245,7 @@ One row each time a late-schedule step fires on a loan.
 | `CompletedDate` | date | | |
 | `CompletedByUserId` | int FK | | For staff calls. `SYSTEM` user for automatic actions |
 | `Outcome` | varchar(20) | | Calls: `CONTACTED`, `LEFT_MSG`, `NO_ANSWER`, `BAD_NUMBER`. Email/letter: `SENT`, `BOUNCED` |
-| `LateFeeAmount` | decimal(19,2) | | Set when the step has **Assess late fee** ticked (Q-85): the fixed amount, or percent × scheduled payment, kept between the program's minimum and maximum and rounded to the cent. Charging it writes a `LATEFEE` journal row |
+| `LateFeeAmount` | decimal(19,2) | | ✅ (Q-113) Not used for fees any more; late fees are in LoanLateFee, one per missed installment. Left out of the first Phase 7 build |
 | `AttemptCount` | tinyint | ✔ | ✅ (Q-87) How many times the action has been tried: 1, or 2 after its one retry |
 | `Notes` | nvarchar(1000) | | |
 
@@ -1037,7 +1256,8 @@ loan at or below it is treated like `DaysPastDue` = 0, so all its steps are re-a
 1. **Re-arm:** for each fired step (`CountsAsFired` = 1) whose `DaysLate` is **above** today's `DaysPastDue`, set
    `CountsAsFired` = 0 (and cancel it if still `PENDING`).
 2. **Fire:** for each active step with `DaysLate` ≤ `DaysPastDue` and no row with `CountsAsFired` = 1 for the
-   loan and step, create the action (and charge the late fee if **Assess late fee** is ticked).
+   loan and step, create the action. (Late fees are **not** charged here: they are per missed installment,
+   see LoanLateFee.)
 Example: steps at 10, 15, 20, 30 and 60 days. A loan at 65 days pays once and drops to 35: the 10 to 30 day
 steps stay done (no second email), the 60-day step is re-armed and fires again when the loan reaches 60 days.
 A borrower who catches all the way up (`DaysPastDue` = 0) has every step re-armed, so a later missed payment
@@ -1056,6 +1276,35 @@ If the retry fails too, the action stays `FAILED`. ⚠ *Assumed, to confirm, wha
   `BAD_NUMBER` isn't retried, because the same number would fail again; staff fix the phone number instead.
 - **Letter** that couldn't be produced: produced again by the next nightly run. Returned mail is handled by Q-33.
 - No retry once the borrower has caught up: the action is `CANCELLED` instead.
+
+## LoanLateFee ✅ (Q-113, decided 2026-11-13; details in Q-126)
+
+One row per **missed installment** that was charged a late fee. A loan is charged at most one fee for each due date,
+so if April's payment is deemed late, nothing more is charged until May's payment is deemed late.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `LoanLateFeeId` | int identity PK | ✔ | |
+| `LoanId` | int FK | ✔ | |
+| `InstallmentDueDate` | date | ✔ | The due date that was missed. **Unique with `LoanId`**: one fee per installment, ever |
+| `DelinquencyStepId` | int FK | ✔ | The program's fee step (**Assess late fee** ticked) |
+| `DaysLateWhenAssessed` | int | ✔ | Today − `InstallmentDueDate` on the night the fee was charged |
+| `ScheduledPayment` | decimal(19,2) | ✔ | The loan's scheduled payment that night |
+| `PartialDeducted` | decimal(19,2) | ✔ | The positive `PartialPaymentAmount` taken off the base. Only the **oldest** missed installment gets it; every later one is 0 |
+| `BaseAmount` | decimal(19,2) | ✔ | `ScheduledPayment − PartialDeducted` (never below 0). What a `P` fee is a percentage of. Not used by an `F` fee (Q-126c) |
+| `FeeBeforeLimits` | decimal(19,2) | ✔ | The fixed amount, or percent × `BaseAmount`, rounded to the cent (Q-45) |
+| `FeeAmount` | decimal(19,2) | ✔ | After the program's minimum and maximum and the lifetime cap (Q-113a). What was charged. May be 0 if the cap is used up, and then no journal row is written |
+| `AssessedDate` | date | ✔ | The business date of the nightly run |
+
+Example (a $100 monthly payment, a $10 partial, a 5% fee at 30 days late): April's installment reaches 30 days late.
+April's base is $100 − $10 = **$90**, so the fee is 5% × $90 = $4.50. A month later May's installment reaches 30
+days late: May's base is the **full $100** (not $200, not $190), so the fee is $5.00. April is never charged again.
+
+Each night, for every delinquent loan (days past due above 0, amount past due above the program's
+`MinimumPastDueAmount`, Q-111) whose program has a fee step, and not on a loan under SCRA (Q-93) or an identity-theft
+claim (Q-78): for each missed due date, oldest first, with days late (today − that due date) ≥ the fee step's
+`DaysLate` and no `LoanLateFee` row yet, charge the fee and write a `LATEFEE` journal row (non-cash) that adds to
+`LateFeeAssessed`. The oldest missed installment is the one `NextPaymentDueDate` points at.
 
 ---
 

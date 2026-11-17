@@ -36,15 +36,60 @@ payment terms, payments, fees, delinquency, credit reporting and the people tied
 ### Delinquency
 | ID | Requirement |
 |----|-------------|
-| R-12 | Each loan program has a **late fee rule**: a fixed dollar amount, or a percentage of the **scheduled payment**, with a minimum and a maximum fee. |
+| R-12 | Each loan program has a **late fee rule**: a fixed dollar amount, or a percentage of the **scheduled payment**, with a minimum and a maximum fee. ✅ (Q-113, 2026-11-13) A loan is charged **one late fee per missed installment**: if April's payment is deemed late, no more fees until May's is deemed late. A percentage fee is based on the installment **less any positive partial payment amount** for the oldest missed installment; later missed installments use the full scheduled payment (a $100 payment with a $10 partial: April on $90, May on $100). |
 | R-12a | Each loan has a **next payment due date**. A payment of at least the program's **on-time percentage** of the scheduled payment moves the date forward one month. A payment of 2× the scheduled payment moves it two months, 3× moves it three, and so on. Money left over that doesn't meet the percentage is kept as a **partial payment amount**. It counts toward the next month, but is used only for moving the due date; the money itself is always applied to the loan right away. |
 | R-12b | Payment due days are always the 1st–28th. A first due date that falls on the 29th, 30th or 31st moves to the 1st of the next month. |
-| R-13 | Each loan program has a **late schedule**: a list of *days late → action*. Actions are email, staff phone call, letter, or charging the late fee. Example: 10 days → email, 15 → call, 20 → letter, 30 → late fee. ✅ (Q-85) Each bucket has an **Assess late fee** checkbox, so each program decides at which days late a fee is charged. ✅ (Q-87) A failed action is tried again once. ✅ (Q-86) Rolling delinquency carries on: steps are measured by days late and **re-armed** when payments bring the loan below a step's days, so a borrower who is still behind isn't sent the first step again. |
+| R-13 | Each loan program has a **late schedule**: a list of *days late → action*. Actions are email, staff phone call, letter, or charging the late fee. Example: 10 days → email, 15 → call, 20 → letter, 30 → late fee. ✅ (Q-85, changed by Q-113) One step carries an **Assess late fee** checkbox: it sets the days late at which each missed installment is charged its fee (see R-12). ✅ (Q-87) A failed action is tried again once. ✅ (Q-86) Rolling delinquency carries on: steps are measured by days late and **re-armed** when payments bring the loan below a step's days, so a borrower who is still behind isn't sent the first step again. |
 | R-14 | A nightly job works out how many days each loan is past its **next payment due date**, and creates any late-schedule actions that are due. Each step fires **once per missed due date**. |
 | R-14a | The system sends emails itself through one mail server, shared by all lenders. It stores the server address, port and login ID. The password is kept in a password vault (encrypted in the database only in development). |
 | R-14b | Letters are produced from **hot-fielded PDF templates** that staff create: each named field in the PDF is filled with the matching loan or person value, then the PDF is flattened and saved. |
 | R-15 | Every delinquency action is recorded on the loan (what, when, outcome, who). Staff calls appear in a work queue until a staff member records the outcome. |
 | R-16 | Every letter shows both the person's **account number** and the **loan number**, with the person's role code (**B** for borrower). |
+
+### Deferred loans ✅ (decided 2026-11-16; the trigger is Q-131 – Q-133)
+| ID | Requirement |
+|----|-------------|
+| R-76 | A **loan program can load its loans in a deferred status** (a choice on the Loan Program table: `LoadsDeferred`). A deferred loan has **no payment terms and no repayment disclosure is sent**. **No payment is required.** The only thing that happens to it is that **interest accrues**. It has no due date, so it is never late and no late fee, bill or late-schedule step applies. |
+| R-77 | A deferred loan has a **repayment trigger date**: the date its **repayment terms are to be generated**. On that date it stops being deferred, gets its payment terms and its repayment disclosure, and becomes an ordinary active loan. How the date is set and what generates the terms is Q-131. ✅ (users, 2026-11-17) A **number of days before** the date (or before a deferment ends) the **pending terms are created and the repayment disclosure is sent**: Q-131 (g). |
+| R-78 | The loan load (API and Loan Entry page) knows the program's deferred choice: a loan to a deferred program loads without a payment term. Any term sent for it is ignored with a warning. |
+| R-79 | Staff can see on the loan that it is deferred and when it will go into repayment. Nothing here changes payments already posted or a loan that is not deferred. |
+| R-80 | ✅ (2026-11-17) A loan **already in repayment can be deferred** too, not only loaded deferred, and later return to repayment. While deferred, interest keeps accruing. |
+| R-81 | ✅ (2026-11-17) There are **several types of deferment** (in-school, forbearance, and probably others, Q-134), kept in a table administrators maintain. Each deferment records its type, start, expected end and actual end. |
+| R-82 | ⚠ (proposed, Q-135) When a loan in repayment is deferred, its payment term is **kept and marked Suspended**, not archived elsewhere or deleted; new terms are generated when repayment resumes, with a new repayment disclosure. |
+
+### Loan timeline ✅ (decided 2026-11-17; the event list is partly proposed, Q-136)
+| ID | Requirement |
+|----|-------------|
+| R-83 | ✅ A loan keeps a **timeline of milestone events** over its life: what happened to the loan, as opposed to the change history of who changed which field. Staff see it on a **Timeline** tab on the loan. |
+| R-84 | ✅ The timeline includes: **loan loaded; repayment terms generated, with the terms shown; deferment begins and ends; ACH begins and ends; variable-rate changes.** Other milestones are proposed (status changes, terms changed, forgiveness, fees, disclosures sent): Q-136. |
+| R-85 | ✅ Events are written by the service that does the thing, in the same transaction, and are **never edited or deleted**; a mistake is corrected with a new event. They never contain an SSN, driver license or bank account number. |
+
+### Fees other than late fees 🟡 (raised 2026-11-17; Q-137 – Q-139)
+| ID | Requirement |
+|----|-------------|
+| R-86 | ✅ (users, 2026-11-17) A **returned payment fee** (an **NSF assessment**) can be charged when a payment is returned for **insufficient funds**: a bounced check, or an ACH debit the bank returned. The users reviewing the system want it. Amount, timing and limits: Q-137. |
+| R-87 | ✅ (users, 2026-11-17) A **skip tracing fee** can be charged for **the work of finding the borrower** after the lender gets returned mail: mail is returned undeliverable, phone numbers are disconnected and emails go unanswered. The users want it. What qualifies, who decides and how much: Q-139. |
+| R-88 | Each fee is a recorded transaction, appears on the loan's timeline and balance, can be waived with a reason (Q-34), and shows on the cash / non-cash report like the late fee. The late fee (R-12) is unchanged. |
+
+### Grace, Metro 2 level, lender access, SCRA status and required letters 🟡 (raised 2026-11-17; Q-140 – Q-144)
+| ID | Requirement |
+|----|-------------|
+| R-89 | ⚠ The users reviewing the system believe **grace periods** are needed, as well as deferments (R-76 – R-82). What a grace period is, how it differs from a deferred loan and where it is set: Q-140. Nothing is built until it is answered. |
+| R-90 | ⚠ **Metro 2 reporting data** (the header and furnisher fields) is kept on each **Lender** today. The business asks whether it should instead sit at an **overall (whole-system) level**, with a lender's own data only when it differs: Q-141. |
+| R-91 | ⚠ A **user can be limited to certain lenders**: each user has a list of lender codes they may work with (no list = all lenders, Q-142). The limit covers every page, report, search and the account API, not just the lender's own page. Proposed; it is added on top of the field permissions (docs/03), not instead of them. |
+| R-92 | ✅ (2026-11-17) The **person record stores the person's SCRA status, with a start date and an end date.** How it is set (the DMDC return of R-59, staff, or both) and the allowed values: Q-143. It is information about the person; it **doesn't by itself start the SCRA benefit on a loan** (Q-92, Q-105). |
+| R-93 | 🔴 Private lenders must send certain **letters** (the **BCF, LAD and LCD** letters). The business is **researching whether they are required when a grant or scholarship becomes a loan**. **Open issue: don't build them** until it is answered (Q-144). |
+
+### Forgiveness 🟡 (raised 2026-11-16; rules not yet specified, Q-127 – Q-130)
+| ID | Requirement |
+|----|-------------|
+| R-72 | A loan arrives with a balance and **can later be forgiven**: the borrower's obligation to repay is lessened. Forgiveness can reduce **principal** and **interest** (whether late fees too is Q-130). Forgiven money is not paid by the borrower: it is recorded as a **non-cash** transaction, never as cash. |
+| R-73 | A forgiveness is **posted as a payment transaction of its own kind** (a "Forgiveness" payment), so it appears in the loan's payment history, the transaction journal and the cash / non-cash report like any other change to a balance. It can be posted **manually** by staff, from an **input file**, and possibly through the **API** (Q-129). Like a payment, it can be reversed, never deleted. |
+| R-74 | **Who and what may be forgiven comes from a rules engine** (eligibility, how much, and of which balance). The business is writing that specification; **nothing is designed or built until it arrives** (Q-127). The engine decides; the posting of the result is R-73. |
+| R-75 | Forgiven amounts are reported to the IRS at **year end** (a 1099, most likely 1099-C, Cancellation of Debt; the form, thresholds and what counts are Q-128). Pegasus produces the year-end report or file and a copy for the borrower. This **replaces** the earlier "year-end tax statements are out of scope". |
+| R-94 | ✅ (2026-11-17) A borrower can be sent a **forgiveness application form** (the sample is the federal *Public Service Loan Forgiveness (PSLF) & TEPSLF Certification & Application*, [Reference_Source_code/public-service-application-for-forgiveness.pdf](../Reference_Source_code/public-service-application-for-forgiveness.pdf)). Staff can **ask for one to be sent** to a borrower, as for a repayment disclosure (R-48). |
+| R-95 | ✅ (2026-11-17) The form can also be **sent to borrowers every year**. This is **optional**: a program chooses whether to send it yearly (when, and to whom: Q-146). |
+| R-96 | ✅ (2026-11-17) The form belongs to the **loan program**: **each program can have its own form, and a program can have none** (no form: nothing is sent, and a request for one is refused with a message). Like the disclosure template (R-37), it is a staff-made **PDF form template** uploaded on the Bill and Letter Templates page and chosen on the Loan Programs page. The form is **fillable**: Pegasus fills only the **borrower's own boxes**, prints the **account number and loan number at the top right of every page** (the `-pegasus-names.pdf` sample has them, Q-146b), and **never prints the full SSN** (at most the last 4, or the box is left empty; Q-146a). Everything else on it is for the borrower and employer. What is recorded about each form sent: Q-146. It goes with the forgiveness rules (R-72 – R-75) but **doesn't decide who is forgiven** (R-74). |
 
 ### Credit reporting
 | ID | Requirement |
@@ -93,10 +138,24 @@ payment terms, payments, fees, delinquency, credit reporting and the people tied
 | R-55 | ✅ (2026-11-09) The cash / non-cash report shows **loan-level detail**: each loan's opening balances, the day's transactions and its closing balances. See [09-reports.md](09-reports.md). |
 | R-56 | ✅ (2026-11-09) A daily **Bills made** report lists the bills made on a day, by lender and bill type, with each bill's loans. See [09-reports.md](09-reports.md). |
 | R-58 | ✅ (Q-105) Pegasus makes the **SCRA request file** for the Department of Defense (DMDC): every borrower with an active loan or one paid off recently, asking for their active duty status today. Staff upload it on the DMDC website. See [02](02-data-model.md#scra-check-with-the-department-of-defense--q-105-r-58--r-60). |
-| R-59 | ✅ (Q-105) Staff load DMDC's **return file**. Each borrower's result (active duty, dates, certificate ID) is **saved on the person** and shown on the People page. A match doesn't start the SCRA benefit (Q-92). |
+| R-59 | ✅ (Q-105) Staff load DMDC's **return file**. Each borrower's result (active duty, dates, certificate ID) is **saved on the person** and shown on the People page. A match doesn't start the SCRA benefit (Q-92). The result is kept on the check (`ScraCheckPerson`); the person's own **SCRA status, start and end date** are R-92. |
 | R-60 | ✅ (Q-105) The **SCRA Checks** page lists each check with its matches, problems and errors, with PDF and CSV downloads. SSNs are never saved in a file or shown in full. |
 | R-61 | ✅ (2026-11-09) A daily **Disclosures made** report lists the Loan Repayment Disclosures made on a day, by lender and reason, with each disclosure's loans and Truth in Lending figures. See [09-reports.md](09-reports.md). |
+| R-62 | ✅ (2026-11-12) Daily **Financial updates** report: every change staff or an API key made to a loan's principal, interest or late fee balance, by day, sorted by borrower or by user. See [09-reports.md](09-reports.md). |
+| R-63 | ✅ (2026-11-12) Daily **Demographic updates** report: changes to a person, their email, addresses and phones (not notes), by day, sorted by borrower or by user. |
+| R-64 | ✅ (2026-11-12) Daily **Other updates** report: everything else staff changed on loans and their paperwork (for example payment terms), leaving out notes. |
+| R-65 | ✅ (2026-11-12) Daily **Control record updates** report: lenders, loan programs and late schedules, variable rates, system settings, email server, templates, bill messages, payment codes and billing groups, added or changed. |
+| R-66 | ✅ (2026-11-12) Daily **Security changes** report (administrators): users, field permissions, permission templates and API key changes. |
+| R-67 | ✅ (2026-11-12) A **Delinquent loans** report, sorted by days past due, with borrower, loan type, payment info and the date of the last delinquency contact. Works once the delinquency job (Phase 7) sets days past due. |
 | R-57 | (2026-11-09, planned) A daily **ACH debits extracted** report for each ACH file, built together with the ACH file (Q-72, Q-75). See [09-reports.md](09-reports.md). |
+
+### Help assistant 🟡 (proposed 2026-11-13, [11](11-help-assistant.md))
+| ID | Requirement |
+|----|-------------|
+| R-68 | A chat panel answers staff questions about **how to do something in Pegasus**, using only the staff guides and field help text, and links to the guide each answer came from (Q-120). Anything else is refused. |
+| R-69 | The assistant **never receives, shows or stores borrower data**: it has no access to loans or people, what staff type is scrubbed of SSNs, account and loan numbers, emails, phones, dates of birth and addresses before it leaves the server, and conversations are never saved or logged (only metadata). |
+| R-70 | Questions it couldn't answer can be saved, redacted and without the user's identity, for staff to review and delete after a set time (Q-119, Q-123). |
+| R-71 | It is a grantable permission, given to every staff role at setup (Q-118), and works with any model provider through one interface (Q-121). |
 
 ### Settings and reports
 | ID | Requirement |
@@ -127,8 +186,8 @@ payment terms, payments, fees, delinquency, credit reporting and the people tied
 - Originating loans, or converting a scholarship to a loan. The originating system does this before
   sending the loan here.
 - Sending ACH (NACHA) files to the bank (building them is in scope: R-24 – R-28).
-- Emailing monthly bills (they're mailed; R-44). Year-end tax statements.
-- Collections beyond the late schedule, deferment, forbearance and handling credit-report disputes.
+- Emailing monthly bills (they're mailed; R-44). (Year-end tax reporting of **forgiven** loans is now in scope: R-75. Interest statements, such as 1098-E, are not.)
+- Collections beyond the late schedule and handling credit-report disputes. (**Deferment** is now in scope, both loans that load deferred and loans put into deferment later: R-76 – R-82. Forbearance is one type of deferment, Q-134.)
 - Building a borrower-facing self-service portal. (A portal built elsewhere can use the account access API: R-49 – R-53, Q-101.)
 
 ## 5. Non-functional requirements

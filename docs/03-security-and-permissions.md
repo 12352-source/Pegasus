@@ -33,6 +33,16 @@
 | `IsActive` | bit | |
 | `IsAdmin` | bit | Can maintain users and permissions |
 
+## Lender access per user ⚠ (R-91, proposed 2026-11-17; Q-142)
+
+Today a user's access is by **field and record type only**: anyone who may see loans sees every lender's loans.
+The business wants a user **limited to certain lenders**. Proposed: **UserLender** (`UserId`, `LenderId`), edited
+on the Users page. **No rows = every lender** (so existing users keep their access). When a user has rows,
+every query for loans, people, billing groups, payments, bills, disclosures, SCRA checks and reports is
+filtered to those lenders in **one place** (a query filter on the data context, so a page can't forget it), and the
+field permissions still apply on top. Nightly jobs and SYSTEM are never limited. What counts as visible for a
+person with loans at two lenders, and the reference tables, are Q-142. Nothing is built until it is answered.
+
 ## Field-level permissions
 
 The request asks for N / I / U on **every field, one field at a time**. There are about 100 fields, so
