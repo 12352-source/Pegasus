@@ -5,16 +5,16 @@ Same stack as HELMS-Modern, so the team works with tools it already knows.
 | Layer | Choice | Why |
 |-------|--------|-----|
 | Language / runtime | C# on .NET 9 | Matches HELMS-Modern |
-| Database | SQL Server. Dev: server `helmsdev02` (SQL Server 2016), database `ScholarshipLoanServicing`, Windows login (no password in config). Production: **Cloud SQL for SQL Server** on Google Cloud | Nelnet standard. Cloud SQL runs SQL Server 2017–2022, so nothing changes in the code |
-| Sensitive data encryption | AES-256 in the application, with the key held in **Google Cloud KMS** | SQL Server's Always Encrypted can't use Google's key service, so the application encrypts SSN, license and bank numbers itself before they reach the database. Until Phase 9, `ISensitiveDataProtector` uses ASP.NET Core Data Protection (dev and test data only). ✅ (2026-11-03) Its keys are in the `DataProtectionKeys` table, encrypted with the key ring certificate, so the developer's PC and the helmsdev02 test copy share them ([02](02-data-model.md#dataprotectionkeys--2026-11-03)). Without `DataProtection:CertificateThumbprint` set, a developer's PC falls back to keys in their Windows profile |
+| Database | SQL Server. Dev: server `helmsdev02` (SQL Server 2016), databases `ScholarshipLoanServicing_Dev` (development) and `ScholarshipLoanServicing` (UAT, used by the test site), Windows login (no password in config). Production: **Amazon RDS for SQL Server** on AWS | Nelnet standard. RDS runs SQL Server 2016–2022, so nothing changes in the code |
+| Sensitive data encryption | AES-256 in the application, with the key held in **AWS KMS** | SQL Server's Always Encrypted can't use a cloud key service directly, so the application encrypts SSN, license and bank numbers itself before they reach the database. Until Phase 9, `ISensitiveDataProtector` uses ASP.NET Core Data Protection (dev and test data only). ✅ (2026-11-03) Its keys are in the `DataProtectionKeys` table, encrypted with the key ring certificate, so the developer's PC and the helmsdev02 test copy share them ([02](02-data-model.md#dataprotectionkeys--2026-11-03)). Without `DataProtection:CertificateThumbprint` set, a developer's PC falls back to keys in their Windows profile |
 | PDF letters | PDFsharp (MIT license) | Fills named PDF form fields and flattens them. Avoids iText, whose AGPL license would need a paid commercial licence here |
 | Email | MailKit (MIT license) | Microsoft's recommended SMTP library for .NET |
 | Data access | Entity Framework Core 9, code-first migrations | Tables are defined in C#. Migrations are kept in source control |
 | API | ASP.NET Core Web API + OpenAPI (Swagger) | Used by the Loan Load API and the website |
 | Website | Blazor Server (ASP.NET Core) | Internal app. Supports Windows/AD sign-in. One page per table is a natural fit |
-| Auth | ✅ Microsoft Entra ID (OpenID Connect, Microsoft.Identity.Web). Development sign-in on developer machines | Works from any cloud. Windows authentication isn't available on Google Cloud |
-| Hosting | ✅ **Google Cloud** (Q-20). Proposed: **Cloud Run** (containers) for the website and API, **Cloud Run Jobs + Cloud Scheduler** for the nightly and monthly jobs, **Secret Manager** for passwords | Cloud Run supports the WebSocket connection Blazor Server uses. Set *session affinity* and at least 1 running instance. Detailed design in Phase 9 |
-| Test copy ✅ (2026-11-03) | The website on **helmsdev02**, as a Windows service (`SlsTestSite`), at `https://helmsdev02:7238`, with Windows sign-in and environment `Test` | A stopgap until Google Cloud, for others to try the site. It uses the **same database as development** (test data only, Q-53), so a migration applied from a developer's PC changes it at once: reinstall the test copy after every migration. It carries its own .NET, so the server needs nothing installed. Setup in the README |
+| Auth | ✅ Microsoft Entra ID (OpenID Connect, Microsoft.Identity.Web). Development sign-in on developer machines | Works from any cloud. Windows authentication isn't available on AWS containers |
+| Hosting | ✅ **AWS** (Q-20, chosen 2026-11-17). Proposed (Q-145): **ECS Fargate or App Runner** (containers) for the website and API, **ECS scheduled tasks + EventBridge Scheduler** for the nightly and monthly jobs, **Secrets Manager** for passwords | Both support the WebSocket connection Blazor Server uses. Use *sticky sessions* and at least 1 running instance. Detailed design in Phase 9 |
+| Test copy ✅ (2026-11-03) | The website on **helmsdev02**, as a Windows service (`SlsTestSite`), at `https://helmsdev02:7238`, with Windows sign-in and environment `Test` | A stopgap until AWS, for others to try the site. It uses the **same database as development** (test data only, Q-53), so a migration applied from a developer's PC changes it at once: reinstall the test copy after every migration. It carries its own .NET, so the server needs nothing installed. Setup in the README |
 | Tests | xUnit | Unit tests for interest, payment application and permissions. Integration tests for the API |
 
 ## Solution layout
@@ -49,13 +49,13 @@ ScholarshipLoanServicing/
 - **Permission checks happen on every save** (`PermissionGuard`, an EF Core save interceptor). The website hides
   and locks fields too, but that's only for convenience; the save-time check is what enforces the rules.
   Audit rows are written in the same database transaction as the change they describe.
-- **Scheduled jobs** run as separate Cloud Run Jobs, started by Cloud Scheduler. They don't run inside the
-  website, because Cloud Run can stop idle website instances. ✅ **Each job is its own .NET console program**
+- **Scheduled jobs** run as separate scheduled container tasks, started by EventBridge Scheduler. They don't run inside the
+  website, because the host can stop idle website instances. ✅ **Each job is its own .NET console program**
   (e.g. `dotnet run --project src/Jobs/Sls.Jobs.Accrual -- [--as-of <date>] [--dry-run]`), built into its own
-  container and set up as its own Cloud Run Job and schedule. Changing one job means testing and installing only
+  container and set up as its own scheduled task. Changing one job means testing and installing only
   that job. They are not SQL stored procedures: payment posting needs the same interest calculation, so it lives
-  once, in the Domain project, with its unit tests. Connection strings come from configuration (Secret Manager
-  on Google Cloud), never source code.
+  once, in the Domain project, with its unit tests. Connection strings come from configuration (Secrets Manager
+  on AWS), never source code.
 - **What a change affects.** The website, the API and each job are separate installs. They share the core
   projects (Domain, Infrastructure, Application). A change inside one program needs only that program retested
   and reinstalled; a change to a core project needs every program that uses the changed part retested and

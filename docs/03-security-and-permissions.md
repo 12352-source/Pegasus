@@ -3,7 +3,7 @@
 ## Sign-in
 
 - ✅ Users sign in with their Nelnet account through **Microsoft Entra ID** (Nelnet's Active Directory in the
-  cloud). This works the same whether the site is hosted on Google Cloud or anywhere else. It needs an Entra
+  cloud). This works the same whether the site is hosted on AWS or anywhere else. It needs an Entra
   **app registration** from Nelnet's identity team (Q-52). Its Tenant ID and Client ID go in the `AzureAd`
   settings.
 - On developer machines, `Authentication:Mode = Development` signs everyone in as the developer's Windows
@@ -114,8 +114,8 @@ to protect yet. Field-level N / I / U applies from then on.
 4. **System-maintained data.** Credit report history, Metro 2 files and automatic delinquency actions are
    written only by scheduled jobs. Users can be given at most `I` on them. The one exception is call outcomes,
    which staff record.
-5. **Mail server password.** In test and production it lives in the **password vault**: Google Secret Manager
-   on Google Cloud (to confirm with Information Security, Q-47).
+5. **Mail server password.** In test and production it lives in the **password vault**: AWS Secrets Manager
+   on AWS (to confirm with Information Security, Q-47).
    The database stores only the secret's name. In development it's encrypted in the database with
    ASP.NET Core Data Protection. Either way, it can be entered or replaced, but it is never sent back to a
    screen or written to a log, even for admins.
@@ -154,7 +154,7 @@ the change. Replies never include an SSN, driver license or full bank account nu
 
 **SSN matching key.** `Person.SsnHmac` is an HMAC-SHA256 of the 9-digit SSN, keyed by the secret
 `Security:SsnHmacKey` (base64, at least 32 bytes). In development it's a .NET user secret; in test and
-production it comes from Google Secret Manager. It must never change once people are loaded (every stored
+production it comes from AWS Secrets Manager. It must never change once people are loaded (every stored
 hash would stop matching), and it is never kept in source code or the database.
 
 ## Security check ✅ (2026-11-06)
@@ -179,5 +179,5 @@ scan of every package for published vulnerabilities. Nothing critical was found.
   says whether the person already existed ([04](04-loan-load-api.md)).
 
 Still to do before going live: rate limiting and a smaller request size on the loan load API; Entra ID locked to
-Nelnet's single tenant; the Cloud SQL connection checking the server certificate (no `TrustServerCertificate`);
+Nelnet's single tenant; the RDS connection checking the server certificate (no `TrustServerCertificate`);
 a separate development database, so developers can't act as other users on the shared test site.

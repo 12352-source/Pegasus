@@ -12,7 +12,7 @@ namespace Sls.Infrastructure;
 /// <summary>
 /// Keeps the Data Protection keys in the DataProtectionKeys table, encrypted with the key ring certificate, so
 /// every copy of the site on this database (the developer's PC, the helmsdev02 test copy) reads what the others
-/// encrypted. See docs/03-security-and-permissions.md, "Encryption keys". Phase 9 replaces it with Cloud KMS.
+/// encrypted. See docs/03-security-and-permissions.md, "Encryption keys". Phase 9 replaces it with AWS KMS.
 /// </summary>
 public static class SharedKeyRing
 {

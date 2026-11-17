@@ -76,7 +76,7 @@ Blazor chat panel  →  HelpAssistantService  →  IHelpAssistantModel (adapter)
 - **The model's instructions** (kept in code, reviewed like any code): you are the Pegasus help assistant; answer only
   from the supplied guides; if they don't say, say so; keep it short and numbered; never ask for or repeat borrower
   details; refuse anything unrelated to using Pegasus. These instructions are a second line of defence behind §2.
-- **Secrets.** The provider's API key is a secret like the mail password: user secrets in development, Google Secret
+- **Secrets.** The provider's API key is a secret like the mail password: user secrets in development, AWS Secrets
   Manager (or the host's vault) in test and production. It is never stored in the database or sent to a screen.
 - **Where.** `Sls.Application/HelpAssistant` (service, redactor, picker, adapters) and a chat panel component in
   `Sls.Web`. Interactive server only. The unanswered-question list is the only new table.

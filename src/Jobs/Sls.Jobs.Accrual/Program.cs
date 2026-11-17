@@ -7,7 +7,7 @@ using Sls.Application.Servicing;
 using Sls.Infrastructure;
 
 // Nightly interest (docs/06-architecture.md): charges every active loan's daily interest up to the as-of
-// date and writes one LoanDailyInterest row per loan per day. Run by Cloud Scheduler as a Cloud Run Job.
+// date and writes one LoanDailyInterest row per loan per day. Run by EventBridge Scheduler as a scheduled container task.
 //
 //   dotnet run --project src/Jobs/Sls.Jobs.Accrual -- [--as-of 2026-11-30] [--dry-run]
 //

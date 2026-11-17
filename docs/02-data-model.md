@@ -1733,7 +1733,7 @@ permission grid, stamped or audited). The application reads and writes it direct
 | `CreatedAtUtc` | datetime2 | ✔ | Default: now |
 
 Keys are added, never changed or deleted. A new one is made about every 90 days; old ones stay so older values
-can still be read. Phase 9 replaces this with Google Cloud KMS.
+can still be read. Phase 9 replaces this with AWS KMS.
 
 ## Relationship summary
 

@@ -166,7 +166,7 @@ public static class CashNonCashPdf
 
 /// <summary>
 /// Fonts for the PDFs. PDFsharp 6.1 doesn't look for installed fonts itself: this uses Arial on Windows, or
-/// Liberation Sans (the same measurements, free licence) on Linux servers such as Cloud Run.
+/// Liberation Sans (the same measurements, free licence) on Linux servers such as AWS containers.
 /// </summary>
 internal sealed class ReportFonts : IFontResolver
 {

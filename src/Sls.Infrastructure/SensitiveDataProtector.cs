@@ -15,7 +15,7 @@ public interface ISensitiveDataProtector
 
 /// <summary>
 /// Development implementation: ASP.NET Core Data Protection, with keys in the developer's user
-/// profile. Phase 9 replaces this with AES-256 under a Google Cloud KMS key (docs/06-architecture.md);
+/// profile. Phase 9 replaces this with AES-256 under an AWS KMS key (docs/06-architecture.md);
 /// development data encrypted here will not be readable there.
 /// </summary>
 public sealed class DataProtectionSensitiveDataProtector(IDataProtectionProvider provider) : ISensitiveDataProtector
