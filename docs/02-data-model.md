@@ -204,7 +204,7 @@ effective entry date. HELMS's detail-record "Literal" isn't carried over.
 | `VariableRateScheduleId` | uniqueidentifier FK | `V` only | ✅ The rate schedule a variable program uses. Required for a variable program, empty for a fixed one (Q-58) |
 | `ZeroRateAllowed` | bit | ✔ | Whether the program's rate may be 0% |
 | `DaysToFirstPayment` | int | ✔ | Days after interest start date that the first payment is scheduled |
-| `LoadsDeferred` | bit | ✔ | ✅ (R-76, 2026-11-16) Whether loans of this program **load in a deferred status**. Default 0. A deferred loan has **no payment terms and no repayment disclosure, and no payment is required**; only interest accrues until its **repayment trigger date**. See [Deferred loans](#deferred-loans-r-76-2026-11-16). Can be changed for new loans only: a loan already loaded keeps the status it got |
+| `LoadsDeferred` | bit | ✔ | ⚠ Replaced 2026-11-18 by `LoadsIntoDefermentTypeCode` (one deferment type or empty) and the allowed-types list, see "Deferment types per loan program". Original: whether loans of this program **load in a deferred status**. Default 0. A deferred loan has **no payment terms and no repayment disclosure, and no payment is required**; only interest accrues until its **repayment trigger date**. See [Deferred loans](#deferred-loans-r-76-2026-11-16). Can be changed for new loans only: a loan already loaded keeps the status it got |
 | `LateFeeType` | char(1) | ✔ | ✅ `F` fixed dollar amount, `P` percentage of the **installment base** (the scheduled payment, less any positive `PartialPaymentAmount` for the oldest missed installment, Q-113), `N` no late fee. One fee per **missed installment**, see LoanLateFee |
 | `LateFeeValue` | decimal(19,6) | ✔ | ✅ Dollar amount when `F` (e.g. `15.000000`); percent when `P` (e.g. `5.000000` = 5%) |
 | `LateFeeMinimum` | decimal(19,2) | | ✅ The fee is never less than this. Mainly for `P` fees |
@@ -511,7 +511,7 @@ Rules:
 
 Some loan programs **load in a deferred status**: the borrower doesn't repay yet. Decided 2026-11-16:
 
-- **The choice is on the loan program** (`LoadsDeferred`), set on the Loan Programs page.
+- **The choice is on the loan program** (set on the Loan Programs page). ✅ (2026-11-18) Not a yes/no any more: the program names **one deferment type to load into** (`LoadsIntoDefermentTypeCode`, empty = straight into repayment). See "Deferment types per loan program" below. Wherever this section says `LoadsDeferred`, read "the program loads into a type".
 - A loan from such a program loads with `LoanStatus` = `DEFERRED`. It has **no payment term** (so no
   `CurrentPaymentTermId`, and no first payment due date), **no `NextPaymentDueDate` or `PaymentDueDay`**, and
   **no repayment disclosure** is made or queued (the nightly disclosure job skips it).
@@ -531,8 +531,24 @@ credit reporting for a deferred loan, and changing or cancelling a trigger date.
 deferment ends, the repayment terms are created as **pending** and the repayment disclosure is sent. Payment
 terms then have three states: **pending** (created, not in force, never billed), **current** and **historical**
 (replaced or suspended, R-82). Proposed: a `PaymentTerm.State` replaces today's *Current / Replaced / neither*
-reading; the nightly job turns a pending term current on the trigger date. The number of days (proposed:
-`LoanProgram.PendingTermsDaysBefore`, like `BillDaysBeforeDue`) isn't built until Q-131 is answered.
+reading; the nightly job turns a pending term current on the trigger date.
+
+✅ **Decided 2026-11-18 (business, Q-131):**
+- **The number of days is on the deferment type** (`DefermentType.PendingTermsDaysBefore`), not on the program (this replaces the earlier `LoanProgram.PendingTermsDaysBefore` proposal). The number itself is still to be set per type (ask Compliance).
+- **The date.** The loan arrives with an optional repayment date. If a loan loads deferred without one, the date is the load date plus the program's **default deferred length** (`LoanProgram.DefaultDefermentLength`, a number of months; months or days is to confirm).
+- **The terms** are made by the nightly batch, with no staff approval, using the same formula as a loan that loads into repayment (program maximum payments and minimum payment, Q-88).
+- **The maximum counts the loan's whole life:** payments scheduled or made so far are taken off the program maximum (120 − 12 = 108), as in reduced-payment plans (Q-147). Deferred months don't count.
+- **Default length** is in **months** (`LoanProgram.DefaultDefermentLength`).
+- **Dates.** A deferment always has an end date (staff must enter one when they put a loan into deferment, R-80). Repayment starts the **day after** it ends; the **first payment date is worked out exactly as for a loan that arrives in repayment**: the repayment start date plus the program's `DaysToFirstPayment`, then the due-day rules (1–28). ✅ (users, 2026-11-18) Consistency wins over the earlier "one month" example.
+- **Notice.** ✅ The letter a month before the deferment ends **is the repayment disclosure**, sent with an **email** (the type's days-before setting says how long before).
+- **Staff may edit pending terms** before they start, and ✅ **any change to terms sends a new disclosure** (Q-89).
+- **How the batch picks the terms.** Start with the remaining payments (program maximum − payments counted). If the payment that pays the balance off in that many payments is **below the program minimum**, try **fewer payments** until it is at or above the minimum; the payment is then the amount that pays the loan off in that number of payments (never below the minimum). The search **stops after 500 tries** (users, 2026-11-18). If it stops without an answer: the terms use the **minimum payment and the nearest whole number of payments that fits**, **no repayment disclosure is made**, and the loan goes on a **report of pending terms to review** so staff can change the terms by hand and ask for a disclosure.
+- **Payments on a deferred loan are accepted** (Q-132 a, 2026-11-18). They apply late fees → interest → principal like any payment and **do not end the deferment**: the loan stays `DEFERRED`, with no due date. The deferred months are not skipped payments, so nothing counts toward the program's maximum number of payments (they are not scheduled payments).
+- **A deferred loan is not billed** and is left out of billing groups until repayment starts (Q-132 b). Billing deferred loans may come later (group numbers 75–99 are held back).
+- **Credit reporting** follows the HELMS credit cycle (`SLBCR21P`, activity `08`): see Q-132 (c). Built in Phase 8.
+- **ACH and forgiveness** are allowed on a deferred loan (Q-132 d). `DEFERRED` is on the status list (Q-26, Q-77).
+- **Staff can move or end a deferment early**, with a reason required, and it needs `LoanDeferment › End Date` = U (Q-133). The audit history records who and why.
+Not built yet. Q-131, Q-132 and Q-133 are answered. The only open parts are Phase 8's (the Metro 2 status for a deferred loan and whether a program has a "report deferred loans" setting).
 
 ### Deferments after repayment has begun, and deferment types (R-80 – R-82, 2026-11-17)
 
@@ -545,10 +561,20 @@ more: the list is Q-134). While deferred, **interest keeps accruing** (the night
 
 | Column | Type | Required | Notes |
 |--------|------|----------|-------|
-| `DefermentTypeCode` | varchar(10) PK | ✔ | e.g. `INSCHOOL`, `FORBEAR`. Can't be changed once added |
+| `DefermentTypeCode` | varchar(10) PK | ✔ | ✅ Starting list (2026-11-18): `INSCHOOL`, `FORBEAR`, `MILITARY`, `MEDICAL`, `UNEMPLOY`; administrators can add more. Can't be changed once added |
 | `Description` | nvarchar(100) | ✔ | |
 | `IsActive` | bit | ✔ | Off = can't be chosen for new deferments; old ones keep it |
-| `AccruesInterest` | bit | ✔ | ⚠ (Q-134) Default 1: the business says interest accrues in deferment. A type that doesn't accrue would need the nightly job to skip it, so it isn't built until Q-134 says one exists |
+| `RequiresSpecialPermission` | bit | ✔ | ⚠ (proposed 2026-11-18, to confirm) On for a type like forbearance: granting it takes the permission `LoanDeferment › Grants Restricted Type` = U (same pattern as `Payment Term › Is Reduced Payment`), so a site can give it to managers only. Default 0 |
+
+✅ (users, 2026-11-18) **Every type accrues interest, and that interest is owed**: there is no accrues-interest setting (the old `AccruesInterest` column is dropped). **No type has a maximum length**: a cap would only be overridden, so the control is the permission above, not a limit. Every deferment is logged (who, when, type, dates, note).
+
+**Deferment types per loan program** ✅ (users, 2026-11-18)
+
+- **`LoanProgramDefermentType`** (program + type, both required, unique together): the types a program **allows**. Staff can only put a loan into a type its program allows (R-80). A program may allow none, one or several.
+- **`LoanProgram.LoadsIntoDefermentTypeCode`** (nullable FK to `DefermentType`): the **one** type a loan of this program is loaded into, or empty to load straight into repayment. It must be one of the program's allowed types. It replaces `LoadsDeferred` (never built). Applies to new loans only.
+- A **type carries its own rules** (columns on `DefermentType`; the list is Q-134), for example whether interest accrues and a maximum length.
+
+**Interest during a deferment is never capitalized** ✅ (users, 2026-11-18). Interest accrued while deferred stays in the loan's **unpaid interest**; it is **never added to principal**, at the end of any type of deferment. Reason: capitalizing makes IRS 1098-E reporting complicated. So **no separate bucket is needed**: unpaid interest is already its own balance, payments pay it before principal, and the amount accrued in a period can be read from the daily interest records between the deferment's dates. Nothing is added to the loan for this. If capitalization is ever wanted, that is a new decision with its own spec (the per-period total would then need to be stored).
 
 **LoanDeferment** (one row for each period a loan is deferred; never deleted)
 
@@ -558,7 +584,7 @@ more: the list is Q-134). While deferred, **interest keeps accruing** (the night
 | `LoanId` | int FK | ✔ | |
 | `DefermentTypeCode` | varchar(10) FK | ✔ | |
 | `StartDate` | date | ✔ | The day the deferment starts. A loan loaded deferred (R-76) starts on its interest start date |
-| `ExpectedEndDate` | date | | The date repayment is to resume: the loan's **repayment trigger date** (R-77). Empty while open-ended |
+| `ExpectedEndDate` | date | ✔ | ✅ (2026-11-18) The day the deferment is to end; **repayment starts the next day** (the loan's repayment trigger date, R-77, is `ExpectedEndDate` + 1). Always set |
 | `EndDate` | date | | The day it actually ended (empty while open) |
 | `SuspendedPaymentTermId` | int FK | | The payment term in force when a loan **in repayment** was deferred (empty for a loan loaded deferred). The term is kept, not deleted or moved |
 | `Status` | varchar(10) | ✔ | `OPEN`, `ENDED`, `CANCELLED` (entered by mistake: kept, with a reason in `Note`) |

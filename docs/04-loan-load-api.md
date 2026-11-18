@@ -83,6 +83,7 @@ Dates are `YYYY-MM-DD`. Amounts are JSON numbers with at most 2 decimals; rates 
 | `loanOpenDate`, `interestStartDate` | ✔ | |
 | `originalPrincipalAmount`, `principalBalance` | ✔ | More than 0 |
 | `paymentTerm` | | ✅ (Q-88) Optional. Left out, or either field left out, the system makes it up (see [Payment terms](#payment-terms-q-88)) |
+| `repaymentTriggerDate` | | ✅ (R-77, Q-131 a; built 2026-11-18) Optional date. For a program that **loads deferred** only: the day repayment starts, which must be after `interestStartDate`. Left out, it is the load date plus the program's default deferment months; if the program has none, the loan is refused. Ignored (no warning) for other programs |
 | `paymentTerm.expectedPaymentAmount` | | At least the program's minimum payment |
 | `paymentTerm.numberOfPayments` | | 1 to the program's maximum term |
 | `borrower` | ✔ | A person (below) |
@@ -152,7 +153,12 @@ are matched by SSN and credit reporting needs it. References without an SSN are 
   that falls on the 29th, 30th or 31st, it moves to the 1st of the next month. Its day becomes the loan's
   `PaymentDueDay`. The payment term's first payment due date is the same date, effective from the interest
   start date.
-- **Payment terms** ✅ (Q-88), below.
+- **Deferred programs** ✅ (R-76, 2026-11-16): when the program loads **deferred** (`LoadsIntoDefermentTypeCode` is set, 2026-11-18; it replaced the yes/no `LoadsDeferred`), the loan
+  is saved with status `DEFERRED`, **no payment term**, **no `NextPaymentDueDate`**, and no repayment disclosure
+  is queued. Any `paymentTerm` sent is ignored with a warning. Interest starts accruing on the interest start
+  date as usual. ⚠ Whether the sender also sends the **repayment trigger date**, as an optional
+  `repaymentTriggerDate`, is Q-131. ⚠ (business, 2026-11-18) The sender is **GrantPro**, and a loan **may arrive in a grace status with the date repayment begins**: whether that is a status field, a program rule or the same trigger date is Q-140 (resolved 2026-11-18: grace is a deferment, so the loan loads as `DEFERRED`; the date is the R-77 trigger date, Q-131). Whether one load carries a whole year's disbursements, or each disbursement comes separately, is Q-148 (b).
+- **Payment terms** ✅ (Q-88), below. (Not for a deferred loan, above.)
 - **Balances** of interest, fees and amounts past due start at 0.
 - **Person matching** ✅ (Q-12, Q-99): if a person with the same SSN already exists, the existing person is linked
   to the new loan and nothing about them changes. Otherwise a new person is added with a new account number.
