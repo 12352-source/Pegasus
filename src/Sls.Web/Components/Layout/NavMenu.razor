@@ -11,6 +11,10 @@
         {
             <NavLink href="@href">@title</NavLink>
         }
+        @if (_permissions.CanViewPage("Correspondence Templates"))
+        {
+            <NavLink href="email-templates">Email Templates</NavLink>
+        }
     }
 
     @* R-34: each report needs its own permission; the heading is hidden when none are visible. *@

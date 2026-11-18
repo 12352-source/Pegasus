@@ -225,8 +225,7 @@ public class LoanProgramService(IDbContextFactory<SlsDbContext> dbFactory, IFiel
             if (channel is null) problems.Add($"A {step.ActionCode} step doesn't use a template. Leave it blank.");
             else if (template is null) problems.Add($"There's no template {code}.");
             else if (template.Channel != channel)
-                problems.Add($"Template {code} is {(template.Channel == CorrespondenceChannels.Email ? "an email" : "a letter")}; "
-                    + $"a {step.ActionCode} step needs {(channel == CorrespondenceChannels.Email ? "an email" : "a letter")} template.");
+                problems.Add($"Template {code} is {Describe(template.Channel)}; a {step.ActionCode} step needs {Describe(channel)} template.");
         }
 
         EntityEditing.CheckColumnSizes(entry, problems);
@@ -245,10 +244,18 @@ public class LoanProgramService(IDbContextFactory<SlsDbContext> dbFactory, IFiel
     }
 
     /// <summary>The template channel an action uses: email for EMAIL, letter for LETTER, none otherwise.</summary>
+    private static string Describe(string channel) => channel switch
+    {
+        CorrespondenceChannels.Email => "an email",
+        CorrespondenceChannels.LateLetter => "a late letter",
+        CorrespondenceChannels.Bill => "a bill",
+        _ => "a repayment disclosure",
+    };
+
     public static string? TemplateChannel(string actionCode) => actionCode switch
     {
         DelinquencyActionCodes.Email => CorrespondenceChannels.Email,
-        DelinquencyActionCodes.Letter => CorrespondenceChannels.Letter,
+        DelinquencyActionCodes.Letter => CorrespondenceChannels.LateLetter, // a late-schedule letter has its own kind of template (2026-11-18)
         _ => null,
     };
 }

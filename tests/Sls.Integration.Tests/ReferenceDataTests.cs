@@ -258,7 +258,7 @@ public class ReferenceDataTests(DatabaseFixture fixture)
 
             var wrongChannel = await Assert.ThrowsAsync<ValidationException>(() =>
                 programs.SaveStepAsync(new() { LoanTypeCode = code, DaysLate = 20, ActionCode = DelinquencyActionCodes.Letter, TemplateCode = templateCode }));
-            Assert.Contains("needs a letter template", wrongChannel.Message);
+            Assert.Contains("needs a late letter template", wrongChannel.Message);
             return 0;
         });
     }

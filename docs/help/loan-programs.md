@@ -79,12 +79,20 @@ the borrower has an open identity theft claim covering the loan.
 3. Type the **Days late** and choose the **Action**: **Send email**, **Staff call**, **Send letter** or
    **Charge late fee**.
 4. For **Send email** or **Send letter**, choose the **Template**. A step without one shows **Needs a
-   template**.
+   template**. A **Send email** step needs an email written on the **Email Templates** page; a **Send letter** step needs a
+   **Late letter** uploaded on the **Bill and Letter Templates** page (not a repayment disclosure).
 5. Tick **Active**, then click **Add** on that row. You see, for example, *"Step added: send email at 10 days
    late."*
 
 Each row is saved on its own: change a row and click **Save** on that row, or click **Delete** to remove it.
 Click **Cancel** to drop a row you haven't added yet.
+
+**What happens each night.** For every loan that is late (more than the **Minimum past due amount** is owed), a step fires
+once, when the loan has been that many days late. **Send email** and **Send letter** steps go to the borrower and the cosigner,
+each with their own account number and role code. A person with no email address or mailing address (or one marked returned mail)
+is skipped, with the reason recorded. A failed one is tried once more the next night. A **Staff call** step waits for staff.
+If a payment brings the loan back below a step's days late, that step can fire again if the loan falls behind again. Nothing is
+sent while a borrower has an open identity theft claim covering the loan.
 
 ## How to delete a program
 

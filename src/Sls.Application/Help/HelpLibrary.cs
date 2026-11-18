@@ -42,6 +42,7 @@ public sealed class HelpLibrary(IFileProvider files)
         new("payment-codes", "Payment Codes", "Setup"),
         new("bill-messages", "Bill Messages", "Setup"),
         new("bill-templates", "Bill and Letter Templates", "Setup"),
+        new("email-templates", "Email Templates", "Setup"),
         new("cash-non-cash", "Cash / Non-Cash Report", "Reports"),
         new("bills-made", "Bills Made Report", "Reports"),
         new("disclosures-made", "Disclosures Made Report", "Reports"),
@@ -49,8 +50,8 @@ public sealed class HelpLibrary(IFileProvider files)
         new("permission-templates", "Permission Templates", "Administration"),
         new("settings", "Settings", "Administration"),
         new("api-clients", "API Clients", "Administration"),
-    ];
         new("email-server", "Email Server Settings", "Administration"),
+    ];
 
     /// <summary>Where the website serves the pictures from (wwwroot/help/images).</summary>
     public const string ImageUrlPrefix = "help/images/";
@@ -88,11 +89,11 @@ public sealed class HelpLibrary(IFileProvider files)
 
     public HelpGuide? Find(string slug) => Available().FirstOrDefault(g => g.Slug == slug);
 
-    private string? Markdown(string slug)
-    {
     /// <summary>The guide's Markdown text, or null if there is no such guide. Also read by the help assistant.</summary>
     public string? Text(string slug) => Markdown(slug);
 
+    private string? Markdown(string slug)
+    {
         var file = files.GetFileInfo(slug + ".md");
         if (!file.Exists) return null;
         using var reader = new StreamReader(file.CreateReadStream());

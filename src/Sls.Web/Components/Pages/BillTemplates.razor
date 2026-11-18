@@ -21,10 +21,10 @@ else
     <Feedback Error="@Error" Message="@Message" Problems="@Problems" />
     <section class="panel">
         <p class="hint">A template is a PDF with named form fields (made in Adobe Acrobat's Prepare Form, for example), used for the
-            <strong>monthly bill</strong> (field names starting Bill.) or the <strong>repayment disclosure</strong> letter (field names starting TILA.).
+            <strong>monthly bill</strong> (field names starting Bill.) or the <strong>repayment disclosure</strong> letter (field names starting TILA.), or a <strong>late letter</strong> sent by a loan program's late schedule (field names such as AccountNumber, LoanNumber and RoleCode).
             Each bill or disclosure fills the fields with the borrower's and loans' values, then flattens the PDF. The field names are listed in the data model
             (see How to use this page); a PDF with any other field name is refused, so typos are caught here.
-            Each lender picks its templates on the Lenders page, Billing tab.</p>
+            Each lender picks its bill template on the Lenders page, Billing tab; a program picks its disclosure on the Loan Programs page, and its late letters in its late schedule. Late emails are written on the Email templates page.</p>
 
         @if (_rows.Count == 0)
         {
@@ -68,6 +68,7 @@ else
                     <select @bind="_use">
                         <option value="@TemplateUse.Bill">@UseLabel(TemplateUse.Bill)</option>
                         <option value="@TemplateUse.RepaymentDisclosure">@UseLabel(TemplateUse.RepaymentDisclosure)</option>
+                        <option value="@TemplateUse.LateLetter">@UseLabel(TemplateUse.LateLetter)</option>
                     </select>
                 </label>
                 <label><span>Template code<HelpTip Entity="@nameof(CorrespondenceTemplate)" Field="@nameof(CorrespondenceTemplate.TemplateCode)" /></span><input @bind="_code" maxlength="20" class="short" /></label>
@@ -108,7 +109,7 @@ else
     private TemplateCheck? _check;
     private TemplateUse _use = TemplateUse.Bill, _checkedUse;
 
-    private static string UseLabel(TemplateUse use) => use == TemplateUse.Bill ? "Monthly bill" : "Repayment disclosure";
+    private static string UseLabel(TemplateUse use) => use switch { TemplateUse.Bill => "Monthly bill", TemplateUse.LateLetter => "Late letter", _ => "Repayment disclosure" };
 
     private bool CanUpload => Perms.CanCreate(nameof(CorrespondenceTemplate)) || Perms.CanUpdate(nameof(CorrespondenceTemplate), nameof(CorrespondenceTemplate.PdfTemplate));
 

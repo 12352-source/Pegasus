@@ -88,8 +88,14 @@ Its own program (`src/Jobs/Sls.Jobs.EndOfDay`, [docs/09-reports.md](docs/09-repo
 `src/Jobs/Sls.Jobs.Delinquency`. For every active loan it brings **days past due**, **amount past due** and
 the **date of first delinquency** up to date from the payment schedule, and charges the **late fee, one per
 missed installment**, once that installment is as late as the program's fee step (a late-schedule step with the
-action *Charge late fee*; Q-113). It prints each fee charged. It doesn't send the late schedule's emails, calls
-or letters yet. The default day is today in US Central time.
+action *Charge late fee*; Q-113). It also runs the late schedule's **emails and letters** (Q-149): each step fires once
+when the loan reaches it, to the borrower and the cosigner, a failed one is tried once more the next night, and a step re-arms when
+payments bring the loan back below it. Letters go to the print folder (`Letters:PrintFolder`); emails need the **Email server**
+page filled in. `CALL` steps only get a pending action row (the staff call queue isn't built). It prints each fee, email and
+letter. The default day is today in US Central time.
+
+**Before scheduling this job on an environment**, check that environment's mail server setting: with a real mail server set up,
+the job really emails the borrowers and cosigners of every late loan in that database. `--dry-run` sends nothing.
 
 ```powershell
 $env:DOTNET_ENVIRONMENT = "Development"

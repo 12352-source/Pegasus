@@ -81,6 +81,17 @@ static class Shots
         }
     }
 }
+            ("email-templates", async () =>
+            {
+                // Sample wording typed in, never saved.
+                await Open("email-templates");
+                async Task Fill(string label, string value) { await page.Locator($"label:has-text('{label}') input, label:has-text('{label}') textarea").First.FillAsync(value); await page.Keyboard.PressAsync("Tab"); }
+                await Fill("Template code", "LATE10");
+                await Fill("Description", "First late reminder");
+                await Fill("Subject", "Your loan {LoanNumber} payment is past due");
+                await Fill("Text", "Dear {FirstName},\n\nYour payment of {ScheduledPayment} for loan {LoanNumber} (account {AccountNumber}-{RoleCode}) was due on {NextPaymentDueDate}. "
+                    + "{AmountPastDue} is now past due. Please call {BorrowerCallCenterPhone} if you need help.");
+            }),
             ("email-server", async () =>
             {
                 // Sample values typed in, never saved.

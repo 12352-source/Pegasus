@@ -1,0 +1,140 @@
+@page "/email-templates"
+@inherits MaintenancePage
+@using Sls.Application.Mail
+@using Sls.Domain
+@inject EmailTemplateService TemplateData
+
+<PageTitle>Email templates · Pegasus</PageTitle>
+
+<div class="page-head"><h1>Email templates</h1><PageHelp Guide="email-templates" /></div>
+
+@if (!Loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!CanViewPage)
+{
+    <p class="notice">You don't have access to correspondence templates. Ask an administrator if you need it.</p>
+}
+else
+{
+    <Feedback Error="@Error" Message="@Message" Problems="@Problems" />
+    <section class="panel">
+        <p class="hint">
+            The plain-text emails that a loan program's late schedule sends (an <strong>Email</strong> step). The subject and text can use merge fields in
+            braces, such as {FirstName}. Every email must include {AccountNumber}, {LoanNumber} and {RoleCode}.
+            A program picks its emails on the Loan Programs page, on its Late schedule tab.
+        </p>
+        <details>
+            <summary>Merge fields you can use</summary>
+            <p class="hint">@string.Join("  ", LateNoticeRules.Fields.Select(f => "{" + f + "}"))</p>
+        </details>
+
+        @if (_rows.Count == 0)
+        {
+            <p class="hint">No email templates yet.</p>
+        }
+        else
+        {
+            <table class="grid">
+                <thead><tr><th scope="col">Template</th><th scope="col">Description</th><th scope="col">Subject</th><th scope="col" class="num">Version</th><th scope="col">Used by</th><th scope="col">Active</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+                <tbody>
+                    @foreach (var t in _rows)
+                    {
+                        <tr>
+                            <td>@t.TemplateCode</td>
+                            <td>@t.Description</td>
+                            <td>@t.Subject</td>
+                            <td class="num">@t.Version</td>
+                            <td>@(t.Programs.Count == 0 ? "—" : string.Join(", ", t.Programs))</td>
+                            <td>@(t.IsActive ? "Yes" : "No")</td>
+                            <td class="nowrap">
+                                <button type="button" class="small" @onclick="() => Edit(t)">Edit</button>
+                                @if (Perms.CanUpdate(nameof(CorrespondenceTemplate), nameof(CorrespondenceTemplate.IsActive)))
+                                {
+                                    <button type="button" class="small" @onclick="() => SetActiveAsync(t, !t.IsActive)">@(t.IsActive ? "Switch off" : "Switch on")</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+
+        @if (CanSave)
+        {
+            <h2>@(_editing is null ? "Add an email template" : $"Change {_editing.TemplateCode}")</h2>
+            <div class="form fields">
+                <label><span>Template code<HelpTip Entity="@nameof(CorrespondenceTemplate)" Field="@nameof(CorrespondenceTemplate.TemplateCode)" /></span>
+                    <input @bind="_code" maxlength="20" class="short" readonly="@(_editing is not null)" /></label>
+                <label><span>Description<HelpTip Entity="@nameof(CorrespondenceTemplate)" Field="@nameof(CorrespondenceTemplate.Description)" /></span>
+                    <input @bind="_description" maxlength="200" class="long" /></label>
+                <label><span>Subject<HelpTip Entity="@nameof(CorrespondenceTemplate)" Field="@nameof(CorrespondenceTemplate.Subject)" /></span>
+                    <input @bind="_subject" maxlength="200" class="long" /></label>
+                <label style="flex: 1 1 100%"><span>Text<HelpTip Entity="@nameof(CorrespondenceTemplate)" Field="@nameof(CorrespondenceTemplate.Body)" /></span>
+                    <textarea @bind="_body" rows="8" style="width: 100%; box-sizing: border-box"></textarea></label>
+                <div class="toolbar">
+                    <button type="button" class="primary" @onclick="SaveAsync">@(_editing is null ? "Add template" : "Save changes")</button>
+                    @if (_editing is not null)
+                    {
+                        <button type="button" @onclick="CancelEdit">Cancel</button>
+                    }
+                </div>
+            </div>
+        }
+    </section>
+}
+
+@code {
+    protected override string PageName => "Correspondence Templates";
+
+    private List<EmailTemplateSummary> _rows = [];
+    private EmailTemplateSummary? _editing;
+    private string _code = "", _subject = "", _body = "";
+    private string? _description;
+
+    private bool CanSave => Perms.CanCreate(nameof(CorrespondenceTemplate))
+        || Perms.CanUpdate(nameof(CorrespondenceTemplate), nameof(CorrespondenceTemplate.Body));
+
+    protected override async Task LoadAsync() => _rows = await TemplateData.ListAsync();
+
+    private void Edit(EmailTemplateSummary t)
+    {
+        ClearFeedback();
+        _editing = t;
+        (_code, _description, _subject, _body) = (t.TemplateCode, t.Description, t.Subject, t.Body);
+    }
+
+    private void CancelEdit()
+    {
+        ClearFeedback();
+        _editing = null;
+        (_code, _description, _subject, _body) = ("", null, "", "");
+    }
+
+    private async Task SaveAsync()
+    {
+        var adding = _editing is null;
+        if (await Run(() => TemplateData.SaveAsync(_code, _description, _subject, _body, _editing?.RowVersion)))
+        {
+            Message = adding ? $"Email template {_code.Trim().ToUpperInvariant()} added." : $"Email template {_code.Trim().ToUpperInvariant()} saved.";
+            _rows = await TemplateData.ListAsync();
+            CancelEditKeepMessage();
+        }
+    }
+
+    private void CancelEditKeepMessage()
+    {
+        _editing = null;
+        (_code, _description, _subject, _body) = ("", null, "", "");
+    }
+
+    private async Task SetActiveAsync(EmailTemplateSummary t, bool active)
+    {
+        if (await Run(() => TemplateData.SetActiveAsync(t.TemplateCode, t.RowVersion, active)))
+        {
+            _rows = await TemplateData.ListAsync();
+            Message = active ? $"{t.TemplateCode} switched on." : $"{t.TemplateCode} switched off. A late-schedule step that uses it won't send until it is on.";
+        }
+    }
+}

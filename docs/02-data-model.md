@@ -1320,6 +1320,50 @@ If the retry fails too, the action stays `FAILED`. ⚠ *Assumed, to confirm, wha
 - **Letter** that couldn't be produced: produced again by the next nightly run. Returned mail is handled by Q-33.
 - No retry once the borrower has caught up: the action is `CANCELLED` instead.
 
+### Late-schedule emails and letters ✅ (decided 2026-11-18, Q-149; built the same day)
+
+The nightly delinquency job also runs the contact steps (`EMAIL` and `LETTER`) of the late schedule, with the rolling
+rule of Q-86 above. `CALL` steps create their action row as `PENDING` and wait for the staff call queue (not built).
+
+- **Firing.** Each night a loan that is delinquent (Q-111) and has no open or confirmed identity theft claim is checked step
+  by step: a step with `DaysLate` ≤ the loan's `DaysPastDue` and no row with `CountsAsFired` = 1 creates an action (`PENDING`,
+  `CountsAsFired` = 1, `AttemptCount` 0). A loan that isn't delinquent counts as 0 days late, so every step is re-armed.
+  Re-arming sets `CountsAsFired` = 0 and cancels an action still `PENDING`.
+- **Who.** The **borrower and the cosigner** each get their own email or letter, printed with their own role code (B, C).
+  References never do. One action covers the step; each person is one delivery row (below).
+- **Email.** The step's email template (plain text; subject and body with `{merge fields}`) is sent through the shared mail
+  server (Email Server Settings). No email address on file: that person's delivery is `SKIPPED` ("No email address on file").
+- **Letter.** The step's late-letter template (a hot-fielded PDF, channel `N`) is filled and flattened for the person, saved as a
+  `GeneratedLetter` (`READY`), and written to the print folder (`Letters:PrintFolder`, Q-48; with no folder it is kept in the database
+  only, like disclosures). The person's primary mailing address is used (else the first). **No address, or one marked returned
+  mail: that delivery is `SKIPPED` with the reason and no email is sent in its place** (decided 2026-11-18; Q-33's substitute email
+  and staff call wait for the call queue and a fallback email, Q-149).
+- **Result.** The action is `DONE` when every delivery is `SENT` or `SKIPPED` and at least one was `SENT`. If no one could be
+  reached (all `SKIPPED`), it is `FAILED` with the reasons in `Notes` and **isn't retried**, so staff can find it and fix the
+  address or email. A delivery that couldn't be sent or produced is `FAILED`; the action is `FAILED` with `AttemptCount` 1, and the
+  next night's run **tries those deliveries once more** (Q-87), then `AttemptCount` is 2 and it stays `FAILED` if it fails again.
+  Only the people who didn't get it are tried again. `Notes` lists who got it.
+- **Dry run** (`--dry-run`) sends and saves nothing; it lists what would be sent.
+
+**LoanDelinquencyDelivery** (one row for each person a step's action was meant for; never deleted)
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `LoanDelinquencyDeliveryId` | int identity PK | ✔ | |
+| `LoanDelinquencyActionId` | int FK | ✔ | |
+| `PersonId` | int FK | ✔ | Borrower or cosigner |
+| `RoleCode` | char(1) | ✔ | `B` or `C`, as printed |
+| `Channel` | char(1) | ✔ | `E` email, `N` letter |
+| `Status` | varchar(10) | ✔ | `SENT`, `FAILED`, `SKIPPED` |
+| `Detail` | nvarchar(300) | | Why it was skipped or failed; the address emailed (never a bank or SSN value) |
+| `GeneratedLetterId` | int FK | | The letter made, for a letter delivery |
+| `AttemptedAtUtc` | datetime2 | ✔ | The last try |
+
+**Late-letter and email merge fields.** The names in the list under CorrespondenceTemplate. A late-letter PDF uploaded with a field
+name not on that list is refused; an email template with an unknown `{name}` is refused. Each must include `AccountNumber`,
+`LoanNumber` and `RoleCode`. `LateFeeAmount` is the late fees the loan still owes (assessed less paid); `ScheduledPayment` is the
+payment for the next due date; `BorrowerCallCenterPhone` is the lender's.
+
 ## LoanLateFee ✅ (Q-113, decided 2026-11-13; details in Q-126)
 
 One row per **missed installment** that was charged a late fee. A loan is charged at most one fee for each due date,
@@ -1349,7 +1393,7 @@ claim (Q-78): for each missed due date, oldest first, with days late (today − 
 `DaysLate` and no `LoanLateFee` row yet, charge the fee and write a `LATEFEE` journal row (non-cash) that adds to
 `LateFeeAssessed`. The oldest missed installment is the one `NextPaymentDueDate` points at.
 
-**Built 2026-11-18 (the first slice of Phase 7, `Sls.Jobs.Delinquency`):** the job also keeps `DaysPastDue`,
+**Built 2026-11-18 (the first slice of Phase 7, `Sls.Jobs.Delinquency`; the late-schedule emails and letters came the same day, below):** the job also keeps `DaysPastDue`,
 `AmountPastDue` and `DateOfFirstDelinquency` up to date. Until the rest of Phase 7 is built: the **fee step is the
 late-schedule step with the action `LATEFEE`** (the `AssessLateFee` box on contact steps, Q-85, is not built yet); a fee
 is not charged on a loan with an open or confirmed identity theft claim; **the SCRA hold and fee waivers
@@ -1570,7 +1614,7 @@ The emails and letters that late-schedule steps point to through `TemplateCode`.
 | Column | Type | Required | Notes |
 |--------|------|----------|-------|
 | `TemplateCode` | varchar(20) PK | ✔ | |
-| `Channel` | char(1) | ✔ | `E` email, `L` letter, ✅ (Q-89) a letter whose fields are `TILA.*` is the [repayment disclosure](#repaymentdisclosure-q-89), ✅ (Q-97) `B` monthly bill (uses the `Bill.*` field names, see [Bill template fields](#bill-template-fields)) |
+| `Channel` | char(1) | ✔ | `E` email, ✅ (2026-11-18) `N` a **late-schedule letter** (merge field names below; the `LETTER` step uses these), `L` letter, ✅ (Q-89) a letter whose fields are `TILA.*` is the [repayment disclosure](#repaymentdisclosure-q-89), ✅ (Q-97) `B` monthly bill (uses the `Bill.*` field names, see [Bill template fields](#bill-template-fields)) |
 | `Description` | nvarchar(200) | | |
 | `Subject` | nvarchar(200) | | Email only |
 | `Body` | nvarchar(max) | | Email only. Text with merge fields such as `{AccountNumber}`, `{LoanNumber}`, `{RoleCode}`, `{FirstName}`, `{NextPaymentDueDate}`, `{AmountPastDue}` |

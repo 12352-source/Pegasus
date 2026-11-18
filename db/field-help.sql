@@ -201,6 +201,8 @@ USING (VALUES
     ('Lender', 'BillTemplateCode', N'The PDF the lender''s monthly bills are filled from, uploaded on the Bill and Letter Templates page. Needed before the lender''s first bill. An inactive template stops the lender''s bills until another is chosen.'),
     ('CorrespondenceTemplate', 'TemplateCode', N'A short name for the template: 1 to 20 letters, digits, - or _. Uploading a PDF with a code that''s already used replaces that template''s PDF and raises its version.'),
     ('CorrespondenceTemplate', 'Description', N'What the template is for. Optional, up to 200 characters.'),
+    ('CorrespondenceTemplate', 'Subject', N'The email''s subject line. Can use merge fields in curly brackets, such as the loan number field. Must not use a name that isn''t on the list.'),
+    ('CorrespondenceTemplate', 'Body', N'The email''s plain text. Can use merge fields in curly brackets, such as the first name and amount past due fields. With the subject it must include the account number, loan number and role code fields.'),
     ('BillMessage', 'LenderId', N'The lender whose bills print this message.'),
     ('BillMessage', 'LoanTypeCode', N'Optional. A program''s message is printed instead of an all-programs message on bills whose loans are all in that program.'),
     ('BillMessage', 'Title', N'The message''s heading on the bill. Required, up to 100 characters.'),

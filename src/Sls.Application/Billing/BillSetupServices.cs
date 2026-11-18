@@ -9,8 +9,8 @@ namespace Sls.Application.Billing;
 public sealed record BillTemplateSummary(string TemplateCode, TemplateUse Use, string? Description, string? PdfFileName, int Version, bool IsActive,
     IReadOnlyList<string> Fields, IReadOnlyList<string> LenderCodes, byte[] RowVersion);
 
-/// <summary>What a template is for: the monthly bill (bill channel) or the Loan Repayment Disclosure (letter channel, Q-89).</summary>
-public enum TemplateUse { Bill, RepaymentDisclosure }
+/// <summary>What a template is for: the monthly bill (bill channel), the Loan Repayment Disclosure (letter channel, Q-89) or a late-schedule letter (late letter channel, 2026-11-18).</summary>
+public enum TemplateUse { Bill, RepaymentDisclosure, LateLetter }
 
 /// <summary>What an uploaded template was checked for: unknown field names refuse it; missing optional ones are just listed.</summary>
 public sealed record TemplateCheck(IReadOnlyList<string> Unknown, IReadOnlyList<string> MissingRequired, IReadOnlyList<string> MissingOptional, int Pages)
@@ -24,13 +24,30 @@ public sealed record TemplateCheck(IReadOnlyList<string> Unknown, IReadOnlyList<
 /// </summary>
 public class BillTemplateService(IDbContextFactory<SlsDbContext> dbFactory, IFieldPermissionService permissions, SaveAllowances allowances)
 {
-    public static string ChannelFor(TemplateUse use) => use == TemplateUse.Bill ? CorrespondenceChannels.Bill : CorrespondenceChannels.Letter;
+    public static string ChannelFor(TemplateUse use) => use switch
+    {
+        TemplateUse.Bill => CorrespondenceChannels.Bill,
+        TemplateUse.LateLetter => CorrespondenceChannels.LateLetter,
+        _ => CorrespondenceChannels.Letter,
+    };
+
+    private static TemplateUse UseFor(string channel) => channel switch
+    {
+        CorrespondenceChannels.Bill => TemplateUse.Bill,
+        CorrespondenceChannels.LateLetter => TemplateUse.LateLetter,
+        _ => TemplateUse.RepaymentDisclosure,
+    };
+
+    private static bool IsPdfChannel(string channel) => channel is CorrespondenceChannels.Bill or CorrespondenceChannels.Letter or CorrespondenceChannels.LateLetter;
 
     public static TemplateCheck Check(byte[] pdf, TemplateUse use = TemplateUse.Bill)
     {
-        var (allowed, required) = use == TemplateUse.Bill
-            ? (BillRules.TemplateFields, BillRules.RequiredTemplateFields)
-            : (DisclosureRules.TemplateFields, DisclosureRules.RequiredTemplateFields);
+        var (allowed, required) = use switch
+        {
+            TemplateUse.Bill => (BillRules.TemplateFields, BillRules.RequiredTemplateFields),
+            TemplateUse.LateLetter => (LateNoticeRules.TemplateFields, LateNoticeRules.RequiredFields),
+            _ => (DisclosureRules.TemplateFields, DisclosureRules.RequiredTemplateFields),
+        };
         var names = BillPdf.FieldNames(pdf);
         var unknown = names.Where(n => !allowed.Contains(n)).OrderBy(n => n).ToList();
         var missingRequired = required.Where(f => !names.Contains(f)).ToList();
@@ -41,15 +58,19 @@ public class BillTemplateService(IDbContextFactory<SlsDbContext> dbFactory, IFie
     public async Task<List<BillTemplateSummary>> ListAsync(CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var templates = await db.CorrespondenceTemplates.AsNoTracking().Where(t => t.Channel == CorrespondenceChannels.Bill || t.Channel == CorrespondenceChannels.Letter).OrderBy(t => t.TemplateCode).ToListAsync(ct);
+        var templates = await db.CorrespondenceTemplates.AsNoTracking().Where(t => t.Channel == CorrespondenceChannels.Bill || t.Channel == CorrespondenceChannels.Letter
+            || t.Channel == CorrespondenceChannels.LateLetter).OrderBy(t => t.TemplateCode).ToListAsync(ct);
         var lenders = await db.Lenders.AsNoTracking().Select(l => new { l.BillTemplateCode, l.LenderCode }).ToListAsync(ct);
         // A disclosure template belongs to loan programs (2026-11-17); "Used by" lists them as LENDER/PROGRAM.
         var programs = await db.LoanPrograms.AsNoTracking().Where(p => p.DisclosureTemplateCode != null)
             .Select(p => new { p.DisclosureTemplateCode, p.LoanTypeCode, p.Lender.LenderCode }).ToListAsync(ct);
-        return templates.Select(t => new BillTemplateSummary(t.TemplateCode, t.Channel == CorrespondenceChannels.Bill ? TemplateUse.Bill : TemplateUse.RepaymentDisclosure, t.Description, t.PdfFileName, t.Version, t.IsActive,
+        var lateSteps = await db.LoanProgramDelinquencySteps.AsNoTracking().Where(s => s.TemplateCode != null)
+            .Select(s => new { s.TemplateCode, s.LoanTypeCode, s.Program.Lender.LenderCode }).ToListAsync(ct); // a late letter belongs to late-schedule steps
+        return templates.Select(t => new BillTemplateSummary(t.TemplateCode, UseFor(t.Channel), t.Description, t.PdfFileName, t.Version, t.IsActive,
             t.PdfTemplate is { Length: > 0 } pdf ? BillPdf.FieldNames(pdf) : [],
             lenders.Where(l => l.BillTemplateCode == t.TemplateCode).Select(l => l.LenderCode)
-                .Concat(programs.Where(p => p.DisclosureTemplateCode == t.TemplateCode).Select(p => $"{p.LenderCode}/{p.LoanTypeCode}")).ToList(), t.RowVersion)).ToList();
+                .Concat(programs.Where(p => p.DisclosureTemplateCode == t.TemplateCode).Select(p => $"{p.LenderCode}/{p.LoanTypeCode}"))
+                .Concat(lateSteps.Where(s => s.TemplateCode == t.TemplateCode).Select(s => $"{s.LenderCode}/{s.LoanTypeCode}").Distinct()).ToList(), t.RowVersion)).ToList();
     }
 
     public async Task<byte[]?> PdfAsync(string templateCode, CancellationToken ct = default)
@@ -79,7 +100,7 @@ public class BillTemplateService(IDbContextFactory<SlsDbContext> dbFactory, IFie
         try { check = Check(pdf, use); }
         catch (ArgumentException ex) { throw new ValidationException(ex.Message); }
         if (check.Unknown.Count > 0)
-            problems.Add($"The PDF has fields {(use == TemplateUse.Bill ? "a bill" : "the disclosure")} doesn't fill (check the spelling): " + string.Join(", ", check.Unknown) + ".");
+            problems.Add($"The PDF has fields {(use switch { TemplateUse.Bill => "a bill", TemplateUse.LateLetter => "a late letter", _ => "the disclosure" })} doesn't fill (check the spelling): " + string.Join(", ", check.Unknown) + ".");
         if (check.MissingRequired.Count > 0)
             problems.Add("The PDF needs these fields: " + string.Join(", ", check.MissingRequired) + ".");
         EntityEditing.ThrowIfAny(problems);
@@ -112,7 +133,7 @@ public class BillTemplateService(IDbContextFactory<SlsDbContext> dbFactory, IFie
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var template = await db.CorrespondenceTemplates.SingleOrDefaultAsync(t => t.TemplateCode == templateCode
-            && (t.Channel == CorrespondenceChannels.Bill || t.Channel == CorrespondenceChannels.Letter), ct)
+            && (t.Channel == CorrespondenceChannels.Bill || t.Channel == CorrespondenceChannels.Letter || t.Channel == CorrespondenceChannels.LateLetter), ct)
             ?? throw new ValidationException("This template isn't on file.");
         db.Entry(template).Property(t => t.RowVersion).OriginalValue = rowVersion;
         template.IsActive = active;

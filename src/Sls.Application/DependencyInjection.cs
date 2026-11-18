@@ -49,10 +49,11 @@ public static class DependencyInjection
         services.AddScoped<Reporting.BillsMadeReportService>();
         services.AddScoped<Reporting.DisclosuresMadeReportService>();
         services.AddScoped<Scra.ScraCheckService>();
-        return services;
-    }
         services.AddScoped<Mail.EmailServerService>();
+        services.AddScoped<Mail.EmailTemplateService>();
         services.AddScoped<Mail.IEmailSender>(sp => sp.GetRequiredService<Mail.EmailServerService>());
         // The print folder; the AWS area replaces it with an S3 store (docs/10-portability-plan.md, B).
         services.TryAddSingleton<IPrintFileStore, FolderPrintFileStore>();
+        return services;
+    }
 }

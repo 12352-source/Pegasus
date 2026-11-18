@@ -71,8 +71,8 @@ public static class PaymentSources
 
 public static class CorrespondenceChannels
 {
-    public const string Email = "E", Letter = "L", Bill = "B"; // Q-97: a monthly bill template
-    public static readonly string[] All = [Email, Letter, Bill];
+    public const string Email = "E", Letter = "L", Bill = "B", LateLetter = "N"; // Q-97: a monthly bill template; 2026-11-18: a late-schedule letter
+    public static readonly string[] All = [Email, Letter, Bill, LateLetter];
 }
 
 public static class BillTypes
@@ -184,4 +184,11 @@ public static class IdentityTheftStatuses
     public static bool IsActive(string status) => status is Claimed or Confirmed;
 
     public static bool IsDecided(string status) => status is Confirmed or NotUpheld;
+}
+
+/// <summary>How one person's email or letter for a late-schedule step went (docs/02-data-model.md, "Late-schedule emails and letters").</summary>
+public static class DeliveryStatuses
+{
+    public const string Sent = "SENT", Failed = "FAILED", Skipped = "SKIPPED";
+    public static readonly string[] All = [Sent, Failed, Skipped];
 }

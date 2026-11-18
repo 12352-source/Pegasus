@@ -162,8 +162,9 @@ public class LoanDelinquencyActionConfiguration : IEntityTypeConfiguration<LoanD
         b.Property(a => a.LateFeeAmount).Money();
         b.Property(a => a.Notes).HasMaxLength(1000);
 
-        // Each step fires once per missed due date.
-        b.HasIndex(a => new { a.LoanId, a.DelinquencyStepId, a.DelinquencyDueDate }).IsUnique();
+        // A step is "done" on a loan while one firing counts (Q-86); re-arming sets CountsAsFired to 0 and the step can fire again.
+        b.HasIndex(a => new { a.LoanId, a.DelinquencyStepId }).IsUnique().HasFilter("[CountsAsFired] = 1");
+        b.Property(a => a.CountsAsFired).HasDefaultValue(true);
         b.HasIndex(a => new { a.Status, a.ActionCode }); // call queue
     }
 }
@@ -182,5 +183,24 @@ public class LoanLateFeeConfiguration : IEntityTypeConfiguration<LoanLateFee>
         b.Property(f => f.FeeAmount).Money();
         // One fee per missed installment, ever (Q-113).
         b.HasIndex(f => new { f.LoanId, f.InstallmentDueDate }).IsUnique();
+    }
+}
+
+public class LoanDelinquencyDeliveryConfiguration : IEntityTypeConfiguration<LoanDelinquencyDelivery>
+{
+    public void Configure(EntityTypeBuilder<LoanDelinquencyDelivery> b)
+    {
+        b.HasKey(d => d.LoanDelinquencyDeliveryId);
+        b.HasOne(d => d.Action).WithMany().HasForeignKey(d => d.LoanDelinquencyActionId);
+        b.HasOne<Person>().WithMany().HasForeignKey(d => d.PersonId);
+        b.HasOne<GeneratedLetter>().WithMany().HasForeignKey(d => d.GeneratedLetterId);
+        b.Property(d => d.RoleCode).Code(1, fixedLength: true);
+        b.CheckIn(nameof(LoanDelinquencyDelivery.RoleCode), [PartyRoles.Borrower, PartyRoles.Cosigner]);
+        b.Property(d => d.Channel).Code(1, fixedLength: true);
+        b.CheckIn(nameof(LoanDelinquencyDelivery.Channel), [CorrespondenceChannels.Email, CorrespondenceChannels.LateLetter]);
+        b.Property(d => d.Status).Code(10);
+        b.CheckIn(nameof(LoanDelinquencyDelivery.Status), DeliveryStatuses.All);
+        b.Property(d => d.Detail).HasMaxLength(300);
+        b.HasIndex(d => new { d.LoanDelinquencyActionId, d.PersonId, d.Channel }).IsUnique(); // one delivery per person per action
     }
 }

@@ -71,6 +71,7 @@ public static partial class FieldCatalog
         (typeof(EmailChangeNotice), "People", Kind.SystemMaintained),
         (typeof(LoanDelinquencyAction), "Delinquency Actions", Kind.SystemMaintained),
         (typeof(LoanLateFee), "Delinquency Actions", Kind.SystemMaintained), // Q-113: written by the nightly delinquency job
+        (typeof(LoanDelinquencyDelivery), "Delinquency Actions", Kind.SystemMaintained), // 2026-11-18: who a late email or letter went to
         (typeof(LoanCreditReportHistory), "Credit Report History", Kind.SystemMaintained),
         (typeof(Metro2File), "Metro 2 Files", Kind.SystemMaintained),
         (typeof(CorrespondenceTemplate), "Correspondence Templates", Kind.Editable),

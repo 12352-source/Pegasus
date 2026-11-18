@@ -957,7 +957,7 @@ namespace Sls.Infrastructure.Migrations
 
                     b.ToTable("CorrespondenceTemplates", t =>
                         {
-                            t.HasCheckConstraint("CK_CorrespondenceTemplate_Channel", "[Channel] IN ('E', 'L', 'B')");
+                            t.HasCheckConstraint("CK_CorrespondenceTemplate_Channel", "[Channel] IN ('E', 'L', 'B', 'N')");
 
                             t.HasCheckConstraint("CK_CorrespondenceTemplate_EmailBody", "[Channel] <> 'E' OR ([Subject] IS NOT NULL AND [Body] IS NOT NULL)");
                         });
@@ -2139,11 +2139,19 @@ namespace Sls.Infrastructure.Migrations
                         .HasColumnType("varchar(10)")
                         .IsFixedLength(false);
 
+                    b.Property<byte>("AttemptCount")
+                        .HasColumnType("tinyint");
+
                     b.Property<int?>("CompletedByUserId")
                         .HasColumnType("int");
 
                     b.Property<DateOnly?>("CompletedDate")
                         .HasColumnType("date");
+
+                    b.Property<bool>("CountsAsFired")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
@@ -2209,16 +2217,103 @@ namespace Sls.Infrastructure.Migrations
 
                     b.HasIndex("UpdatedByUserId");
 
-                    b.HasIndex("Status", "ActionCode");
+                    b.HasIndex("LoanId", "DelinquencyStepId")
+                        .IsUnique()
+                        .HasFilter("[CountsAsFired] = 1");
 
-                    b.HasIndex("LoanId", "DelinquencyStepId", "DelinquencyDueDate")
-                        .IsUnique();
+                    b.HasIndex("Status", "ActionCode");
 
                     b.ToTable("LoanDelinquencyActions", t =>
                         {
                             t.HasCheckConstraint("CK_LoanDelinquencyAction_ActionCode", "[ActionCode] IN ('EMAIL', 'CALL', 'LETTER', 'LATEFEE')");
 
                             t.HasCheckConstraint("CK_LoanDelinquencyAction_Status", "[Status] IN ('PENDING', 'DONE', 'FAILED', 'CANCELLED')");
+                        });
+                });
+
+            modelBuilder.Entity("Sls.Domain.LoanDelinquencyDelivery", b =>
+                {
+                    b.Property<int>("LoanDelinquencyDeliveryId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("LoanDelinquencyDeliveryId"));
+
+                    b.Property<DateTime>("AttemptedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(1)
+                        .IsUnicode(false)
+                        .HasColumnType("char(1)")
+                        .IsFixedLength();
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Detail")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<int?>("GeneratedLetterId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("LoanDelinquencyActionId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PersonId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RoleCode")
+                        .IsRequired()
+                        .HasMaxLength(1)
+                        .IsUnicode(false)
+                        .HasColumnType("char(1)")
+                        .IsFixedLength();
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)")
+                        .IsFixedLength(false);
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("LoanDelinquencyDeliveryId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("GeneratedLetterId");
+
+                    b.HasIndex("PersonId");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.HasIndex("LoanDelinquencyActionId", "PersonId", "Channel")
+                        .IsUnique();
+
+                    b.ToTable("LoanDelinquencyDeliveries", t =>
+                        {
+                            t.HasCheckConstraint("CK_LoanDelinquencyDelivery_Channel", "[Channel] IN ('E', 'N')");
+
+                            t.HasCheckConstraint("CK_LoanDelinquencyDelivery_RoleCode", "[RoleCode] IN ('B', 'C')");
+
+                            t.HasCheckConstraint("CK_LoanDelinquencyDelivery_Status", "[Status] IN ('SENT', 'FAILED', 'SKIPPED')");
                         });
                 });
 
@@ -4855,6 +4950,40 @@ namespace Sls.Infrastructure.Migrations
                     b.Navigation("DelinquencyStep");
 
                     b.Navigation("Loan");
+                });
+
+            modelBuilder.Entity("Sls.Domain.LoanDelinquencyDelivery", b =>
+                {
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.GeneratedLetter", null)
+                        .WithMany()
+                        .HasForeignKey("GeneratedLetterId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sls.Domain.LoanDelinquencyAction", "Action")
+                        .WithMany()
+                        .HasForeignKey("LoanDelinquencyActionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.Person", null)
+                        .WithMany()
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Action");
                 });
 
             modelBuilder.Entity("Sls.Domain.LoanLateFee", b =>

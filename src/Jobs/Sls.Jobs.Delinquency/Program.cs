@@ -16,7 +16,7 @@ using Sls.Infrastructure;
 //   --dry-run  works it all out and prints the report, but saves nothing.
 //   --loan     only this loan (repeat the option for more). Handy to check one loan.
 //
-// Not built yet: the late schedule's emails, calls and letters (Q-86, Q-87).
+// It also sends the late schedule's emails and makes its letters for the borrower and cosigner (Q-86, Q-87, Q-149). Not built yet: the call queue.
 // Safe to rerun: an installment already charged is never charged again.
 // Exit code 0 = every loan done, 1 = some loans failed (listed), 2 = bad arguments or setup.
 
@@ -64,7 +64,11 @@ Console.WriteLine($"DELINQUENCY {(dryRun ? "(DRY RUN, nothing saved) " : "")}as 
 Console.WriteLine($"{"Loan",-10} {"Installment",-12} {"Days late",9} {"Late fee",10}");
 foreach (var fee in summary.Fees)
     Console.WriteLine($"{fee.LoanNumber,-10} {fee.InstallmentDueDate.ToString("yyyy-MM-dd"),-12} {fee.DaysLate,9} {fee.Fee,10:0.00}");
-Console.WriteLine($"{summary.LoansChecked} loans checked, {summary.DelinquentLoans} delinquent, {summary.Fees.Count} late fees charged ({summary.TotalFees:0.00}), {summary.Failures.Count} failed");
+Console.WriteLine();
+Console.WriteLine($"{"Loan",-10} {"Step",5} {"Action",-7} {"Role",4} {"Result",-8} Detail");
+foreach (var n in summary.Notices)
+    Console.WriteLine($"{n.LoanNumber,-10} {n.DaysLate,5} {n.ActionCode,-7} {n.RoleCode,4} {n.Status,-8} {n.Detail}");
+Console.WriteLine($"{summary.LoansChecked} loans checked, {summary.DelinquentLoans} delinquent, {summary.Fees.Count} late fees charged ({summary.TotalFees:0.00}), {summary.Notices.Count(n => n.Status == "SENT")} emails or letters made, {summary.Notices.Count(n => n.Status != "SENT")} skipped or failed, {summary.Failures.Count} loans failed");
 foreach (var (loanNumber, problem) in summary.Failures)
     Console.WriteLine($"FAILED {loanNumber}: {problem}");
 return summary.Failures.Count == 0 ? 0 : 1;

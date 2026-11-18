@@ -155,3 +155,23 @@ A disclosure with 9 to 16 loans prints both pages with loans 1–8, then page 2 
 - A template code that's already used for something else (a bill, a disclosure, an email) can't be reused:
   *"Template ... is already used for something else. Pick another code."*
 - Long values are shrunk to fit their box; addresses and messages wrap onto several lines.
+
+## Late letters
+
+A **late letter** is the PDF form that a loan program's late schedule prints when a loan is a number of days late. On the
+**Loan Programs** page, **Late schedule** tab, a **Send letter** step picks one of these as its **Template**.
+
+1. Make the PDF as for a bill, naming each box with one of the **late letter field names** below. A PDF with any other
+   field name is refused. It must have **AccountNumber**, **LoanNumber** and **RoleCode**, so the letter can be matched
+   to the person and loan.
+2. Under **Upload a template**, choose **Used for: Late letter**, then type a code and upload as for any template.
+
+Each night, for every loan that reaches the step, Pegasus makes **one letter for the borrower and one for the cosigner**,
+each with that person's own account number and role code (B or C). A person with no mailing address, or whose address is marked
+returned mail, gets no letter, and the reason is recorded. The letters are written to the print folder for staff to print and mail.
+
+**Late letter field names:** AccountNumber, LoanNumber, RoleCode, SourceAccountNumber, FirstName, MiddleInitial, LastName,
+AddressLine1, AddressLine2, AddressLine3, City, StateProvince, PostalCode, Country, LenderName, BorrowerCallCenterPhone,
+NextPaymentDueDate, ScheduledPayment, AmountPastDue, DaysPastDue, LateFeeAmount, PrincipalBalance, InterestAccrued, TodayDate.
+
+Late emails are written on the **Email Templates** page, not here.
