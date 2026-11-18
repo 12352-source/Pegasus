@@ -60,7 +60,17 @@ new loans only, but rate changes made on the **Variable Rates** page reach every
    - **Percent of the scheduled payment**: type the **Late fee (% of scheduled payment)**, for example 5.
 2. Optionally type a **Minimum fee ($)** and **Maximum fee ($)**. The fee is never less than the minimum or
    more than the maximum. These are mainly useful for a percent fee.
-3. Click **Save**.
+3. Optionally type a **Lifetime maximum on a loan ($)**: the most late fees one loan can ever be charged. When a new fee
+   would go over it, the fee is cut to what is left, and no more are charged. Fees that staff waive don't count.
+4. Type a **Minimum past due amount ($)** if small amounts should be ignored. Late emails, calls, letters and fees start
+   only when **more** than this is past due. **0** means any amount.
+5. Click **Save**.
+
+**When a late fee is charged.** Each night the delinquency job charges **one fee for each missed payment**, once
+that payment is as many days late as the late schedule's **Charge late fee** step (for example 30). A payment is never
+charged twice. For a percent fee, the oldest missed payment's fee is worked out on the scheduled payment less any partial
+payment the borrower made; each later missed payment is worked out on the full scheduled payment. No fee is charged while
+the borrower has an open identity theft claim covering the loan.
 
 ## How to set up the late schedule
 

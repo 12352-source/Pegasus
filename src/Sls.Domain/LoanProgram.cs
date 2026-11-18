@@ -28,6 +28,10 @@ public class LoanProgram : AuditableEntity
     public decimal LateFeeValue { get; set; }
     public decimal? LateFeeMinimum { get; set; }
     public decimal? LateFeeMaximum { get; set; }
+    /// <summary>The most late fees the program may ever charge on one loan (Q-113a). Empty = no cap.</summary>
+    public decimal? LateFeeLifetimeMaximum { get; set; }
+    /// <summary>Late fees and late-schedule actions start only when more than this is past due (Q-111). 0 = any amount.</summary>
+    public decimal MinimumPastDueAmount { get; set; }
 
     /// <summary>Percent of the scheduled payment that counts as paying a month (90 = 90%).</summary>
     public decimal OnTimePaymentPercent { get; set; } = 100m;

@@ -148,8 +148,8 @@ public class LoanProgramService(IDbContextFactory<SlsDbContext> dbFactory, IFiel
         switch (p.LateFeeType)
         {
             case LateFeeTypes.None:
-                if (p.LateFeeValue != 0 || p.LateFeeMinimum is not null || p.LateFeeMaximum is not null)
-                    problems.Add("With no late fee, leave the late fee amount at 0 and the minimum and maximum blank.");
+                if (p.LateFeeValue != 0 || p.LateFeeMinimum is not null || p.LateFeeMaximum is not null || p.LateFeeLifetimeMaximum is not null)
+                    problems.Add("With no late fee, leave the late fee amount at 0 and the minimum, maximum and lifetime maximum blank.");
                 break;
             case LateFeeTypes.Fixed:
                 if (p.LateFeeValue <= 0) problems.Add("Enter the late fee in dollars.");
@@ -163,6 +163,10 @@ public class LoanProgramService(IDbContextFactory<SlsDbContext> dbFactory, IFiel
         }
         if (p.LateFeeMinimum < 0 || p.LateFeeMaximum < 0) problems.Add("Late fee minimum and maximum can't be negative.");
         if (p.LateFeeMaximum < p.LateFeeMinimum) problems.Add("Late fee maximum can't be less than the minimum.");
+        if (p.LateFeeLifetimeMaximum < 0) problems.Add("Late fee lifetime maximum can't be negative.");
+        if (p.LateFeeLifetimeMaximum < p.LateFeeMaximum) problems.Add("Late fee lifetime maximum can't be less than the maximum fee.");
+        if (p.MinimumPastDueAmount < 0) problems.Add("Minimum past due amount can't be negative.");
+        else if (decimal.Round(p.MinimumPastDueAmount, 2) != p.MinimumPastDueAmount) problems.Add("Minimum past due amount can have at most 2 decimal places.");
 
         if (p.Metro2PortfolioType is { } portfolio && !Metro2Rules.PortfolioTypes.Contains(portfolio))
             problems.Add("Metro 2 portfolio type must be C, I, M, O or R.");

@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "Sls.Jobs.Delinquency": {
+      "commandName": "Project",
+      "environmentVariables": { "DOTNET_ENVIRONMENT": "Development" }
+    }
+  }
+}

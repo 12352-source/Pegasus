@@ -19,6 +19,8 @@ public class LoanTransaction : AuditableEntity
     public Payment? Payment { get; set; }
     public int? AccrualRunId { get; set; }
     public int? LoanDelinquencyActionId { get; set; }
+    /// <summary>For LATEFEE and FEEWAIVE rows: the installment's late fee (Q-113).</summary>
+    public int? LoanLateFeeId { get; set; }
     public string? Note { get; set; }
 }
 

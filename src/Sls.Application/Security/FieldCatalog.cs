@@ -70,6 +70,7 @@ public static partial class FieldCatalog
         (typeof(LoanAchAuthorization), "Loans", Kind.SystemMaintained),
         (typeof(EmailChangeNotice), "People", Kind.SystemMaintained),
         (typeof(LoanDelinquencyAction), "Delinquency Actions", Kind.SystemMaintained),
+        (typeof(LoanLateFee), "Delinquency Actions", Kind.SystemMaintained), // Q-113: written by the nightly delinquency job
         (typeof(LoanCreditReportHistory), "Credit Report History", Kind.SystemMaintained),
         (typeof(Metro2File), "Metro 2 Files", Kind.SystemMaintained),
         (typeof(CorrespondenceTemplate), "Correspondence Templates", Kind.Editable),

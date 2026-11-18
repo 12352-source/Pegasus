@@ -2222,6 +2222,81 @@ namespace Sls.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Sls.Domain.LoanLateFee", b =>
+                {
+                    b.Property<int>("LoanLateFeeId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("LoanLateFeeId"));
+
+                    b.Property<DateOnly>("AssessedDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("BaseAmount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DaysLateWhenAssessed")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DelinquencyStepId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("FeeAmount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<decimal>("FeeBeforeLimits")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<DateOnly>("InstallmentDueDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("LoanId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("PartialDeducted")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<decimal>("ScheduledPayment")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("LoanLateFeeId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("DelinquencyStepId");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.HasIndex("LoanId", "InstallmentDueDate")
+                        .IsUnique();
+
+                    b.ToTable("LoanLateFees");
+                });
+
             modelBuilder.Entity("Sls.Domain.LoanLoadBatch", b =>
                 {
                     b.Property<int>("LoanLoadBatchId")
@@ -2477,6 +2552,10 @@ namespace Sls.Infrastructure.Migrations
                         .HasPrecision(9, 6)
                         .HasColumnType("decimal(9,6)");
 
+                    b.Property<decimal?>("LateFeeLifetimeMaximum")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
                     b.Property<decimal?>("LateFeeMaximum")
                         .HasPrecision(19, 2)
                         .HasColumnType("decimal(19,2)");
@@ -2518,6 +2597,10 @@ namespace Sls.Infrastructure.Migrations
                         .IsUnicode(false)
                         .HasColumnType("char(1)")
                         .IsFixedLength();
+
+                    b.Property<decimal>("MinimumPastDueAmount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
 
                     b.Property<decimal>("MinimumPaymentAmount")
                         .HasPrecision(19, 2)
@@ -2577,6 +2660,8 @@ namespace Sls.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_LoanProgram_FixedInterestRate", "[FixedInterestRate] IS NULL OR [FixedInterestRate] >= 0");
 
+                            t.HasCheckConstraint("CK_LoanProgram_LateFeeLifetimeRange", "[LateFeeLifetimeMaximum] IS NULL OR [LateFeeMaximum] IS NULL OR [LateFeeLifetimeMaximum] >= [LateFeeMaximum]");
+
                             t.HasCheckConstraint("CK_LoanProgram_LateFeeRange", "[LateFeeMinimum] IS NULL OR [LateFeeMaximum] IS NULL OR [LateFeeMaximum] >= [LateFeeMinimum]");
 
                             t.HasCheckConstraint("CK_LoanProgram_LateFeeType", "[LateFeeType] IN ('F', 'P', 'N')");
@@ -2584,6 +2669,8 @@ namespace Sls.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_LoanProgram_MaximumRepaymentTermMonths", "[MaximumRepaymentTermMonths] > 0");
 
                             t.HasCheckConstraint("CK_LoanProgram_Metro2Fields", "[ReportToCreditBureaus] = 0 OR ([Metro2PortfolioType] IS NOT NULL AND [Metro2AccountType] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_LoanProgram_MinimumPastDueAmount", "[MinimumPastDueAmount] >= 0");
 
                             t.HasCheckConstraint("CK_LoanProgram_OnTimePaymentPercent", "[OnTimePaymentPercent] > 0 AND [OnTimePaymentPercent] <= 100");
 
@@ -2695,6 +2782,9 @@ namespace Sls.Infrastructure.Migrations
                     b.Property<int>("LoanId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("LoanLateFeeId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Note")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
@@ -2734,6 +2824,8 @@ namespace Sls.Infrastructure.Migrations
                     b.HasIndex("LoanDelinquencyActionId");
 
                     b.HasIndex("LoanId");
+
+                    b.HasIndex("LoanLateFeeId");
 
                     b.HasIndex("PaymentId");
 
@@ -4765,6 +4857,35 @@ namespace Sls.Infrastructure.Migrations
                     b.Navigation("Loan");
                 });
 
+            modelBuilder.Entity("Sls.Domain.LoanLateFee", b =>
+                {
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.LoanProgramDelinquencyStep", null)
+                        .WithMany()
+                        .HasForeignKey("DelinquencyStepId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.Loan", "Loan")
+                        .WithMany()
+                        .HasForeignKey("LoanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Loan");
+                });
+
             modelBuilder.Entity("Sls.Domain.LoanLoadBatch", b =>
                 {
                     b.HasOne("Sls.Domain.ApiClient", "ApiClient")
@@ -4933,6 +5054,11 @@ namespace Sls.Infrastructure.Migrations
                         .HasForeignKey("LoanId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Sls.Domain.LoanLateFee", null)
+                        .WithMany()
+                        .HasForeignKey("LoanLateFeeId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Sls.Domain.Payment", "Payment")
                         .WithMany()

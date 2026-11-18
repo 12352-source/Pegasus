@@ -4,7 +4,7 @@
     adds its output to that month's log in C:\Services\SlsJobs\logs.
 #>
 param(
-    [Parameter(Mandatory)][ValidateSet('Accrual', 'EndOfDay', 'Billing', 'Letters')][string]$Job
+    [Parameter(Mandatory)][ValidateSet('Accrual', 'Delinquency', 'EndOfDay', 'Billing', 'Letters')][string]$Job
 )
 $root = $PSScriptRoot
 $logs = Join-Path $root 'logs'

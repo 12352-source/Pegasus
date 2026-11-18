@@ -167,3 +167,20 @@ public class LoanDelinquencyActionConfiguration : IEntityTypeConfiguration<LoanD
         b.HasIndex(a => new { a.Status, a.ActionCode }); // call queue
     }
 }
+
+public class LoanLateFeeConfiguration : IEntityTypeConfiguration<LoanLateFee>
+{
+    public void Configure(EntityTypeBuilder<LoanLateFee> b)
+    {
+        b.HasKey(f => f.LoanLateFeeId);
+        b.HasOne(f => f.Loan).WithMany().HasForeignKey(f => f.LoanId);
+        b.HasOne<LoanProgramDelinquencyStep>().WithMany().HasForeignKey(f => f.DelinquencyStepId).OnDelete(DeleteBehavior.NoAction);
+        b.Property(f => f.ScheduledPayment).Money();
+        b.Property(f => f.PartialDeducted).Money();
+        b.Property(f => f.BaseAmount).Money();
+        b.Property(f => f.FeeBeforeLimits).Money();
+        b.Property(f => f.FeeAmount).Money();
+        // One fee per missed installment, ever (Q-113).
+        b.HasIndex(f => new { f.LoanId, f.InstallmentDueDate }).IsUnique();
+    }
+}

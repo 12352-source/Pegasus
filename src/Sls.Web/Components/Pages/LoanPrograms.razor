@@ -228,7 +228,13 @@ else
                                 <FieldBox Field="@nameof(LoanProgram.LateFeeMaximum)" Label="Maximum fee ($)" Hint="Optional">
                                     <input type="number" step="0.01" min="0" @bind="_program.LateFeeMaximum" readonly="@context" class="short" />
                                 </FieldBox>
+                                <FieldBox Field="@nameof(LoanProgram.LateFeeLifetimeMaximum)" Label="Lifetime maximum on a loan ($)" Hint="Optional. The most late fees one loan can ever be charged; waived fees don't count">
+                                    <input type="number" step="0.01" min="0" @bind="_program.LateFeeLifetimeMaximum" readonly="@context" class="short" />
+                                </FieldBox>
                             }
+                            <FieldBox Field="@nameof(LoanProgram.MinimumPastDueAmount)" Label="Minimum past due amount ($)" Hint="Late emails, calls, letters and fees start only when more than this is past due. 0 means any amount">
+                                <input type="number" step="0.01" min="0" @bind="_program.MinimumPastDueAmount" readonly="@context" class="short" />
+                            </FieldBox>
                         </div>
 
                         <h3>Credit reporting</h3>
@@ -527,7 +533,7 @@ else
     {
         if (_program!.LateFeeType != LateFeeTypes.None) return;
         _program.LateFeeValue = 0;
-        _program.LateFeeMinimum = _program.LateFeeMaximum = null;
+        _program.LateFeeMinimum = _program.LateFeeMaximum = _program.LateFeeLifetimeMaximum = null;
     }
 
     private Task SaveAsync() => Run(async () =>

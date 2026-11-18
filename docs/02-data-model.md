@@ -1349,6 +1349,13 @@ claim (Q-78): for each missed due date, oldest first, with days late (today − 
 `DaysLate` and no `LoanLateFee` row yet, charge the fee and write a `LATEFEE` journal row (non-cash) that adds to
 `LateFeeAssessed`. The oldest missed installment is the one `NextPaymentDueDate` points at.
 
+**Built 2026-11-18 (the first slice of Phase 7, `Sls.Jobs.Delinquency`):** the job also keeps `DaysPastDue`,
+`AmountPastDue` and `DateOfFirstDelinquency` up to date. Until the rest of Phase 7 is built: the **fee step is the
+late-schedule step with the action `LATEFEE`** (the `AssessLateFee` box on contact steps, Q-85, is not built yet); a fee
+is not charged on a loan with an open or confirmed identity theft claim; **the SCRA hold and fee waivers
+(`LateFeeWaived`, `FEEWAIVE`) are not built**, so the lifetime cap counts every fee assessed. The program fields
+`MinimumPastDueAmount` and `LateFeeLifetimeMaximum` were added to the Loan Programs page the same day.
+
 ---
 
 ## LoanCreditReportHistory ✅

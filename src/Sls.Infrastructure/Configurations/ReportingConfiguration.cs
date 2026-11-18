@@ -13,6 +13,7 @@ public class LoanTransactionConfiguration : IEntityTypeConfiguration<LoanTransac
         b.HasOne(t => t.Payment).WithMany().HasForeignKey(t => t.PaymentId);
         b.HasOne<AccrualRun>().WithMany().HasForeignKey(t => t.AccrualRunId);
         b.HasOne<LoanDelinquencyAction>().WithMany().HasForeignKey(t => t.LoanDelinquencyActionId);
+        b.HasOne<LoanLateFee>().WithMany().HasForeignKey(t => t.LoanLateFeeId);
         b.Property(t => t.TransactionType).Code(10);
         b.CheckIn(nameof(LoanTransaction.TransactionType), TransactionTypes.All);
         b.Property(t => t.PrincipalChange).Money();

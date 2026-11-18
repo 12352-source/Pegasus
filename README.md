@@ -83,6 +83,23 @@ some loans failed; they're listed at the end of the report and will be caught up
 ### End-of-day job (cash / non-cash)
 
 Its own program (`src/Jobs/Sls.Jobs.EndOfDay`, [docs/09-reports.md](docs/09-reports.md)). It snapshots every
+### Delinquency job (days past due and late fees)
+
+`src/Jobs/Sls.Jobs.Delinquency`. For every active loan it brings **days past due**, **amount past due** and
+the **date of first delinquency** up to date from the payment schedule, and charges the **late fee, one per
+missed installment**, once that installment is as late as the program's fee step (a late-schedule step with the
+action *Charge late fee*; Q-113). It prints each fee charged. It doesn't send the late schedule's emails, calls
+or letters yet. The default day is today in US Central time.
+
+```powershell
+$env:DOTNET_ENVIRONMENT = "Development"
+dotnet run --project src/Jobs/Sls.Jobs.Delinquency -- --dry-run                    # work it out, save nothing
+dotnet run --project src/Jobs/Sls.Jobs.Delinquency                                 # run for today
+dotnet run --project src/Jobs/Sls.Jobs.Delinquency -- --as-of 2026-11-30 --loan 00000018   # one loan, a given day
+```
+
+Running it twice charges nothing extra, because each installment is charged once. Exit code 1 means some loans failed.
+
 loan's balances and checks the day's transactions explain every change; anything else is an **advice**, shown
 on the website under Reports › Cash / non-cash.
 
@@ -352,6 +369,7 @@ and creates four Task Scheduler tasks under **Pegasus**, run as SYSTEM:
 | Repayment disclosures | Every night at 01:30 | Makes the waiting Loan Repayment Disclosures into `C:\Services\SlsJobs\print\letters` (Q-89) |
 | End of day | Every 15 minutes | Once a business day has ended, snapshots balances and runs the cash/non-cash check |
 
+| Delinquency | Every night at 00:45 | Updates days and amount past due and charges late fees (Q-113), before the bills |
 - Run one now: Task Scheduler › Pegasus › right-click › **Run**, or
   `Start-ScheduledTask -TaskPath \Pegasus\ -TaskName 'Interest accrual'`.
 - Logs: `C:\Services\SlsJobs\logs`, one file per job per month. The end-of-day job only logs real runs.

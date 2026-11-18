@@ -33,6 +33,10 @@ public class LoanProgramConfiguration : IEntityTypeConfiguration<LoanProgram>
         b.Property(p => p.LateFeeMinimum).Money();
         b.Property(p => p.LateFeeMaximum).Money();
         b.Check("LateFeeRange", "[LateFeeMinimum] IS NULL OR [LateFeeMaximum] IS NULL OR [LateFeeMaximum] >= [LateFeeMinimum]");
+        b.Property(p => p.LateFeeLifetimeMaximum).Money();
+        b.Check("LateFeeLifetimeRange", "[LateFeeLifetimeMaximum] IS NULL OR [LateFeeMaximum] IS NULL OR [LateFeeLifetimeMaximum] >= [LateFeeMaximum]");
+        b.Property(p => p.MinimumPastDueAmount).Money();
+        b.Check("MinimumPastDueAmount", "[MinimumPastDueAmount] >= 0");
 
         b.Property(p => p.OnTimePaymentPercent).Rate();
         b.Check("OnTimePaymentPercent", "[OnTimePaymentPercent] > 0 AND [OnTimePaymentPercent] <= 100");
