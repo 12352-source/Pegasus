@@ -11,6 +11,11 @@
         {
             <NavLink href="@href">@title</NavLink>
         }
+        @if (_permissions.CanViewPage("Delinquency Actions"))
+        {
+            <NavLink href="call-queue">Call Queue</NavLink>
+            <NavLink href="delinquency-actions">Delinquency Actions</NavLink>
+        }
         @if (_permissions.CanViewPage("Correspondence Templates"))
         {
             <NavLink href="email-templates">Email Templates</NavLink>

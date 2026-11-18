@@ -1,0 +1,75 @@
+@page "/delinquency-actions"
+@inherits MaintenancePage
+@using Sls.Application.Servicing
+@inject DelinquencyActionService ActionData
+
+<PageTitle>Delinquency actions · Pegasus</PageTitle>
+
+<div class="page-head"><h1>Delinquency actions</h1><PageHelp Guide="delinquency-actions" /></div>
+
+@if (!Loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!CanViewPage)
+{
+    <p class="notice">You don't have access to delinquency actions. Ask an administrator if you need it.</p>
+}
+else
+{
+    <Feedback Error="@Error" Message="@Message" Problems="@Problems" />
+    <section class="panel">
+        <p class="hint">
+            What each loan's late schedule has done: the emails sent, letters made and staff calls, with how they turned out. This page only
+            shows them. Staff record a call's outcome on the <a href="call-queue">Call Queue</a>.
+        </p>
+        <form class="toolbar" @onsubmit="SearchAsync" @onsubmit:preventDefault>
+            <label><span>Loan number</span><input @bind="_loanNumber" maxlength="8" inputmode="numeric" class="short" /></label>
+            <label><span>Action</span>
+                <select @bind="_action">
+                    <option value="">All</option>
+                    <option value="EMAIL">Email</option>
+                    <option value="CALL">Staff call</option>
+                    <option value="LETTER">Letter</option>
+                </select>
+            </label>
+            <label><span>Status</span>
+                <select @bind="_status">
+                    <option value="">All</option>
+                    <option value="PENDING">Waiting</option>
+                    <option value="DONE">Done</option>
+                    <option value="FAILED">Failed</option>
+                    <option value="CANCELLED">Cancelled</option>
+                </select>
+            </label>
+            <label><span>From</span><input type="date" @bind="_from" /></label>
+            <label><span>To</span><input type="date" @bind="_to" /></label>
+            <button type="submit" class="primary">Search</button>
+        </form>
+        @if (_rows is { } rows)
+        {
+            <DelinquencyActionsTable Rows="rows" ShowLoan="true" Empty="No actions match." />
+            @if (rows.Count >= DelinquencyActionService.MaxResults)
+            {
+                <p class="hint">Showing the newest @DelinquencyActionService.MaxResults. Narrow the search to see others.</p>
+            }
+        }
+    </section>
+}
+
+@code {
+    protected override string PageName => DelinquencyActionService.PageName;
+
+    private string? _loanNumber, _action = "", _status = "";
+    private DateOnly? _from, _to;
+    private List<ActionRow>? _rows;
+
+    protected override Task LoadAsync() => Task.CompletedTask;
+
+    private async Task SearchAsync()
+    {
+        ClearFeedback();
+        if (_from > _to) { Error = "The From date can't be after the To date."; return; }
+        await Run(async () => _rows = await ActionData.SearchAsync(_loanNumber, _action, _status, _from, _to));
+    }
+}

@@ -1,0 +1,35 @@
+@using Sls.Application.Servicing
+@inject DelinquencyActionService ActionData
+@inject IFieldPermissionService Permissions
+
+@* A loan's late-schedule actions: the Delinquency tab of the Loans page. *@
+
+@if (!_allowed)
+{
+    <p class="notice">You don't have access to delinquency actions.</p>
+}
+else if (_rows is null)
+{
+    <p class="hint">Loading…</p>
+}
+else
+{
+    <p class="hint">What this loan's late schedule has done. A staff call's outcome is recorded on the <a href="call-queue">Call Queue</a>.</p>
+    <DelinquencyActionsTable Rows="_rows" Empty="The late schedule hasn't done anything for this loan." />
+}
+
+@code {
+    [Parameter, EditorRequired] public int LoanId { get; set; }
+
+    private List<ActionRow>? _rows;
+    private bool _allowed;
+    private int _loadedFor;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (LoanId == _loadedFor && _rows is not null) return;
+        _allowed = (await Permissions.GetForCurrentUserAsync()).CanViewPage(DelinquencyActionService.PageName);
+        _rows = _allowed ? await ActionData.ForLoanAsync(LoanId) : [];
+        _loadedFor = LoanId;
+    }
+}

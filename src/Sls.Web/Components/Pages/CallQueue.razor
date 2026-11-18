@@ -1,0 +1,173 @@
+@page "/call-queue"
+@inherits MaintenancePage
+@using Sls.Application.Servicing
+@using Sls.Domain
+@inject DelinquencyActionService ActionData
+
+<PageTitle>Call queue · Pegasus</PageTitle>
+
+<div class="page-head"><h1>Call queue</h1><PageHelp Guide="call-queue" /></div>
+
+@if (!Loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!CanViewPage)
+{
+    <p class="notice">You don't have access to the call queue. Ask an administrator if you need it.</p>
+}
+else
+{
+    <Feedback Error="@Error" Message="@Message" Problems="@Problems" />
+    <section class="panel">
+        <p class="hint">
+            Calls that a loan's late schedule is waiting for staff to make, oldest first. Call the borrower, then record what happened.
+            A call nobody answers comes back once, the next night.
+        </p>
+        <form class="toolbar" @onsubmit="FindAsync" @onsubmit:preventDefault>
+            <label><span>Loan number</span><input @bind="_loanNumber" maxlength="8" inputmode="numeric" class="short" /></label>
+            <button type="submit">Find</button>
+            @if (!string.IsNullOrEmpty(_loanNumber))
+            {
+                <button type="button" @onclick="ShowAllAsync">Show all</button>
+            }
+        </form>
+
+        @if (_items.Count == 0)
+        {
+            <p class="hint">No calls are waiting.</p>
+        }
+        else
+        {
+            <p class="hint">@_items.Count call@(_items.Count == 1 ? "" : "s") waiting.</p>
+            <div class="table-scroll">
+            <table class="grid">
+                <thead>
+                    <tr>
+                        <th scope="col">Loan</th>
+                        <th scope="col">Borrower</th>
+                        <th scope="col">Phone numbers</th>
+                        <th scope="col" class="num">Days late</th>
+                        <th scope="col" class="num">Past due</th>
+                        <th scope="col">Since</th>
+                        <th scope="col" class="num">Tries</th>
+                        <th scope="col">Record the call</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var c in _items)
+                    {
+                        <tr>
+                            <td><a href="loans/@c.LoanId">@c.LoanNumber</a><div class="hint">@c.LenderCode</div></td>
+                            <td>@c.BorrowerName<div class="hint">Account @c.BorrowerAccountNumber</div></td>
+                            <td>
+                                @if (c.Phones.Count == 0)
+                                {
+                                    <span class="hint">None on file</span>
+                                }
+                                @foreach (var p in c.Phones)
+                                {
+                                    <div>@Format(p.Number) <span class="hint">@(p.RoleCode == "B" ? "borrower" : "cosigner")@(p.IsPrimary ? ", main" : "")</span></div>
+                                }
+                            </td>
+                            <td class="num">@c.DaysPastDue</td>
+                            <td class="num">@c.AmountPastDue.ToString("C")</td>
+                            <td>@c.TriggeredDate.ToString("yyyy-MM-dd")<div class="hint">at @c.StepDaysLate days</div></td>
+                            <td class="num">@c.AttemptCount</td>
+                            <td>
+                                @if (CanRecord)
+                                {
+                                    var entry = EntryFor(c);
+                                    <div class="row-actions">
+                                        <select @bind="entry.Outcome" aria-label="@($"Outcome of the call about loan {c.LoanNumber}")">
+                                            <option value="">What happened?</option>
+                                            @foreach (var o in DelinquencyActionService.CallOutcomes)
+                                            {
+                                                <option value="@o">@DelinquencyActionService.DescribeOutcome(o)</option>
+                                            }
+                                        </select>
+                                        <input @bind="entry.Notes" maxlength="500" placeholder="Notes (optional)" aria-label="@($"Notes about the call on loan {c.LoanNumber}")" />
+                                        <button type="button" class="small primary" @onclick="() => RecordAsync(c)">Save</button>
+                                    </div>
+                                    @if (c.Notes is { Length: > 0 })
+                                    {
+                                        <div class="hint">@c.Notes</div>
+                                    }
+                                }
+                                else
+                                {
+                                    <span class="hint">You can see the queue but not record calls.</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        }
+    </section>
+}
+
+@code {
+    protected override string PageName => DelinquencyActionService.PageName;
+
+    private sealed class Entry
+    {
+        public string Outcome { get; set; } = "";
+        public string? Notes { get; set; }
+    }
+
+    private List<CallQueueItem> _items = [];
+    private readonly Dictionary<int, Entry> _entries = [];
+    private string? _loanNumber;
+
+    private bool CanRecord => Perms.CanUpdate(nameof(LoanDelinquencyAction), nameof(LoanDelinquencyAction.Status))
+        && Perms.CanUpdate(nameof(LoanDelinquencyAction), nameof(LoanDelinquencyAction.Outcome));
+
+    protected override async Task LoadAsync()
+    {
+        if (CanViewPage) _items = await ActionData.QueueAsync();
+    }
+
+    private Entry EntryFor(CallQueueItem c)
+    {
+        if (!_entries.TryGetValue(c.ActionId, out var entry)) _entries[c.ActionId] = entry = new Entry();
+        return entry;
+    }
+
+    private async Task FindAsync()
+    {
+        ClearFeedback();
+        if (await Run(async () => _items = await ActionData.QueueAsync(_loanNumber)) && _items.Count == 0 && !string.IsNullOrWhiteSpace(_loanNumber))
+            Message = $"No calls are waiting for loan {_loanNumber.Trim()}.";
+    }
+
+    private async Task ShowAllAsync()
+    {
+        _loanNumber = null;
+        ClearFeedback();
+        await Run(async () => _items = await ActionData.QueueAsync());
+    }
+
+    private async Task RecordAsync(CallQueueItem c)
+    {
+        var entry = EntryFor(c);
+        ClearFeedback();
+        if (await Run(() => ActionData.RecordCallAsync(c.ActionId, c.RowVersion, entry.Outcome, entry.Notes)))
+        {
+            Message = entry.Outcome switch
+            {
+                "NO_ANSWER" => $"Recorded: no answer on loan {c.LoanNumber}. It comes back to the queue once, tomorrow.",
+                "BAD_NUMBER" => $"Recorded: bad number on loan {c.LoanNumber}. Fix the phone number on the People page.",
+                _ => $"Recorded: {DelinquencyActionService.DescribeOutcome(entry.Outcome).ToLowerInvariant()} on loan {c.LoanNumber}.",
+            };
+            _entries.Remove(c.ActionId);
+            _items = await ActionData.QueueAsync(_loanNumber);
+        }
+    }
+
+    /// <summary>+14025551234 becomes (402) 555-1234; anything else is shown as typed.</summary>
+    private static string Format(string number) =>
+        number.StartsWith("+1") && number.Length == 12 && number[2..].All(char.IsAsciiDigit)
+            ? $"({number[2..5]}) {number[5..8]}-{number[8..]}" : number;
+}

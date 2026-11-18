@@ -1323,7 +1323,7 @@ If the retry fails too, the action stays `FAILED`. ⚠ *Assumed, to confirm, wha
 ### Late-schedule emails and letters ✅ (decided 2026-11-18, Q-149; built the same day)
 
 The nightly delinquency job also runs the contact steps (`EMAIL` and `LETTER`) of the late schedule, with the rolling
-rule of Q-86 above. `CALL` steps create their action row as `PENDING` and wait for the staff call queue (not built).
+rule of Q-86 above. `CALL` steps create their action row as `PENDING` and wait for the staff call queue (below).
 
 - **Firing.** Each night a loan that is delinquent (Q-111) and has no open or confirmed identity theft claim is checked step
   by step: a step with `DaysLate` ≤ the loan's `DaysPastDue` and no row with `CountsAsFired` = 1 creates an action (`PENDING`,
@@ -1363,6 +1363,27 @@ rule of Q-86 above. `CALL` steps create their action row as `PENDING` and wait f
 name not on that list is refused; an email template with an unknown `{name}` is refused. Each must include `AccountNumber`,
 `LoanNumber` and `RoleCode`. `LateFeeAmount` is the late fees the loan still owes (assessed less paid); `ScheduledPayment` is the
 payment for the next due date; `BorrowerCallCenterPhone` is the lender's.
+
+### Call queue ✅ (decided 2026-11-18, Q-87, Q-150; built the same day)
+
+A `CALL` step of the late schedule creates a `PENDING` action when a loan reaches it (above). The **Call Queue** page lists the
+`PENDING` calls, oldest first (then the most days late), for loans that are still active and aren't under an open or confirmed
+identity theft claim. Each row shows the loan, the borrower, the phone numbers of the borrower and cosigner, the step, the days and
+amount past due now, and how many tries it has had. Staff call, then **record the outcome**:
+
+| Outcome | What it does to the action |
+|---------|----------------------------|
+| `CONTACTED` | `DONE` |
+| `LEFT_MSG` | `DONE` |
+| `NO_ANSWER` | The first time: `FAILED` with `AttemptCount` 1, and **the nightly job puts it back in the queue** (`PENDING`) while the loan is still late (Q-87's one retry). The second time: `FAILED`, `AttemptCount` 2, no more |
+| `BAD_NUMBER` | `FAILED`, `AttemptCount` 2, **not retried** (the same number would fail again): staff fix the phone number on the People page |
+
+Recording sets `Outcome`, `CompletedDate` (the business date), `CompletedByUserId` (the staff member) and optional `Notes`
+(a second attempt's note is added after the first). A call whose loan catches up is cancelled by the nightly job like any other
+action (Q-86); one already recorded can't be recorded again. The **Delinquency Actions** page lists every action (email, call, letter)
+with filters for loan number, action, status and dates, and the loan's **Delinquency** tab shows the loan's own. Both are read-only:
+only the call outcome is recorded, on the Call Queue page. Permissions are those of the **Delinquency Action** fields:
+**Status** and **Outcome** need **U** to record a call.
 
 ## LoanLateFee ✅ (Q-113, decided 2026-11-13; details in Q-126)
 

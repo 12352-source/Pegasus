@@ -37,6 +37,12 @@ internal sealed class LateNoticeRunner(IEmailSender email, IPrintFileStore print
             if (a.Status == DelinquencyActionStatuses.Pending) a.Status = DelinquencyActionStatuses.Cancelled;
         }
 
+        // A call nobody answered the first time goes back in the call queue, once (Q-87, Q-150): the night after, while the loan is still late.
+        if (delinquent && !held)
+            foreach (var a in actions.Where(a => a.CountsAsFired && a.ActionCode == DelinquencyActionCodes.Call
+                         && a.Status == DelinquencyActionStatuses.Failed && a.AttemptCount == 1))
+                a.Status = DelinquencyActionStatuses.Pending;
+
         // Fire: each active contact step the loan has reached and that isn't already done.
         var newActions = new List<LoanDelinquencyAction>();
         if (delinquent && !held)

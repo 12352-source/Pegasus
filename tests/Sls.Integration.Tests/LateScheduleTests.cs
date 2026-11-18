@@ -6,6 +6,7 @@ using PdfSharp.Pdf;
 using Sls.Application;
 using Sls.Application.Billing;
 using Sls.Application.Mail;
+using Sls.Application.Security;
 using Sls.Application.Servicing;
 using Sls.Domain;
 using Sls.Infrastructure;
@@ -259,5 +260,122 @@ public class LateScheduleTests(DatabaseFixture fixture) : IDisposable
         Assert.Empty(summary.Notices);
         Assert.Empty(sender.Sent);
         Assert.Empty(await ActionsAsync(setup.LoanId));
+    }
+
+    // ---- The call queue (docs/02-data-model.md, "Call queue"; Q-87, Q-150) ----
+
+    private Task<int> AddStaffAsync(bool canRecord = true, bool canView = true) => fixture.AsUser(System, async (_, db) =>
+    {
+        var user = new AppUser { AdLogin = $"call-{Guid.NewGuid():N}@example.test", DisplayName = "Call test" };
+        if (canView)
+            user.FieldPermissions.AddRange(FieldCatalog.Find(nameof(LoanDelinquencyAction))!.Fields
+                .Where(f => canRecord || f.Field is not (nameof(LoanDelinquencyAction.Status) or nameof(LoanDelinquencyAction.Outcome)))
+                .Select(f => new UserFieldPermission { EntityName = f.Entity, FieldName = f.Field, Access = f.MaxAccess }));
+        db.AppUsers.Add(user);
+        await db.SaveChangesAsync();
+        return user.UserId;
+    });
+
+    private Task<T> AsStaff<T>(int userId, Func<DelinquencyActionService, Task<T>> action) =>
+        fixture.AsUser(userId, (sp, _) => action(sp.GetRequiredService<DelinquencyActionService>()));
+
+    private Task RecordAsync(int staff, CallQueueItem call, string outcome, string? notes = null) =>
+        AsStaff(staff, async s => { await s.RecordCallAsync(call.ActionId, call.RowVersion, outcome, notes); return 0; });
+
+    private async Task<CallQueueItem> WaitingCallAsync(Setup setup, int staff)
+    {
+        await RunAsync(new FakeEmailSender(), setup, D(4, 17)); // 16 days late: the email (10) goes, the call (15) waits for staff
+        return Assert.Single(await AsStaff(staff, s => s.QueueAsync(setup.LoanNumber)));
+    }
+
+    [Fact]
+    public async Task A_waiting_call_shows_the_phone_numbers_and_finishing_it_takes_it_off_the_queue()
+    {
+        var setup = await NewLoanAsync();
+        await fixture.AsUser(System, async (_, db) =>
+        {
+            var borrower = await db.People.SingleAsync(p => p.AccountNumber == setup.BorrowerAccount);
+            borrower.Phones.AddRange([new PersonPhone { PhoneNumber = "+14025550111", PhoneType = PhoneTypes.Home }, new PersonPhone { PhoneNumber = "+14025550122", PhoneType = PhoneTypes.Mobile, IsPrimary = true }]);
+            await db.SaveChangesAsync();
+            return 0;
+        });
+        var staff = await AddStaffAsync();
+        var call = await WaitingCallAsync(setup, staff);
+
+        Assert.Equal((setup.LoanNumber, 16, 15, 0), (call.LoanNumber, call.DaysPastDue, call.StepDaysLate, call.AttemptCount));
+        Assert.StartsWith("Bo Late", call.BorrowerName);
+        Assert.Equal(["+14025550122", "+14025550111"], call.Phones.Select(p => p.Number)); // the main number first
+
+        await RecordAsync(staff, call, "CONTACTED", "Will pay Friday");
+        Assert.Empty(await AsStaff(staff, s => s.QueueAsync(setup.LoanNumber)));
+        var done = (await ActionsAsync(setup.LoanId)).Single(a => a.ActionCode == DelinquencyActionCodes.Call);
+        Assert.Equal((DelinquencyActionStatuses.Done, (byte)1, "CONTACTED", (int?)staff, "Will pay Friday"), (done.Status, done.AttemptCount, done.Outcome, done.CompletedByUserId, done.Notes));
+        var again = await Assert.ThrowsAsync<Sls.Application.Editing.ValidationException>(() => RecordAsync(staff, call, "LEFT_MSG"));
+        Assert.Contains("already been recorded", again.Message);
+    }
+
+    [Fact]
+    public async Task A_call_nobody_answers_comes_back_once_the_next_night_and_a_bad_number_does_not()
+    {
+        var setup = await NewLoanAsync();
+        var staff = await AddStaffAsync();
+        var sender = new FakeEmailSender();
+        var call = await WaitingCallAsync(setup, staff);
+
+        await RecordAsync(staff, call, "NO_ANSWER");
+        var first = (await ActionsAsync(setup.LoanId)).Single(a => a.ActionCode == DelinquencyActionCodes.Call);
+        Assert.Equal((DelinquencyActionStatuses.Failed, (byte)1), (first.Status, first.AttemptCount));
+        Assert.Empty(await AsStaff(staff, s => s.QueueAsync(setup.LoanNumber))); // not until the night's run
+
+        await RunAsync(sender, setup, D(4, 18));
+        var back = Assert.Single(await AsStaff(staff, s => s.QueueAsync(setup.LoanNumber)));
+        Assert.Equal(1, back.AttemptCount);
+
+        await RecordAsync(staff, back, "NO_ANSWER", "Voicemail full");
+        await RunAsync(sender, setup, D(4, 19));
+        Assert.Empty(await AsStaff(staff, s => s.QueueAsync(setup.LoanNumber))); // the one retry is used
+        var second = (await ActionsAsync(setup.LoanId)).Single(a => a.ActionCode == DelinquencyActionCodes.Call);
+        Assert.Equal((DelinquencyActionStatuses.Failed, (byte)2, "Voicemail full"), (second.Status, second.AttemptCount, second.Notes));
+
+        // A bad number is never put back.
+        var other = await NewLoanAsync();
+        var waiting = await WaitingCallAsync(other, staff);
+        await RecordAsync(staff, waiting, "BAD_NUMBER");
+        await RunAsync(sender, other, D(4, 18));
+        Assert.Empty(await AsStaff(staff, s => s.QueueAsync(other.LoanNumber)));
+        Assert.Equal((byte)2, (await ActionsAsync(other.LoanId)).Single(a => a.ActionCode == DelinquencyActionCodes.Call).AttemptCount);
+    }
+
+    [Fact]
+    public async Task Only_staff_allowed_to_may_record_a_call_and_an_identity_theft_claim_takes_it_off_the_queue()
+    {
+        var staff = await AddStaffAsync();
+        var viewer = await AddStaffAsync(canRecord: false);
+        var nobody = await AddStaffAsync(canView: false);
+        var setup = await NewLoanAsync();
+        var call = await WaitingCallAsync(setup, staff);
+
+        Assert.Single(await AsStaff(viewer, s => s.QueueAsync(setup.LoanNumber))); // can see it
+        await Assert.ThrowsAsync<FieldPermissionException>(() => RecordAsync(viewer, call, "CONTACTED"));
+        await Assert.ThrowsAsync<FieldPermissionException>(() => AsStaff(nobody, s => s.QueueAsync(setup.LoanNumber)));
+        var bad = await Assert.ThrowsAsync<Sls.Application.Editing.ValidationException>(() => RecordAsync(staff, call, "SHRUGGED"));
+        Assert.Contains("Choose what happened", bad.Message);
+
+        // The Delinquency Actions list and the loan's own list show every action.
+        var rows = await AsStaff(viewer, s => s.ForLoanAsync(setup.LoanId));
+        Assert.Contains(rows, r => r.ActionCode == DelinquencyActionCodes.Call && r.Status == DelinquencyActionStatuses.Pending);
+        Assert.Contains(rows, r => r.ActionCode == DelinquencyActionCodes.Email && r.Status == DelinquencyActionStatuses.Done);
+        Assert.Single(await AsStaff(viewer, s => s.SearchAsync(setup.LoanNumber, DelinquencyActionCodes.Email, DelinquencyActionStatuses.Done, null, null)));
+
+        // A claim that opens after the call was queued takes it off the list.
+        await fixture.AsUser(System, async (_, db) =>
+        {
+            var borrower = await db.People.SingleAsync(p => p.AccountNumber == setup.BorrowerAccount);
+            borrower.IdentityTheftStatus = IdentityTheftStatuses.Claimed;
+            (await db.LoanParties.SingleAsync(p => p.LoanId == setup.LoanId && p.PersonId == borrower.PersonId)).IdentityTheftAffected = true;
+            await db.SaveChangesAsync();
+            return 0;
+        });
+        Assert.Empty(await AsStaff(staff, s => s.QueueAsync(setup.LoanNumber)));
     }
 }

@@ -76,6 +76,7 @@ changing terms: saving terms sends one by itself.
 - **Payments:** the 10 most recent payments. Click **All payments, posting and reversals** to open the Payments page,
   or **This loan's monthly bills** to see its bills.
 - **Notes:** notes about this loan, newest first. They're added on the person's **Notes** tab on the People page.
+- **Delinquency:** what the late schedule has done for this loan: emails sent, letters made and staff calls, and how each turned out. A call's outcome is recorded on the **Call Queue** page. You need to see the **Delinquency Action** fields.
 - **Interest:** how each day's interest was worked out (balance × annual rate ÷ days in the year), for the latest
   120 days.
 - **History:** changes to the loan, its people and its payment terms.

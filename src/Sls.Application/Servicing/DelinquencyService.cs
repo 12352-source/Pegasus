@@ -18,7 +18,7 @@ public sealed record DelinquencySummary(
 /// The nightly delinquency job (Phase 7, docs/02-data-model.md "LoanDelinquencyAction" and "LoanLateFee"). For every active loan it
 /// brings <c>DaysPastDue</c>, <c>AmountPastDue</c> and <c>DateOfFirstDelinquency</c> up to date from the payment schedule, and charges the
 /// late fee: <b>one per missed installment</b>, once that installment's own days late reach the program's fee step (Q-113, Q-126).
-/// It also runs the late schedule's emails and letters (<see cref="LateNoticeRunner"/>, Q-86, Q-87, Q-149). Not built yet: the call queue. Safe to rerun: an installment already charged
+/// It also runs the late schedule's emails and letters (<see cref="LateNoticeRunner"/>, Q-86, Q-87, Q-149). Calls are recorded on the Call Queue page. Safe to rerun: an installment already charged
 /// is never charged again. Each loan is saved on its own, so one failing loan doesn't stop the rest. Runs as SYSTEM.
 /// </summary>
 public class DelinquencyService(IDbContextFactory<SlsDbContext> dbFactory, Mail.IEmailSender email, IPrintFileStore printFiles, Microsoft.Extensions.Configuration.IConfiguration configuration, TimeProvider clock)

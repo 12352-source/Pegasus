@@ -351,6 +351,10 @@ else
                         <p class="notice">You don't have access to read notes.</p>
                     }
                 }
+                else if (_tab == DelinquencyTab)
+                {
+                    <DelinquencyActionsPanel LoanId="loan.LoanId" />
+                }
                 else if (_tab == InterestTab)
                 {
                     @if (!Perms.CanView(nameof(LoanDailyInterest), nameof(LoanDailyInterest.InterestAmount)))
@@ -393,8 +397,8 @@ else
 
 @code {
     private const string DetailsTab = "Details", BalancesTab = "Balances", PeopleTab = "People", TermsTab = "Payment terms",
-        AchTab = "ACH", PaymentsTab = "Payments", NotesTab = "Notes", InterestTab = "Interest", HistoryTab = "History";
-    private static readonly string[] Tabs = [DetailsTab, BalancesTab, PeopleTab, TermsTab, AchTab, PaymentsTab, NotesTab, InterestTab, HistoryTab];
+        AchTab = "ACH", PaymentsTab = "Payments", NotesTab = "Notes", DelinquencyTab = "Delinquency", InterestTab = "Interest", HistoryTab = "History";
+    private static readonly string[] Tabs = [DetailsTab, BalancesTab, PeopleTab, TermsTab, AchTab, PaymentsTab, NotesTab, DelinquencyTab, InterestTab, HistoryTab];
 
     [Parameter] public int? LoanId { get; set; }
 

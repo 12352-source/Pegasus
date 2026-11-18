@@ -1,0 +1,70 @@
+@using Sls.Application.Servicing
+
+@* The late-schedule actions of a loan, or of a search (docs/05-website-pages.md, "Delinquency Actions"). Read-only: a call's outcome is recorded on the Call Queue page. *@
+
+@if (Rows.Count == 0)
+{
+    <p class="hint">@Empty</p>
+}
+else
+{
+    <div class="table-scroll">
+    <table class="grid">
+        <thead>
+            <tr>
+                @if (ShowLoan)
+                {
+                    <th scope="col">Loan</th>
+                    <th scope="col">Borrower</th>
+                }
+                <th scope="col">Action</th>
+                <th scope="col" class="num">At days late</th>
+                <th scope="col">Date</th>
+                <th scope="col">Status</th>
+                <th scope="col">Result</th>
+                <th scope="col">Done by</th>
+                <th scope="col" class="num">Tries</th>
+                <th scope="col">Notes</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var r in Rows)
+            {
+                <tr>
+                    @if (ShowLoan)
+                    {
+                        <td><a href="loans/@r.LoanId">@r.LoanNumber</a></td>
+                        <td>@r.BorrowerName</td>
+                    }
+                    <td>@ActionLabel(r.ActionCode)</td>
+                    <td class="num">@r.DaysLate</td>
+                    <td>@r.TriggeredDate.ToString("yyyy-MM-dd")</td>
+                    <td>@StatusLabel(r)</td>
+                    <td>@DelinquencyActionService.DescribeOutcome(r.Outcome)@(r.CompletedDate is { } d ? $" ({d:yyyy-MM-dd})" : "")</td>
+                    <td>@r.CompletedBy</td>
+                    <td class="num">@r.AttemptCount</td>
+                    <td>@r.Notes</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ActionRow> Rows { get; set; } = [];
+    [Parameter] public bool ShowLoan { get; set; }
+    [Parameter] public string Empty { get; set; } = "No late-schedule actions.";
+
+    public static string ActionLabel(string code) => code switch { "EMAIL" => "Email", "CALL" => "Staff call", "LETTER" => "Letter", "LATEFEE" => "Late fee", _ => code };
+
+    /// <summary>A re-armed action is history: the loan fell back below its step, so the step can fire again.</summary>
+    private static string StatusLabel(ActionRow r) => r.Status switch
+    {
+        "PENDING" => "Waiting",
+        "DONE" => "Done",
+        "FAILED" => r.AttemptCount == 1 && r.CountsAsFired ? "Failed, will retry" : "Failed", // one retry the next night (Q-87)
+        "CANCELLED" => "Cancelled",
+        _ => r.Status,
+    } + (r.CountsAsFired || r.Status == "CANCELLED" ? "" : " (step re-armed)");
+}

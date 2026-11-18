@@ -43,6 +43,8 @@ public sealed class HelpLibrary(IFileProvider files)
         new("bill-messages", "Bill Messages", "Setup"),
         new("bill-templates", "Bill and Letter Templates", "Setup"),
         new("email-templates", "Email Templates", "Setup"),
+        new("delinquency-actions", "Delinquency Actions", "Setup"),
+        new("call-queue", "Call Queue", "Setup"),
         new("cash-non-cash", "Cash / Non-Cash Report", "Reports"),
         new("bills-made", "Bills Made Report", "Reports"),
         new("disclosures-made", "Disclosures Made Report", "Reports"),

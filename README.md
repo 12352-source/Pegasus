@@ -91,7 +91,7 @@ missed installment**, once that installment is as late as the program's fee step
 action *Charge late fee*; Q-113). It also runs the late schedule's **emails and letters** (Q-149): each step fires once
 when the loan reaches it, to the borrower and the cosigner, a failed one is tried once more the next night, and a step re-arms when
 payments bring the loan back below it. Letters go to the print folder (`Letters:PrintFolder`); emails need the **Email server**
-page filled in. `CALL` steps only get a pending action row (the staff call queue isn't built). It prints each fee, email and
+page filled in. `CALL` steps get a pending action row for the **Call Queue** page, where staff record the outcome (a call nobody answers comes back once the next night). It prints each fee, email and
 letter. The default day is today in US Central time.
 
 **Before scheduling this job on an environment**, check that environment's mail server setting: with a real mail server set up,

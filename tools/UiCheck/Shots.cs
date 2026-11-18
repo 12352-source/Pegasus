@@ -81,6 +81,13 @@ static class Shots
         }
     }
 }
+            ("call-queue", () => Open("call-queue")),
+            ("delinquency-actions", async () =>
+            {
+                await Open("delinquency-actions");
+                await page.GetByRole(AriaRole.Button, new() { Name = "Search" }).ClickAsync();
+                await page.WaitForTimeoutAsync(1500);
+            }),
             ("email-templates", async () =>
             {
                 // Sample wording typed in, never saved.

@@ -16,7 +16,7 @@ using Sls.Infrastructure;
 //   --dry-run  works it all out and prints the report, but saves nothing.
 //   --loan     only this loan (repeat the option for more). Handy to check one loan.
 //
-// It also sends the late schedule's emails and makes its letters for the borrower and cosigner (Q-86, Q-87, Q-149). Not built yet: the call queue.
+// It also sends the late schedule's emails and makes its letters for the borrower and cosigner (Q-86, Q-87, Q-149). Calls are recorded on the Call Queue page.
 // Safe to rerun: an installment already charged is never charged again.
 // Exit code 0 = every loan done, 1 = some loans failed (listed), 2 = bad arguments or setup.
 
