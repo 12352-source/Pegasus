@@ -1410,7 +1410,7 @@ April's base is $100 − $10 = **$90**, so the fee is 5% × $90 = $4.50. A month
 days late: May's base is the **full $100** (not $200, not $190), so the fee is $5.00. April is never charged again.
 
 Each night, for every delinquent loan (days past due above 0, amount past due above the program's
-`MinimumPastDueAmount`, Q-111) whose program has a fee step, and not on a loan under SCRA (Q-93) or an identity-theft
+`MinimumPastDueAmount`, Q-111) whose program has a fee step, not for a payment due during an SCRA benefit (below) and not on a loan under an identity-theft
 claim (Q-78): for each missed due date, oldest first, with days late (today − that due date) ≥ the fee step's
 `DaysLate` and no `LoanLateFee` row yet, charge the fee and write a `LATEFEE` journal row (non-cash) that adds to
 `LateFeeAssessed`. The oldest missed installment is the one `NextPaymentDueDate` points at.
@@ -1418,7 +1418,7 @@ claim (Q-78): for each missed due date, oldest first, with days late (today − 
 **Built 2026-11-18 (the first slice of Phase 7, `Sls.Jobs.Delinquency`; the late-schedule emails and letters came the same day, below):** the job also keeps `DaysPastDue`,
 `AmountPastDue` and `DateOfFirstDelinquency` up to date. Until the rest of Phase 7 is built: the **fee step is the
 late-schedule step with the action `LATEFEE`** (the `AssessLateFee` box on contact steps, Q-85, is not built yet); a fee
-is not charged on a loan with an open or confirmed identity theft claim; **the SCRA hold is not built**. (Fee waivers
+is not charged on a loan with an open or confirmed identity theft claim; **the SCRA benefit came later the same day, below**. (Fee waivers
 came later the same day, below.) The program fields
 `MinimumPastDueAmount` and `LateFeeLifetimeMaximum` were added to the Loan Programs page the same day.
 
@@ -1455,6 +1455,42 @@ Staff can **waive a late fee**: the borrower no longer owes it. It is a **record
 | `ReversalReason` | nvarchar(200) | | Required with a reversal |
 
 Who waived it and when are the standard `CreatedByUserId` / `CreatedAtUtc` columns. Waivers show on the loan's **Delinquency** tab (a
+
+### SCRA benefit on a loan ✅ (Q-92, Q-93e; decided and built 2026-11-18, Q-152)
+
+When a servicemember **asks** (written notice and a copy of orders, Q-92), staff record an **SCRA benefit on the loan**. It is **not**
+started by a DMDC check (Q-105), which stays information on the person (R-92). Decided 2026-11-18:
+
+- **Per loan.** Only the borrower qualifies, and only for service that began **after the loan was opened** (before that it was a
+  scholarship, not a loan), so staff add the benefit to each loan that qualifies. A benefit whose start date is on or before the loan's
+  open date is refused.
+- **What it does today: late fees stop.** A missed payment whose **due date falls within the benefit** (its start date through its end
+  date, or with no end date, onward) is **never charged a late fee**. A payment missed *before* the start date is still charged, even if its
+  fee day falls inside the benefit. The late-schedule emails, letters and calls **carry on** (Q-92). Payments and ACH carry on.
+- **Fees already charged.** The benefit can start before staff record it, so fees may already have been charged for payments due in
+  the period. Saving the benefit **tells staff how many and how much**, and the loan's **Late fees** list marks each one *due during an SCRA
+  benefit*. Staff then **waive** them with the waiver tool (above) if they should not stand; **nothing is waived automatically**.
+- **The 6% cap is not built** (Q-93a, d, Q-152): it needs the interest above 6% forgiven back to the start of active duty and a lower
+  payment, and today's programs charge 5.125%, so it only matters for a rate above 6%. The benefit is recorded now so the cap can follow it.
+- **Rules for a benefit:** start date not in the future; end date (if any) not before the start; **no two benefits on one loan overlap**;
+  the date the written request arrived is required (not in the future). Ending a benefit sets its end date. One entered by mistake is
+  **cancelled** with a reason, and then counts for nothing. Benefits are never deleted.
+
+**LoanScraBenefit**
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `LoanScraBenefitId` | int identity PK | ✔ | |
+| `LoanId` | int FK | ✔ | |
+| `StartDate` | date | ✔ | When the benefit starts (when active duty began). After the loan's open date. Fixed once added |
+| `EndDate` | date | | Empty = still in effect. Not before the start date |
+| `RequestedDate` | date | ✔ | When the servicemember's written request arrived |
+| `Note` | nvarchar(300) | | For example *Orders received 2026-11-02, copy kept* |
+| `IsCancelled` | bit | ✔ | Default 0. A cancelled benefit counts for nothing |
+| `CancelReason` | nvarchar(200) | | Required with a cancellation |
+
+Who recorded it and when are the standard `CreatedByUserId` / `CreatedAtUtc` columns. Permissions are **Loan Scra Benefit › Add new records**
+to add one and **End Date** / **Is Cancelled** = U to end or cancel it. It is on the loan's **Delinquency** tab, under **SCRA benefit**.
 **Late fees** list with **Waive** and **Undo** buttons), in the **Financial updates** report and on the cash / non-cash report.
 
 ---

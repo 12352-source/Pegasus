@@ -221,3 +221,16 @@ public class LoanLateFeeWaiverConfiguration : IEntityTypeConfiguration<LoanLateF
         b.HasIndex(w => w.LoanLateFeeId);
     }
 }
+
+public class LoanScraBenefitConfiguration : IEntityTypeConfiguration<LoanScraBenefit>
+{
+    public void Configure(EntityTypeBuilder<LoanScraBenefit> b)
+    {
+        b.HasKey(s => s.LoanScraBenefitId);
+        b.HasOne(s => s.Loan).WithMany().HasForeignKey(s => s.LoanId);
+        b.Property(s => s.Note).HasMaxLength(300);
+        b.Property(s => s.CancelReason).HasMaxLength(200);
+        b.Check("ScraDates", "[EndDate] IS NULL OR [EndDate] >= [StartDate]");
+        b.HasIndex(s => s.LoanId);
+    }
+}

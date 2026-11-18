@@ -72,6 +72,7 @@ public static partial class FieldCatalog
         (typeof(LoanDelinquencyAction), "Delinquency Actions", Kind.SystemMaintained),
         (typeof(LoanLateFee), "Delinquency Actions", Kind.SystemMaintained), // Q-113: written by the nightly delinquency job
         (typeof(LoanLateFeeWaiver), "Delinquency Actions", Kind.AppendOnly), // Q-34: waiving a late fee needs Add new records; undoing it needs Is Reversed = U
+        (typeof(LoanScraBenefit), "Loans", Kind.AppendOnly), // Q-92: recording a benefit needs Add new records; ending or cancelling it needs End Date / Is Cancelled = U
         (typeof(LoanDelinquencyDelivery), "Delinquency Actions", Kind.SystemMaintained), // 2026-11-18: who a late email or letter went to
         (typeof(LoanCreditReportHistory), "Credit Report History", Kind.SystemMaintained),
         (typeof(Metro2File), "Metro 2 Files", Kind.SystemMaintained),
@@ -93,6 +94,9 @@ public static partial class FieldCatalog
         new(nameof(Payment), nameof(Payment.IsReversed)),                         // reversing a payment
         new(nameof(GroupPayment), nameof(GroupPayment.IsReversed)),               // reversing a group payment (Q-96)
         new(nameof(LoanLateFeeWaiver), nameof(LoanLateFeeWaiver.IsReversed)),     // undoing a late fee waiver (Q-34, Q-151)
+        new(nameof(LoanScraBenefit), nameof(LoanScraBenefit.EndDate)),            // ending an SCRA benefit (Q-152)
+        new(nameof(LoanScraBenefit), nameof(LoanScraBenefit.IsCancelled)),        // cancelling one entered by mistake
+        new(nameof(LoanScraBenefit), nameof(LoanScraBenefit.CancelReason)),
         new(nameof(LoanDelinquencyAction), nameof(LoanDelinquencyAction.Status)), // recording a call outcome
         new(nameof(LoanDelinquencyAction), nameof(LoanDelinquencyAction.CompletedDate)),
         new(nameof(LoanDelinquencyAction), nameof(LoanDelinquencyAction.Outcome)),

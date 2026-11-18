@@ -45,6 +45,7 @@ public static class DependencyInjection
         services.AddScoped<DelinquencyService>();
         services.AddScoped<DelinquencyActionService>();
         services.AddScoped<LateFeeWaiverService>();
+        services.AddScoped<ScraBenefitService>();
         services.AddScoped<Reporting.SystemSettingService>();
         services.AddScoped<Reporting.EndOfDayService>();
         services.AddScoped<Reporting.CashNonCashReportService>();

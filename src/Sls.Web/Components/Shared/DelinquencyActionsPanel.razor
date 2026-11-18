@@ -16,7 +16,8 @@ else
 {
     <p class="hint">What this loan's late schedule has done. A staff call's outcome is recorded on the <a href="call-queue">Call Queue</a>.</p>
     <DelinquencyActionsTable Rows="_rows" Empty="The late schedule hasn't done anything for this loan." />
-    <LateFeesPanel LoanId="LoanId" Changed="Changed" />
+    <ScraBenefitPanel LoanId="LoanId" Changed="ScraChangedAsync" />
+    <LateFeesPanel @key="_feesVersion" LoanId="LoanId" Changed="Changed" />
 }
 
 @code {
@@ -26,6 +27,14 @@ else
 
     private List<ActionRow>? _rows;
     private bool _allowed;
+    private int _feesVersion;
+
+    /// <summary>A benefit changes which fees are marked as due during it, so the Late fees list is built again.</summary>
+    private async Task ScraChangedAsync()
+    {
+        _feesVersion++;
+        await Changed.InvokeAsync();
+    }
     private int _loadedFor;
 
     protected override async Task OnParametersSetAsync()

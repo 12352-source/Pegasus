@@ -275,4 +275,101 @@ public class DelinquencyTests(DatabaseFixture fixture)
         var loan = await LoanAsync(loanId);
         Assert.Equal((14.50m, 4.50m), (loan.LateFeeAssessed, loan.LateFeeWaived));
     }
+
+    // ---- The SCRA benefit (docs/02-data-model.md, "SCRA benefit on a loan"; Q-92, Q-152) ----
+
+    private Task<int> AddScraStaffAsync(bool full = true) => fixture.AsUser(System, async (_, db) =>
+    {
+        var user = new AppUser { AdLogin = $"scra-{Guid.NewGuid():N}@example.test", DisplayName = "SCRA test" };
+        foreach (var entity in new[] { nameof(LoanScraBenefit), nameof(LoanLateFee), nameof(LoanLateFeeWaiver) })
+            user.FieldPermissions.AddRange(Sls.Application.Security.FieldCatalog.Find(entity)!.Fields
+                .Where(f => full || entity != nameof(LoanScraBenefit) || f.Field is not ("_Create" or nameof(LoanScraBenefit.EndDate) or nameof(LoanScraBenefit.IsCancelled)))
+                .Select(f => new UserFieldPermission { EntityName = f.Entity, FieldName = f.Field, Access = f.MaxAccess }));
+        db.AppUsers.Add(user);
+        await db.SaveChangesAsync();
+        return user.UserId;
+    });
+
+    private Task<T> AsScra<T>(int userId, Func<ScraBenefitService, Task<T>> action) =>
+        fixture.AsUser(userId, (sp, _) => action(sp.GetRequiredService<ScraBenefitService>()));
+
+    private Task<ScraFeesToReview> AddBenefitAsync(int staff, int loanId, DateOnly start, DateOnly? end, string? note = null) =>
+        AsScra(staff, s => s.AddAsync(loanId, start, end, requested: D(3, 25), note));
+
+    [Fact]
+    public async Task No_late_fee_is_charged_for_a_payment_due_during_a_benefit_but_earlier_ones_still_are()
+    {
+        var (loanId, number) = await NewLoanAsync();
+        var staff = await AddScraStaffAsync();
+        // Service began March 20 and ended April 20: April's payment (due April 1) falls inside, March's (due March 1) and May's do not.
+        await AddBenefitAsync(staff, loanId, D(3, 20), D(4, 20), "Orders received");
+
+        var may = await RunAsync(number, D(5, 5)); // March is 65 days late, April 34, May 4
+        Assert.Equal([(D(3, 1), 4.50m)], may.Fees.Select(f => (f.InstallmentDueDate, f.Fee))); // April is skipped
+        var june = await RunAsync(number, D(6, 5)); // May reaches 30 days late, outside the benefit
+        Assert.Equal([(D(5, 1), 5.00m)], june.Fees.Select(f => (f.InstallmentDueDate, f.Fee)));
+        Assert.Equal([D(3, 1), D(5, 1)], (await FeesAsync(loanId)).Select(f => f.InstallmentDueDate)); // nothing is recorded for April
+
+        // A benefit with no end date covers every later payment too.
+        var (openId, openNumber) = await NewLoanAsync();
+        await AddBenefitAsync(staff, openId, D(3, 20), null);
+        var open = await RunAsync(openNumber, D(6, 5));
+        Assert.Equal([(D(3, 1), 4.50m)], open.Fees.Select(f => (f.InstallmentDueDate, f.Fee)));
+    }
+
+    [Fact]
+    public async Task Recording_a_benefit_lists_the_fees_already_charged_in_its_period_for_staff_to_waive()
+    {
+        var (loanId, number) = await NewLoanAsync();
+        var staff = await AddScraStaffAsync();
+        await RunAsync(number, D(5, 5)); // March $4.50 and April $5.00 already charged
+
+        var review = await AddBenefitAsync(staff, loanId, D(3, 20), null);
+        Assert.Equal((1, 5.00m), (review.Count, review.Amount)); // April's, due inside the period; nothing was waived automatically
+        Assert.Equal(9.50m, (await LoanAsync(loanId)).LateFeeAssessed);
+        Assert.Equal(0m, (await LoanAsync(loanId)).LateFeeWaived);
+
+        var waiverStaff = await AddWaiverStaffAsync();
+        var fees = (await AsStaff(waiverStaff, s => s.GetAsync(loanId))).Fees;
+        Assert.Equal([true, false], fees.Select(f => f.DuringScra)); // newest first: April is marked, March isn't
+    }
+
+    [Fact]
+    public async Task A_benefit_follows_the_rules_for_dates_overlap_ending_cancelling_and_permissions()
+    {
+        var (loanId, number) = await NewLoanAsync();
+        var staff = await AddScraStaffAsync();
+        var viewer = await AddScraStaffAsync(full: false);
+
+        // Service that began on or before the loan's open date (Jan 1) isn't covered; neither is a future start or an end before the start.
+        var early = await Assert.ThrowsAsync<Sls.Application.Editing.ValidationException>(() => AddBenefitAsync(staff, loanId, D(1, 1), null));
+        Assert.Contains("scholarship, not a loan", early.Message);
+        var future = await Assert.ThrowsAsync<Sls.Application.Editing.ValidationException>(() => AddBenefitAsync(staff, loanId, new DateOnly(2999, 1, 1), null));
+        Assert.Contains("can't be in the future", future.Message);
+        await Assert.ThrowsAsync<Sls.Application.Editing.ValidationException>(() => AddBenefitAsync(staff, loanId, D(4, 1), D(3, 1)));
+        await Assert.ThrowsAsync<FieldPermissionException>(() => AddBenefitAsync(viewer, loanId, D(3, 20), null));
+
+        await AddBenefitAsync(staff, loanId, D(3, 20), D(4, 20));
+        var clash = await Assert.ThrowsAsync<Sls.Application.Editing.ValidationException>(() => AddBenefitAsync(staff, loanId, D(4, 10), null));
+        Assert.Contains("overlaps", clash.Message);
+
+        // A benefit with no end can be ended, but not into the other one; the viewer can see but not change.
+        await AddBenefitAsync(staff, loanId, D(6, 1), null);
+        var lines = await AsScra(viewer, s => s.ListAsync(loanId));
+        Assert.Equal(2, lines.Count);
+        var inEffect = lines.Single(l => l.EndDate is null);
+        await Assert.ThrowsAsync<FieldPermissionException>(() => AsScra(viewer, async s => { await s.EndAsync(inEffect.BenefitId, inEffect.RowVersion, D(7, 1)); return 0; }));
+        await Assert.ThrowsAsync<Sls.Application.Editing.ValidationException>(() => AsScra(staff, async s => { await s.EndAsync(inEffect.BenefitId, inEffect.RowVersion, D(5, 1)); return 0; }));
+        await AsScra(staff, async s => { await s.EndAsync(inEffect.BenefitId, inEffect.RowVersion, D(7, 1)); return 0; });
+        Assert.Equal(D(7, 1), (await AsScra(staff, s => s.ListAsync(loanId))).Single(l => l.BenefitId == inEffect.BenefitId).EndDate);
+
+        // Cancelling needs a reason, and a cancelled benefit stops counting: April's fee is charged after all.
+        var first = (await AsScra(staff, s => s.ListAsync(loanId))).Single(l => l.StartDate == D(3, 20));
+        await Assert.ThrowsAsync<Sls.Application.Editing.ValidationException>(() => AsScra(staff, async s => { await s.CancelAsync(first.BenefitId, first.RowVersion, " "); return 0; }));
+        await AsScra(staff, async s => { await s.CancelAsync(first.BenefitId, first.RowVersion, "Entered on the wrong loan"); return 0; });
+        var cancelled = (await AsScra(staff, s => s.ListAsync(loanId))).Single(l => l.BenefitId == first.BenefitId);
+        Assert.True(cancelled.IsCancelled);
+        var may = await RunAsync(number, D(5, 5));
+        Assert.Equal([D(3, 1), D(4, 1)], may.Fees.Select(f => f.InstallmentDueDate));
+    }
 }

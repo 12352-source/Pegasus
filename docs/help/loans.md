@@ -83,6 +83,32 @@ Good to know:
   to **U**. The fee is owed again. A waiver can be undone once.
 - Waivers appear in the **Financial updates** report and on the loan's **Balances** tab as **Late fees waived**.
 
+## How to record an SCRA benefit
+
+When a servicemember **asks** for the protection of the Servicemembers Civil Relief Act (written notice and a copy of their orders), record it
+on the loan. A DMDC check on the SCRA Checks page doesn't start it by itself. You need **Loan Scra Benefit › Add new records**.
+
+1. Open the loan and click its **Delinquency** tab. Under **SCRA benefit**, fill in **Starts** (when active duty began), **Ends** if you know
+   it (leave it empty while it is still in effect), **Request arrived** (the day the written request came in) and an optional **Note**, such as
+   *Orders received, copy kept*.
+2. Click **Record benefit**. You see *"The SCRA benefit was recorded."*
+
+What it does:
+- **No late fee** is charged for any missed payment **due during the benefit** (from **Starts** through **Ends**). A payment missed before
+  it started is still charged. Late emails, letters and calls carry on, and payments and ACH are unchanged.
+- **Fees already charged.** If late fees were already charged for payments due in that period, a note tells you how many and how much, and
+  the **Late fees** list marks each *Due during an SCRA benefit*. Nothing is waived for you: waive any that shouldn't stand (see **How to
+  waive a late fee**).
+- The 6% interest cap isn't handled yet.
+
+Good to know:
+- Only the **borrower** qualifies, and only for service that began **after the loan was opened**. A start date on or before the loan's opened
+  date is refused.
+- A loan can't have two benefits that overlap. A start date can't be in the future.
+- To end a benefit, pick the **end date** in its row and click **End it** (needs **End Date** set to **U**).
+- If a benefit was entered by mistake, type the reason in its row and click **Cancel it** (needs **Is Cancelled** and **Cancel Reason** set to
+  **U**). A cancelled benefit counts for nothing. Benefits are never deleted.
+
 ## How to see the rest of a loan
 
 - **Balances:** original amount, principal, unpaid interest, late fees charged, paid and waived, last paid date, next payment due, due day,
@@ -96,7 +122,7 @@ Good to know:
 - **Payments:** the 10 most recent payments. Click **All payments, posting and reversals** to open the Payments page,
   or **This loan's monthly bills** to see its bills.
 - **Notes:** notes about this loan, newest first. They're added on the person's **Notes** tab on the People page.
-- **Delinquency:** what the late schedule has done for this loan: emails sent, letters made and staff calls, and how each turned out (a call's outcome is recorded on the **Call Queue** page), and the loan's **late fees**, where staff can waive them (see **How to waive a late fee**). You need to see the **Delinquency Action** fields.
+- **Delinquency:** what the late schedule has done for this loan: emails sent, letters made and staff calls, and how each turned out (a call's outcome is recorded on the **Call Queue** page), the loan's **SCRA benefit** (see **How to record an SCRA benefit**) and its **late fees**, where staff can waive them (see **How to waive a late fee**). You need to see the **Delinquency Action** fields.
 - **Interest:** how each day's interest was worked out (balance × annual rate ÷ days in the year), for the latest
   120 days.
 - **History:** changes to the loan, its people and its payment terms.

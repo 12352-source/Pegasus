@@ -11,7 +11,7 @@ public sealed record WaiverLine(int WaiverId, byte[] RowVersion, decimal Amount,
 
 /// <summary>One missed installment's late fee, what has been waived of it, and its waivers (newest first).</summary>
 public sealed record LateFeeLine(int LoanLateFeeId, byte[] RowVersion, DateOnly InstallmentDueDate, int DaysLateWhenAssessed, decimal FeeAmount,
-    decimal WaivedAmount, IReadOnlyList<WaiverLine> Waivers)
+    decimal WaivedAmount, IReadOnlyList<WaiverLine> Waivers, bool DuringScra = false)
 {
     /// <summary>The most that can still be waived of this fee.</summary>
     public decimal Waivable => FeeAmount - WaivedAmount;
@@ -49,9 +49,11 @@ public class LateFeeWaiverService(IDbContextFactory<SlsDbContext> dbFactory, IFi
         var waivers = await db.LoanLateFeeWaivers.AsNoTracking().Where(w => feeIds.Contains(w.LoanLateFeeId)).OrderByDescending(w => w.LoanLateFeeWaiverId).ToListAsync(ct);
         var userIds = waivers.Select(w => w.CreatedByUserId).Distinct().ToList();
         var users = await db.AppUsers.AsNoTracking().Where(u => userIds.Contains(u.UserId)).ToDictionaryAsync(u => u.UserId, u => u.DisplayName, ct);
+        var benefits = (await db.LoanScraBenefits.AsNoTracking().Where(b => b.LoanId == loanId && !b.IsCancelled).Select(b => new { b.StartDate, b.EndDate }).ToListAsync(ct))
+            .Select(b => (b.StartDate, b.EndDate)).ToList();
         return new LateFeeSummary([.. fees.Select(f => new LateFeeLine(f.LoanLateFeeId, f.RowVersion, f.InstallmentDueDate, f.DaysLateWhenAssessed, f.FeeAmount, f.WaivedAmount,
             [.. waivers.Where(w => w.LoanLateFeeId == f.LoanLateFeeId).Select(w => new WaiverLine(w.LoanLateFeeWaiverId, w.RowVersion, w.Amount, w.Reason, w.WaivedDate,
-                users.GetValueOrDefault(w.CreatedByUserId) ?? "", w.IsReversed, w.ReversedDate, w.ReversalReason))]))], balance);
+                users.GetValueOrDefault(w.CreatedByUserId) ?? "", w.IsReversed, w.ReversedDate, w.ReversalReason))], ScraBenefitRules.Covers(benefits, f.InstallmentDueDate)))], balance);
     }
 
     /// <summary>Waives <paramref name="amount"/> of one installment's late fee. Needs Loan Late Fee Waiver › Add new records (Q-34).</summary>

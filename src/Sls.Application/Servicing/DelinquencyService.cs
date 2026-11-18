@@ -65,6 +65,8 @@ public class DelinquencyService(IDbContextFactory<SlsDbContext> dbFactory, Mail.
         var program = await db.LoanPrograms.AsNoTracking().SingleAsync(p => p.LoanTypeCode == loan.LoanTypeCode, ct);
         var allSteps = await db.LoanProgramDelinquencySteps.AsNoTracking().Where(s => s.LoanTypeCode == loan.LoanTypeCode).ToListAsync(ct);
         var steps = allSteps.Where(s => s.IsActive).ToList();
+        var benefits = (await db.LoanScraBenefits.AsNoTracking().Where(b => b.LoanId == loanId && !b.IsCancelled).Select(b => new { b.StartDate, b.EndDate }).ToListAsync(ct))
+            .Select(b => (b.StartDate, b.EndDate)).ToList(); // Q-152
 
         var schedule = RepaymentSchedule.Build(loan.PaymentTerms.Select(TermPlan.Step));
         var pastDue = DelinquencyRules.Compute(schedule, loan.NextPaymentDueDate, loan.PartialPaymentAmount, asOf);
@@ -86,6 +88,7 @@ public class DelinquencyService(IDbContextFactory<SlsDbContext> dbFactory, Mail.
             {
                 var daysLate = asOf.DayNumber - missed.DueDate.DayNumber;
                 if (daysLate < feeStep.DaysLate || done.Contains(missed.DueDate)) continue;
+                if (ScraBenefitRules.Covers(benefits, missed.DueDate)) continue; // no late fee for a payment due during an SCRA benefit (Q-92)
                 var partial = missed.DueDate == loan.NextPaymentDueDate ? Math.Max(0m, loan.PartialPaymentAmount) : 0m;
                 var fee = LateFeeRules.Compute(program.LateFeeType, program.LateFeeValue, program.LateFeeMinimum, program.LateFeeMaximum,
                     program.LateFeeLifetimeMaximum, loan.LateFeeAssessed - loan.LateFeeWaived, missed.Scheduled, partial); // waived fees free cap room (Q-113a)

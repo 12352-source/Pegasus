@@ -40,7 +40,7 @@ else
             @foreach (var fee in _summary.Fees)
             {
                 <tr>
-                    <td>@fee.InstallmentDueDate.ToString("yyyy-MM-dd")</td>
+                    <td>@fee.InstallmentDueDate.ToString("yyyy-MM-dd")@if (fee.DuringScra) {<div class="hint">Due during an SCRA benefit</div>}</td>
                     <td class="num">@fee.DaysLateWhenAssessed</td>
                     <td class="num">@fee.FeeAmount.ToString("C")</td>
                     <td class="num">@fee.WaivedAmount.ToString("C")</td>

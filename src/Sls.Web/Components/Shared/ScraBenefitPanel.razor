@@ -1,0 +1,177 @@
+@using Sls.Application.Editing
+@using Sls.Application.Servicing
+@using Sls.Domain
+@inject ScraBenefitService Benefits
+@inject IFieldPermissionService Permissions
+@inject BusinessClock Business
+
+@* The SCRA benefit on a loan (docs/02-data-model.md, "SCRA benefit on a loan", Q-92, Q-152): the Delinquency tab of the Loans page. *@
+
+<h3>SCRA benefit</h3>
+<Feedback Error="@_error" Message="@_message" Warning="@_warning" />
+@if (!_allowed)
+{
+    <p class="notice">You don't have access to SCRA benefits.</p>
+}
+else if (_lines is null)
+{
+    <p class="hint">Loading…</p>
+}
+else
+{
+    <p class="hint">
+        Record this when the servicemember <strong>asks</strong> (written notice and a copy of their orders). A late fee isn't charged for any missed
+        payment due within the benefit's dates. The late emails, calls and letters carry on. Only the borrower qualifies, and only for service that began after
+        the loan was opened. The 6% interest cap isn't handled here yet.
+    </p>
+    @if (_lines.Count == 0)
+    {
+        <p class="hint">No SCRA benefit has been recorded for this loan.</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+        <table class="grid">
+            <thead>
+                <tr>
+                    <th scope="col">Starts</th>
+                    <th scope="col">Ends</th>
+                    <th scope="col">Request arrived</th>
+                    <th scope="col">Recorded by</th>
+                    <th scope="col">Note</th>
+                    <th scope="col"><span class="visually-hidden">Change it</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var b in _lines)
+                {
+                    <tr class="@(b.IsCancelled ? "hint" : null)">
+                        <td>@b.StartDate.ToString("yyyy-MM-dd")</td>
+                        <td>@(b.EndDate is { } e ? e.ToString("yyyy-MM-dd") : (b.IsCancelled ? "" : "In effect"))</td>
+                        <td>@b.RequestedDate.ToString("yyyy-MM-dd")</td>
+                        <td>@b.RecordedBy, @b.RecordedOn.ToString("yyyy-MM-dd")</td>
+                        <td>@b.Note@(b.IsCancelled ? $" — cancelled: {b.CancelReason}" : "")</td>
+                        <td>
+                            @if (!b.IsCancelled)
+                            {
+                                var change = ChangeFor(b.BenefitId);
+                                <div class="row-actions">
+                                    @if (_canEnd && b.EndDate is null)
+                                    {
+                                        <input type="date" @bind="change.End" aria-label="@($"End date of the benefit that started {b.StartDate:yyyy-MM-dd}")" />
+                                        <button type="button" class="small" @onclick="() => EndAsync(b, change)">End it</button>
+                                    }
+                                    @if (_canCancel)
+                                    {
+                                        <input @bind="change.Reason" maxlength="@ScraBenefitService.MaxReasonLength" placeholder="Reason, if entered by mistake" aria-label="@($"Reason for cancelling the benefit that started {b.StartDate:yyyy-MM-dd}")" />
+                                        <button type="button" class="small" @onclick="() => CancelAsync(b, change)">Cancel it</button>
+                                    }
+                                </div>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+    }
+
+    @if (_canAdd)
+    {
+        <h4>Record a benefit</h4>
+        <div class="form fields">
+            <label><span>Starts <span aria-hidden="true">*</span></span><input type="date" @bind="_start" /></label>
+            <label><span>Ends</span><input type="date" @bind="_end" /><span class="field-hint">Leave empty while it's still in effect</span></label>
+            <label><span>Request arrived <span aria-hidden="true">*</span></span><input type="date" @bind="_requested" /></label>
+            <label><span>Note</span><input @bind="_note" maxlength="@ScraBenefitService.MaxNoteLength" class="long" placeholder="e.g. Orders received, copy kept" /></label>
+            <button type="button" class="primary" @onclick="AddAsync">Record benefit</button>
+        </div>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public int LoanId { get; set; }
+    /// <summary>Raised after a change, so the page can refresh what it shows.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private sealed class Change
+    {
+        public DateOnly? End { get; set; }
+        public string? Reason { get; set; }
+    }
+
+    private List<ScraBenefitLine>? _lines;
+    private readonly Dictionary<int, Change> _changes = [];
+    private bool _allowed, _canAdd, _canEnd, _canCancel;
+    private DateOnly? _start, _end, _requested;
+    private string? _note, _error, _message, _warning;
+    private int _loadedFor;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (LoanId == _loadedFor && _lines is not null) return;
+        _loadedFor = LoanId;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var set = await Permissions.GetForCurrentUserAsync();
+        _allowed = set.CanView(nameof(LoanScraBenefit), nameof(LoanScraBenefit.StartDate));
+        _canAdd = set.CanCreate(nameof(LoanScraBenefit));
+        _canEnd = set.CanUpdate(nameof(LoanScraBenefit), nameof(LoanScraBenefit.EndDate));
+        _canCancel = set.CanUpdate(nameof(LoanScraBenefit), nameof(LoanScraBenefit.IsCancelled)) && set.CanUpdate(nameof(LoanScraBenefit), nameof(LoanScraBenefit.CancelReason));
+        _lines = _allowed ? await Benefits.ListAsync(LoanId) : [];
+    }
+
+    private Change ChangeFor(int id)
+    {
+        if (!_changes.TryGetValue(id, out var change)) _changes[id] = change = new Change();
+        return change;
+    }
+
+    private Task AddAsync() => RunAsync(async () =>
+    {
+        var review = await Benefits.AddAsync(LoanId, _start ?? default, _end, _requested ?? default, _note);
+        _message = "The SCRA benefit was recorded. Late fees won't be charged for payments due in its period.";
+        if (review.Count > 0)
+            _warning = $"{review.Count} late fee{(review.Count == 1 ? "" : "s")} ({review.Amount:C}) {(review.Count == 1 ? "was" : "were")} already charged for payments due in that period. "
+                + "They are marked in the Late fees list below: waive any that shouldn't stand.";
+        (_start, _end, _requested, _note) = (null, null, null, null);
+    });
+
+    private Task EndAsync(ScraBenefitLine b, Change change) => RunAsync(async () =>
+    {
+        if (change.End is not { } end) throw new ValidationException("Choose the date the benefit ended.");
+        await Benefits.EndAsync(b.BenefitId, b.RowVersion, end);
+        _changes.Remove(b.BenefitId);
+        _message = $"The benefit now ends on {end:yyyy-MM-dd}.";
+    });
+
+    private Task CancelAsync(ScraBenefitLine b, Change change) => RunAsync(async () =>
+    {
+        await Benefits.CancelAsync(b.BenefitId, b.RowVersion, change.Reason);
+        _changes.Remove(b.BenefitId);
+        _message = "The benefit was cancelled. It no longer affects late fees.";
+    });
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        _error = _message = _warning = null;
+        try
+        {
+            await action();
+            await LoadAsync();
+            await Changed.InvokeAsync();
+        }
+        catch (Exception ex) when (ex is ValidationException or FieldPermissionException)
+        {
+            _error = ex.Message;
+        }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException)
+        {
+            _error = "This benefit changed while you were working. Reload and try again.";
+            await LoadAsync();
+        }
+    }
+}
