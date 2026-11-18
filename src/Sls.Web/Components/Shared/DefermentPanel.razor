@@ -1,0 +1,199 @@
+@using Sls.Application.Editing
+@using Sls.Application.Servicing
+@using Sls.Domain
+@inject DefermentService Deferments
+@inject IFieldPermissionService Permissions
+@inject BusinessClock Business
+
+@* A loan's deferments (docs/02-data-model.md, "Deferments after repayment has begun", R-80, R-81, Q-133): the Deferment tab of the Loans page. *@
+
+<h3>Deferments</h3>
+<Feedback Error="@_error" Message="@_message" />
+@if (!_allowed)
+{
+    <p class="notice">You don't have access to deferments.</p>
+}
+else if (_lines is null)
+{
+    <p class="hint">Loading…</p>
+}
+else
+{
+    <p class="hint">
+        While a loan is deferred no payment is due, and it gets no bills, late fees, emails, letters or calls. Interest still adds up and is never added to the
+        principal. Payments are accepted and don't end the deferment. The nightly run makes the new repayment terms ahead of the end, sends the repayment disclosure,
+        and starts repayment the day after the last day.
+    </p>
+    @if (_lines.Count == 0)
+    {
+        <p class="hint">This loan has never been deferred.</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+        <table class="grid">
+            <thead>
+                <tr>
+                    <th scope="col">Type</th>
+                    <th scope="col">From</th>
+                    <th scope="col">Last day</th>
+                    <th scope="col">Repayment starts</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Note</th>
+                    <th scope="col"><span class="visually-hidden">Change it</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var d in _lines)
+                {
+                    <tr class="@(d.Status == DefermentStatuses.Open ? null : "hint")">
+                        <td>@d.TypeDescription<div class="hint">@d.DefermentTypeCode@(d.IsRestrictedType ? " · needs special permission" : "")</div></td>
+                        <td class="nowrap">@d.StartDate.ToString("yyyy-MM-dd")</td>
+                        <td class="nowrap">@d.ExpectedEndDate.ToString("yyyy-MM-dd")@(d.EndDate is { } ended && ended != d.ExpectedEndDate ? $" (ended {ended:yyyy-MM-dd})" : "")</td>
+                        <td class="nowrap">@d.RepaymentStarts.ToString("yyyy-MM-dd")</td>
+                        <td>@d.Status</td>
+                        <td class="note">@d.Note</td>
+                        <td>
+                            @if (_canMove && d.Status == DefermentStatuses.Open)
+                            {
+                                var change = ChangeFor(d.LoanDefermentId, d.ExpectedEndDate);
+                                <div class="row-actions">
+                                    <input type="date" @bind="change.End" aria-label="@($"New last day of the deferment that started {d.StartDate:yyyy-MM-dd}")" />
+                                    <input @bind="change.Reason" maxlength="@DefermentService.MaxNoteLength" placeholder="Reason" aria-label="@($"Reason for changing the deferment that started {d.StartDate:yyyy-MM-dd}")" />
+                                    <button type="button" class="small" @onclick="() => MoveAsync(d, change)">Move or end it</button>
+                                    @if (_canUndo && d.CanUndo)
+                                    {
+                                        <button type="button" class="small" @onclick="() => UndoAsync(d, change)">Undo this deferment</button>
+                                    }
+                                </div>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+    }
+
+    @if (_canAdd && LoanStatus == LoanStatuses.Active)
+    {
+        <h4>Defer this loan</h4>
+        @if (_choices.Count == 0)
+        {
+            <p class="hint">This loan's program allows no deferment types. Allow some on the Loan Programs page.</p>
+        }
+        else
+        {
+            <div class="form fields">
+                <label><span>Type <span aria-hidden="true">*</span></span>
+                    <select @bind="_type">
+                        <option value="">Choose…</option>
+                        @foreach (var c in _choices)
+                        {
+                            <option value="@c.Code" disabled="@(c.NeedsSpecialPermission && !_canRestricted)">@c.Description@(c.NeedsSpecialPermission && !_canRestricted ? " (needs special permission)" : "")</option>
+                        }
+                    </select>
+                </label>
+                <label><span>Last day of the deferment <span aria-hidden="true">*</span></span><input type="date" @bind="_end" /><span class="field-hint">Repayment starts the next day</span></label>
+                <label><span>Note</span><input @bind="_note" maxlength="@DefermentService.MaxNoteLength" class="long" placeholder="e.g. Back in school, enrollment letter received" /></label>
+                <button type="button" class="primary" @onclick="GrantAsync">Defer the loan</button>
+            </div>
+        }
+    }
+    else if (_canAdd && LoanStatus == LoanStatuses.Deferred)
+    {
+        <p class="hint">This loan is deferred. To change when repayment starts, move or end the deferment above.</p>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public int LoanId { get; set; }
+    [Parameter, EditorRequired] public string LoanStatus { get; set; } = "";
+    /// <summary>Raised after a change, so the page can refresh what it shows.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private sealed class Change
+    {
+        public DateOnly? End { get; set; }
+        public string? Reason { get; set; }
+    }
+
+    private List<DefermentLine>? _lines;
+    private List<DefermentChoice> _choices = [];
+    private readonly Dictionary<int, Change> _changes = [];
+    private bool _allowed, _canAdd, _canMove, _canRestricted, _canUndo;
+    private string _type = "";
+    private DateOnly? _end;
+    private string? _note, _error, _message;
+    private int _loadedFor;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (LoanId == _loadedFor && _lines is not null) return;
+        _loadedFor = LoanId;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var set = await Permissions.GetForCurrentUserAsync();
+        _allowed = set.CanView(nameof(LoanDeferment), nameof(LoanDeferment.ExpectedEndDate));
+        _canAdd = set.CanCreate(nameof(LoanDeferment));
+        _canMove = set.CanUpdate(nameof(LoanDeferment), nameof(LoanDeferment.ExpectedEndDate));
+        _canRestricted = set.CanUpdate(nameof(LoanDeferment), nameof(LoanDeferment.IsRestrictedType));
+        _canUndo = set.CanUpdate(nameof(LoanDeferment), nameof(LoanDeferment.Status));
+        if (!_allowed) return;
+        _lines = await Deferments.ListAsync(LoanId);
+        _choices = _canAdd ? await Deferments.ChoicesAsync(LoanId) : [];
+    }
+
+    private Change ChangeFor(int id, DateOnly current)
+    {
+        if (!_changes.TryGetValue(id, out var change)) _changes[id] = change = new Change { End = current };
+        return change;
+    }
+
+    private Task GrantAsync() => RunAsync(async () =>
+    {
+        if (string.IsNullOrEmpty(_type)) throw new ValidationException("Choose the deferment type.");
+        if (_end is not { } end) throw new ValidationException("Enter the last day of the deferment.");
+        await Deferments.GrantAsync(LoanId, null, _type, end, _note);
+        _message = $"The loan is deferred. Repayment starts {DefermentRules.RepaymentStarts(end):yyyy-MM-dd}; the nightly run makes the new terms and the disclosure before then.";
+        (_type, _end, _note) = ("", null, null);
+    });
+
+    private Task MoveAsync(DefermentLine line, Change change) => RunAsync(async () =>
+    {
+        if (change.End is not { } end) throw new ValidationException("Enter the new last day.");
+        await Deferments.ChangeEndAsync(line.LoanDefermentId, line.RowVersion, end, change.Reason);
+        _changes.Remove(line.LoanDefermentId);
+        _message = end == line.ExpectedEndDate ? "The last day is unchanged." : $"The deferment now ends {end:yyyy-MM-dd}. Repayment starts {DefermentRules.RepaymentStarts(end):yyyy-MM-dd}; pending terms made for the old date are removed and made again.";
+    });
+
+    private Task UndoAsync(DefermentLine line, Change change) => RunAsync(async () =>
+    {
+        await Deferments.CancelAsync(line.LoanDefermentId, line.RowVersion, change.Reason);
+        _changes.Remove(line.LoanDefermentId);
+        _message = "The deferment was undone. The loan is back in repayment as it was before.";
+    });
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        _error = _message = null;
+        try
+        {
+            await action();
+            await LoadAsync();
+            await Changed.InvokeAsync();
+        }
+        catch (Exception ex) when (ex is ValidationException or FieldPermissionException)
+        {
+            _error = ex.Message;
+        }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException)
+        {
+            _error = "This loan changed while you were working (a payment, perhaps). Reload and try again.";
+            await LoadAsync();
+        }
+    }
+}

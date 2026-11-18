@@ -220,6 +220,15 @@ else
                             <FieldBox Field="@nameof(LoanProgram.DefaultDefermentMonths)" Label="Default deferment (months)" Hint="Used when a loan starts deferred and the sender gives no repayment date: repayment starts this many months after loading">
                                 <input type="number" step="1" min="0" max="240" @bind="_program.DefaultDefermentMonths" readonly="@context" class="short" />
                             </FieldBox>
+                            <FieldBox Field="@nameof(LoanProgram.RepaymentNoticeEmailTemplateCode)" Label="Repayment notice email" Hint="Emailed to the borrower with the repayment disclosure, ahead of the end of a deferment">
+                                <select @bind="_program.RepaymentNoticeEmailTemplateCode" disabled="@context">
+                                    <option value="">None (no email)</option>
+                                    @foreach (var t in _templates.Where(t => t.Channel == Sls.Domain.CorrespondenceChannels.Email && (t.IsActive || t.TemplateCode == _program.RepaymentNoticeEmailTemplateCode)))
+                                    {
+                                        <option value="@t.TemplateCode">@t.TemplateCode@(t.Description is null ? "" : $" — {t.Description}")</option>
+                                    }
+                                </select>
+                            </FieldBox>
                         </div>
                         @if (!_access.IsNew)
                         {

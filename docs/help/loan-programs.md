@@ -102,6 +102,9 @@ Under **Deferment** on the **Details** tab:
    **Deferment Types** page (see its guide).
 2. Choose **New loans start in**: one of the allowed types, or **None (straight into repayment)**, then click **Save**.
 3. If loans can arrive without a repayment date, type **Default deferment (months)**: repayment then starts that many months after loading.
+4. Choose **Repayment notice email** if borrowers should be emailed when their repayment terms are made, a number of days before the deferment ends (the
+   days are set on the deferment type). The email goes out with the repayment disclosure. Pick an email template from the **Email Templates** page, or
+   **None (no email)**.
 
 Only loans loaded after you save start deferred. A deferred loan has no payment terms and no payment is due until repayment starts.
 

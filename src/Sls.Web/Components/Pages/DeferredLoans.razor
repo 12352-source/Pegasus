@@ -1,0 +1,79 @@
+@page "/reports/deferred-loans"
+@using Sls.Application.Reporting
+@inject DeferredLoansReportService Report
+
+<PageTitle>Deferred loans · Pegasus</PageTitle>
+
+<div class="page-head"><h1>Deferred loans</h1><PageHelp Guide="deferred-loans" /></div>
+
+@if (!_loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!_canView)
+{
+    <p class="notice">You don't have access to the deferred loans report. Ask an administrator if you need it.</p>
+}
+else
+{
+    <p class="hint">
+        Every loan in a deferment and what it is waiting for. The nightly deferment run makes each loan's repayment terms ahead of the end of its deferment
+        and starts repayment the day after it ends. A loan marked <strong>Terms need review</strong> needs staff: open it on the Loans page and check its
+        pending terms on the <strong>Payment terms</strong> tab. Saving them makes the repayment disclosure and lets repayment start.
+    </p>
+    @if (_rows.Count == 0)
+    {
+        <p class="notice">No loans are deferred.</p>
+    }
+    else
+    {
+        <section class="panel wide">
+            <p class="hint">@_rows.Count deferred loans, @_rows.Count(r => r.NeedsAttention) needing attention.</p>
+            <div class="table-scroll">
+                <table class="grid">
+                    <thead>
+                        <tr>
+                            <th scope="col">Loan</th>
+                            <th scope="col">Borrower</th>
+                            <th scope="col">Program</th>
+                            <th scope="col">Type</th>
+                            <th scope="col">Deferred since</th>
+                            <th scope="col">Repayment starts</th>
+                            <th scope="col" class="num">Principal</th>
+                            <th scope="col" class="num">Interest owed</th>
+                            <th scope="col">Waiting for</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in _rows)
+                        {
+                            <tr class="@(r.NeedsAttention ? "attention" : "")">
+                                <td><a href="loans/@r.LoanId">@r.LoanNumber</a></td>
+                                <td>@r.BorrowerName @(r.BorrowerAccountNumber is null ? "" : $"({r.BorrowerAccountNumber})")</td>
+                                <td>@r.LoanTypeCode</td>
+                                <td>@r.DefermentTypeCode</td>
+                                <td class="nowrap">@r.StartDate.ToString("yyyy-MM-dd")</td>
+                                <td class="nowrap">@r.RepaymentStarts.ToString("yyyy-MM-dd")@(r.DaysOverdue is { } d ? $" ({d} days ago)" : "")</td>
+                                <td class="num">@r.PrincipalBalance.ToString("C")</td>
+                                <td class="num">@r.InterestOwed.ToString("C")</td>
+                                <td>@r.State</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+}
+
+@code {
+    private bool _loaded, _canView;
+    private List<DeferredLoanRow> _rows = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canView = await Report.CanViewAsync();
+        if (_canView) _rows = await Report.GetAsync();
+        _loaded = true;
+    }
+}

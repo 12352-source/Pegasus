@@ -11,7 +11,7 @@
 {
     <p class="hint">Loading…</p>
 }
-else if (_terms.NextPaymentDueDate is null)
+else if (_terms.NextPaymentDueDate is null && _terms.PendingDue is null)
 {
     <p class="notice">This loan is deferred, so it has no payment terms and no payment is due. Terms are made when repayment starts.</p>
 }
@@ -22,7 +22,7 @@ else
         The terms are steps of one monthly schedule. Each term runs from its first due date until the month before the next term
         starts; a newer term replaces older ones that start in its month or later. Terms must pay off the loan, with no more than
         2 months between payments. Program limits: at least @_terms.MinimumPayment.ToString("C") a payment (a reduced plan may go lower), at most
-        @_terms.MaximumTermMonths payments for the life of the loan. Next due date: @_terms.NextPaymentDueDate!.Value.ToString("yyyy-MM-dd").
+        @_terms.MaximumTermMonths payments for the life of the loan. @(_terms.NextPaymentDueDate is { } nextDue ? $"Next due date: {nextDue:yyyy-MM-dd}." : $"This loan is deferred: these terms are pending and start when repayment starts{(_terms.RepaymentStarts is { } starts ? $" ({starts:yyyy-MM-dd})" : "")}.")
     </p>
     <div class="table-scroll">
     <table class="grid steps">
@@ -177,7 +177,7 @@ else
     @if (_perms.CanCreate(nameof(PaymentTerm)) && _rows.All(r => r.PaymentTermId != 0))
     {
         <button type="button" @onclick="Add">Add a payment term</button>
-        @if (!_planning)
+        @if (!_planning && _terms!.NextPaymentDueDate is not null)
         {
             <button type="button" @onclick="StartPlan">Plan reduced payments</button>
         }
@@ -224,8 +224,8 @@ else
             LoanId = LoanId,
             ExpectedPaymentAmount = latest?.ExpectedPaymentAmount ?? _terms!.MinimumPayment,
             NumberOfPayments = latest?.NumberOfPayments ?? 1,
-            EffectiveDate = _terms!.NextPaymentDueDate!.Value < today ? _terms.NextPaymentDueDate.Value : today,
-            FirstPaymentDueDate = _terms!.NextPaymentDueDate!.Value,
+            EffectiveDate = _terms!.NextPaymentDueDate is null ? _due : _due < today ? _due : today,
+            FirstPaymentDueDate = _due,
         });
     }
 
@@ -266,6 +266,8 @@ else
     }
 
     private bool _planning;
+    /// <summary>The next due date; for a deferred loan, the first due date of its pending terms.</summary>
+    private DateOnly _due => _terms!.NextPaymentDueDate ?? _terms.PendingDue ?? DateOnly.MinValue;
     private List<PlanRow> _planRows = [];
     private PlanCheck? _planCheck;
 
@@ -273,7 +275,7 @@ else
     {
         ClearFeedback();
         var latest = _rows.FirstOrDefault(r => !_terms!.Replaced.Contains(r.PaymentTermId));
-        _planRows = [new PlanRow { Payment = latest?.ExpectedPaymentAmount ?? _terms!.MinimumPayment, FirstDue = _terms!.NextPaymentDueDate!.Value }];
+        _planRows = [new PlanRow { Payment = latest?.ExpectedPaymentAmount ?? _terms!.MinimumPayment, FirstDue = _due }];
         _planning = true;
     }
 

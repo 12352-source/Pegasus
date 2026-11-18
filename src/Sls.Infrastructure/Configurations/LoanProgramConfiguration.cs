@@ -46,6 +46,8 @@ public class LoanProgramConfiguration : IEntityTypeConfiguration<LoanProgram>
         b.Check(nameof(LoanProgram.BillDaysBeforeDue), $"[BillDaysBeforeDue] BETWEEN {BillRules.MinBillDaysBeforeDue} AND {BillRules.MaxBillDaysBeforeDue}");
         b.Property(p => p.DisclosureTemplateCode).Code(20);
         b.HasOne<CorrespondenceTemplate>().WithMany().HasForeignKey(p => p.DisclosureTemplateCode);
+        b.Property(p => p.RepaymentNoticeEmailTemplateCode).Code(20);
+        b.HasOne<CorrespondenceTemplate>().WithMany().HasForeignKey(p => p.RepaymentNoticeEmailTemplateCode);
         b.Property(p => p.DisclosureRepaymentTerms).HasMaxLength(1000);
         b.Property(p => p.DisclosureNotices).HasMaxLength(2000);
 

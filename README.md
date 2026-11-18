@@ -80,6 +80,21 @@ dotnet run --project src/Jobs/Sls.Jobs.Accrual -- --as-of 2026-11-30     # charg
 Running it twice charges nothing extra, and a missed night is caught up by the next run. Exit code 1 means
 some loans failed; they're listed at the end of the report and will be caught up on a later run.
 
+### Deferment job (pending repayment terms, start of repayment)
+
+`src/Jobs/Sls.Jobs.Deferment`. For every deferred loan in an open deferment it makes the repayment terms, as pending, the number of days before the
+deferment ends that its **deferment type** says (Deferment Types page), and marks them for the repayment disclosure (the letter run makes it). The day
+after the deferment ends it makes the loan active with its due date and puts it in its borrower's billing group. If the payment search can't settle the
+terms, they are made without a disclosure and the loan stays deferred until staff review them (Deferred Loans report, Payment Terms page). If the program has a repayment notice email template, the borrower is emailed when the terms are made.
+
+```powershell
+$env:DOTNET_ENVIRONMENT = "Development"
+dotnet run --project src/Jobs/Sls.Jobs.Deferment -- --dry-run                      # work it out, save nothing
+dotnet run --project src/Jobs/Sls.Jobs.Deferment -- --as-of 2027-02-05 --loan 00000018   # one loan, a given day
+```
+
+Run it before the letter run. It's safe to rerun. Exit code 1 means some deferments failed.
+
 ### End-of-day job (cash / non-cash)
 
 Its own program (`src/Jobs/Sls.Jobs.EndOfDay`, [docs/09-reports.md](docs/09-reports.md)). It snapshots every
@@ -376,6 +391,7 @@ and creates four Task Scheduler tasks under **Pegasus**, run as SYSTEM:
 | End of day | Every 15 minutes | Once a business day has ended, snapshots balances and runs the cash/non-cash check |
 
 | Delinquency | Every night at 00:45 | Updates days and amount past due and charges late fees (Q-113), before the bills |
+| Deferments | Every night at 00:50 | Makes pending repayment terms ahead of the end of a deferment, and starts repayment the day after it ends (Q-131), before the disclosures |
 - Run one now: Task Scheduler › Pegasus › right-click › **Run**, or
   `Start-ScheduledTask -TaskPath \Pegasus\ -TaskName 'Interest accrual'`.
 - Logs: `C:\Services\SlsJobs\logs`, one file per job per month. The end-of-day job only logs real runs.

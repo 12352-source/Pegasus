@@ -66,6 +66,7 @@ public class Loan : AuditableEntity
     public List<PaymentTerm> PaymentTerms { get; set; } = [];
     public List<Payment> Payments { get; set; } = [];
     public List<LoanDelinquencyAction> DelinquencyActions { get; set; } = [];
+    public List<LoanDeferment> Deferments { get; set; } = [];
     public List<LoanCreditReportHistory> CreditReportHistory { get; set; } = [];
 }
 

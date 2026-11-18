@@ -41,6 +41,7 @@ public sealed class HelpLibrary(IFileProvider files)
         new("variable-rates", "Variable Rates", "Setup"),
         new("payment-codes", "Payment Codes", "Setup"),
         new("deferment-types", "Deferment Types", "Setup"),
+        new("deferred-loans", "Deferred Loans Report", "Reports"),
         new("bill-messages", "Bill Messages", "Setup"),
         new("bill-templates", "Bill and Letter Templates", "Setup"),
         new("email-templates", "Email Templates", "Setup"),

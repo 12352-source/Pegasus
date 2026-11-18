@@ -33,7 +33,7 @@ foreach ($name in 'Interest accrual', 'End of day', 'Monthly bills', 'Repayment 
     }
 }
 New-Item -ItemType Directory -Force $installPath | Out-Null
-foreach ($job in 'Accrual', 'Delinquency', 'EndOfDay', 'Billing', 'Letters') {
+foreach ($job in 'Accrual', 'Delinquency', 'Deferment', 'EndOfDay', 'Billing', 'Letters') {
     & robocopy (Join-Path $PSScriptRoot $job) (Join-Path $installPath $job) /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "Copying $job to $installPath failed (robocopy $LASTEXITCODE)." }
 }
@@ -65,6 +65,9 @@ Register-Job 'Interest accrual' 'Accrual' (New-ScheduledTaskTrigger -Daily -At '
 
 Register-Job 'Delinquency' 'Delinquency' (New-ScheduledTaskTrigger -Daily -At '00:45') `
     'Pegasus: brings every active loan''s days and amount past due up to date and charges the late fee for each missed installment, after the interest run and before the bills. Safe to run again.'
+
+Register-Job 'Deferments' 'Deferment' (New-ScheduledTaskTrigger -Daily -At '00:50') `
+    'Pegasus: for deferred loans, makes the pending repayment terms ahead of the end of the deferment and starts repayment the day after it ends, after the interest run and before the repayment disclosures. Safe to run again.'
 
 Register-Job 'Monthly bills' 'Billing' (New-ScheduledTaskTrigger -Daily -At '01:00') `
     'Pegasus: makes the monthly bills due today, after the interest run, into C:\Services\SlsJobs\print\bills. Safe to run again.'

@@ -51,6 +51,11 @@ public class LoanProgram : AuditableEntity
     public string? DisclosureRepaymentTerms { get; set; }
     /// <summary>Printed in the repayment disclosure's "Additional loan information / notices" box (Q-89).</summary>
     public string? DisclosureNotices { get; set; }
+    /// <summary>
+    /// The email template (channel E) sent to the borrower with the repayment disclosure when a deferred loan's pending terms are made, a number of
+    /// days before its deferment ends (Q-131, 2026-11-18). Empty = no email.
+    /// </summary>
+    public string? RepaymentNoticeEmailTemplateCode { get; set; }
 
     /// <summary>The one deferment type loans of this program load into, or empty to load straight into repayment (R-76, 2026-11-18). Must be an allowed type. New loans only.</summary>
     public string? LoadsIntoDefermentTypeCode { get; set; }

@@ -81,14 +81,14 @@ public class DisclosureService(
         var requests = await db.RepaymentDisclosures.AsNoTracking().Where(d => d.Status == DisclosurePrintStatuses.Requested)
             .OrderBy(d => d.RepaymentDisclosureId).Select(d => new { d.RepaymentDisclosureId, d.RequestedLoanId }).ToListAsync(ct);
         var pending = await db.PaymentTerms.AsNoTracking()
-            .Where(t => t.DisclosureStatus == DisclosureStatuses.Pending && t.Loan.LoanStatus == LoanStatuses.Active)
+            .Where(t => t.DisclosureStatus == DisclosureStatuses.Pending && (t.Loan.LoanStatus == LoanStatuses.Active || t.Loan.LoanStatus == LoanStatuses.Deferred))
             .Select(t => t.LoanId).Distinct().ToListAsync(ct);
         var wanted = pending.Concat(requests.Where(r => r.RequestedLoanId != null).Select(r => r.RequestedLoanId!.Value)).Distinct().ToList();
 
         var loans = await db.Loans.AsNoTracking().Where(l => wanted.Contains(l.LoanId))
             .Select(l => new
             {
-                l.LoanId, l.LoanNumber, l.LenderId, l.BillingGroupId, l.LoanOpenDate, Template = l.Program.DisclosureTemplateCode ?? "",
+                l.LoanId, l.LoanNumber, l.LenderId, BillingGroupId = l.LoanStatus == LoanStatuses.Deferred ? null : l.BillingGroupId, l.LoanOpenDate, Template = l.Program.DisclosureTemplateCode ?? "", // a deferred loan is disclosed on its own (pending terms, R-77)
                 Borrower = l.Parties.Where(p => p.Role == PartyRoles.Borrower).Select(p => p.PersonId).FirstOrDefault(),
             }).ToDictionaryAsync(l => l.LoanId, ct);
         var groupIds = loans.Values.Where(l => l.BillingGroupId != null).Select(l => l.BillingGroupId!.Value).Distinct().ToList();
@@ -239,8 +239,8 @@ public class DisclosureService(
 
     private static async Task<Built> BuildAsync(SlsDbContext db, Unit unit, DateOnly runDate, CancellationToken ct)
     {
-        var loans = await db.Loans.AsNoTracking().Include(l => l.Program).Include(l => l.PaymentTerms).Include(l => l.VariableRateSchedule)
-            .Where(l => unit.LoanIds.Contains(l.LoanId) && l.LoanStatus == LoanStatuses.Active).ToListAsync(ct);
+        var loans = await db.Loans.AsNoTracking().Include(l => l.Program).Include(l => l.PaymentTerms).Include(l => l.Deferments).Include(l => l.VariableRateSchedule)
+            .Where(l => unit.LoanIds.Contains(l.LoanId) && (l.LoanStatus == LoanStatuses.Active || l.LoanStatus == LoanStatuses.Deferred)).ToListAsync(ct);
         loans = loans.OrderBy(l => l.LoanOpenDate).ThenBy(l => l.LoanNumber).ToList();
         if (loans.Count == 0) throw new ValidationException("None of the disclosure's loans are active.");
         if (loans.Count > DisclosureRules.MaxLoans) throw new ValidationException($"A disclosure holds at most {DisclosureRules.MaxLoans} loans.");
@@ -271,15 +271,18 @@ public class DisclosureService(
         byte sequence = 0;
         foreach (var loan in loans)
         {
-            var start = TermPlan.StartFor(loan, runDate);
-            var plan = TermPlan.Build(loan.PaymentTerms, loan.NextPaymentDueDate.Value, start, loan.CurrentInterestRate);
+            // A deferred loan is disclosed ahead of repayment (R-77): its pending terms, owed as projected to the day repayment starts.
+            var deferred = loan.NextPaymentDueDate is null;
+            var nextDue = loan.NextPaymentDueDate ?? PendingTerms.FirstDue(loan, loan.PaymentTerms) ?? loan.PaymentTerms.Min(t => t.FirstPaymentDueDate);
+            var start = TermPlan.StartFor(loan, deferred ? loan.RepaymentTriggerDate ?? runDate : runDate);
+            var plan = TermPlan.Build(loan.PaymentTerms, nextDue, start, loan.CurrentInterestRate);
             if (!plan.Outcome.PaysOff)
                 throw new ValidationException($"Loan {loan.LoanNumber}'s payment terms no longer pay it off ({plan.Outcome.StillOwed:C} would be left). "
                     + "Fix them on the Payment Terms page; saving them makes a new disclosure.");
             var financed = start.Owed;
-            var due = loan.NextPaymentDueDate.Value;
-            while (due < runDate) due = plan.Schedule.NextDueAfter(due);
-            var figures = BillRules.FiguresFor(plan.Schedule, due, loan.NextPaymentDueDate!.Value, loan.PartialPaymentAmount, loan.LateFeeAssessed - loan.LateFeePaid - loan.LateFeeWaived);
+            var due = nextDue;
+            while (!deferred && due < runDate) due = plan.Schedule.NextDueAfter(due);
+            var figures = BillRules.FiguresFor(plan.Schedule, due, nextDue, deferred ? 0m : loan.PartialPaymentAmount, loan.LateFeeAssessed - loan.LateFeePaid - loan.LateFeeWaived);
             plans.Add(new LoanPlan(loan, new RepaymentDisclosureLoan
             {
                 LoanId = loan.LoanId, Sequence = ++sequence, InterestRate = loan.CurrentInterestRate, PrincipalBalance = loan.PrincipalBalance,

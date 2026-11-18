@@ -125,6 +125,9 @@ public class LoanProgramService(IDbContextFactory<SlsDbContext> dbFactory, IFiel
         if (p.DisclosureTemplateCode is { } disclosure
             && !await db.CorrespondenceTemplates.AnyAsync(t => t.TemplateCode == disclosure && t.Channel == CorrespondenceChannels.Letter, ct))
             problems.Add($"There's no repayment disclosure template {disclosure}. Upload it on the Bill and Letter Templates page first.");
+        if (p.RepaymentNoticeEmailTemplateCode is { } notice
+            && !await db.CorrespondenceTemplates.AnyAsync(t => t.TemplateCode == notice && t.Channel == CorrespondenceChannels.Email, ct))
+            problems.Add($"There's no email template {notice}. Add it on the Email Templates page first.");
         switch (p.RateType)
         {
             case RateTypes.Fixed:

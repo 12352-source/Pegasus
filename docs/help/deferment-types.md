@@ -39,6 +39,7 @@ On the **Loan Programs** page, under **Deferment**:
 - **Deferment types this program allows.** Tick the types and click **Save allowed types**. Staff can only put a loan of this program into one of these.
 - **New loans start in.** Pick one allowed type, or **None (straight into repayment)**. A loan of this program that is loaded afterwards starts
   deferred in that type: it has no payment terms and no payment is due until repayment starts. This is also how a loan that arrives "in grace" is set up.
+- **Repayment notice email.** An email template emailed to the borrower, with the repayment disclosure, when the repayment terms are made ahead of the end of a deferment. Optional.
 - **Default deferment (months).** If a deferred loan arrives without a repayment date, repayment starts this many months after it was loaded. If this is empty
   or 0, the sender must give the date, and a loan without one is refused.
 

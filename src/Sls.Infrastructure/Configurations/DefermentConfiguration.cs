@@ -32,12 +32,14 @@ public class LoanDefermentConfiguration : IEntityTypeConfiguration<LoanDeferment
     public void Configure(EntityTypeBuilder<LoanDeferment> b)
     {
         b.HasKey(d => d.LoanDefermentId);
-        b.HasOne(d => d.Loan).WithMany().HasForeignKey(d => d.LoanId);
+        b.HasOne(d => d.Loan).WithMany(l => l.Deferments).HasForeignKey(d => d.LoanId);
         b.HasOne(d => d.DefermentType).WithMany().HasForeignKey(d => d.DefermentTypeCode);
         b.Property(d => d.DefermentTypeCode).Code(10);
         b.Property(d => d.Status).Code(10);
         b.CheckIn(nameof(LoanDeferment.Status), DefermentStatuses.All);
-        b.Property(d => d.Note).HasMaxLength(500);
+        b.Property(d => d.Note).HasMaxLength(2000);
+        b.Property(d => d.PriorPartialPaymentAmount).Money();
+        b.Property(d => d.PriorTermCounts).HasMaxLength(500);
         b.Check("DefermentDates", "[ExpectedEndDate] >= [StartDate] AND ([EndDate] IS NULL OR [EndDate] >= [StartDate])");
         b.HasIndex(d => d.LoanId);
         // At most one open deferment per loan. (Filtered index: use sqlcmd -I.)

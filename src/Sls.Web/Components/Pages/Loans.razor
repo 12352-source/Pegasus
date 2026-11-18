@@ -364,6 +364,10 @@ else
                 {
                     <DelinquencyActionsPanel LoanId="loan.LoanId" Changed="() => SelectAsync(loan.LoanId)" />
                 }
+                else if (_tab == DefermentTab)
+                {
+                    <DefermentPanel LoanId="loan.LoanId" LoanStatus="@loan.LoanStatus" Changed="() => SelectAsync(loan.LoanId)" />
+                }
                 else if (_tab == InterestTab)
                 {
                     @if (!Perms.CanView(nameof(LoanDailyInterest), nameof(LoanDailyInterest.InterestAmount)))
@@ -406,8 +410,8 @@ else
 
 @code {
     private const string DetailsTab = "Details", BalancesTab = "Balances", PeopleTab = "People", TermsTab = "Payment terms",
-        AchTab = "ACH", PaymentsTab = "Payments", NotesTab = "Notes", DelinquencyTab = "Delinquency", InterestTab = "Interest", HistoryTab = "History";
-    private static readonly string[] Tabs = [DetailsTab, BalancesTab, PeopleTab, TermsTab, AchTab, PaymentsTab, NotesTab, DelinquencyTab, InterestTab, HistoryTab];
+        AchTab = "ACH", PaymentsTab = "Payments", NotesTab = "Notes", DelinquencyTab = "Delinquency", DefermentTab = "Deferment", InterestTab = "Interest", HistoryTab = "History";
+    private static readonly string[] Tabs = [DetailsTab, BalancesTab, PeopleTab, TermsTab, AchTab, PaymentsTab, NotesTab, DelinquencyTab, DefermentTab, InterestTab, HistoryTab];
 
     [Parameter] public int? LoanId { get; set; }
 

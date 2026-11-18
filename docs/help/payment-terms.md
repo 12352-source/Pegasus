@@ -11,7 +11,7 @@ before it lets you save them. The same terms are on the Loans page's **Payment t
 - You need to see at least one payment term field for the page to be in the menu.
 - To add a term you need **Payment Term › Add new records**. To change a term you need **U** on its fields.
 - Know the loan number, and the new payment amount, number of payments and first due date.
-- A **deferred** loan has no payment terms: the page says so and offers nothing to add. Terms are made when repayment starts (see the **Deferment Types** guide).
+- A **deferred** loan has no current terms. Its **pending** terms (made by the nightly run ahead of repayment, or by you) are the ones first due after the deferment began; you can add or change them, and every change makes a new repayment disclosure. Reduced-payment plans are not available while a loan is deferred. See the **Deferred Loans Report** guide.
 
 ## How to see a loan's terms
 

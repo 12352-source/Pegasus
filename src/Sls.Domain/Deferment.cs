@@ -50,6 +50,13 @@ public class LoanDeferment : AuditableEntity
     /// <summary>Copied from the type when the deferment is granted: it needed the restricted-type permission.</summary>
     public bool IsRestrictedType { get; set; }
     public string? Note { get; set; }
+
+    // What the loan looked like before it was deferred, so "undo" can put it back exactly (a loan that was in repayment; empty for one loaded deferred).
+    public DateOnly? PriorNextPaymentDueDate { get; set; }
+    public decimal PriorPartialPaymentAmount { get; set; }
+    public int? PriorCurrentPaymentTermId { get; set; }
+    /// <summary>The number of payments each term had before they were cut back: "termId=count;termId=count".</summary>
+    public string? PriorTermCounts { get; set; }
 }
 
 public static class DefermentStatuses
@@ -69,4 +76,23 @@ public static class DefermentRules
 
     /// <summary>The first day of repayment after a deferment that ends on <paramref name="endDate"/>.</summary>
     public static DateOnly RepaymentStarts(DateOnly endDate) => endDate.AddDays(1);
+}
+
+public static class PendingTerms
+{
+    /// <summary>
+    /// The day a deferred loan's pending terms can first fall due: the start of its open deferment (a loan loaded deferred: its interest start date).
+    /// Terms with an earlier first due date were in force before the deferment and are kept as history.
+    /// </summary>
+    public static DateOnly From(Loan loan) =>
+        loan.Deferments.Where(d => d.Status == DefermentStatuses.Open).Select(d => (DateOnly?)d.StartDate).Max() ?? loan.InterestStartDate;
+
+    public static bool IsPending(Loan loan, PaymentTerm term) => term.FirstPaymentDueDate >= From(loan);
+
+    /// <summary>The first due date of the loan's pending terms; null if it has none.</summary>
+    public static DateOnly? FirstDue(Loan loan, IEnumerable<PaymentTerm> terms)
+    {
+        var from = From(loan);
+        return terms.Where(t => t.FirstPaymentDueDate >= from).Select(t => (DateOnly?)t.FirstPaymentDueDate).Min();
+    }
 }

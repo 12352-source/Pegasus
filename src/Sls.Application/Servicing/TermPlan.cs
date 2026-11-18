@@ -15,6 +15,8 @@ internal sealed class TermPlan
     public required PayoffCalculator.Start Start { get; init; }
     public required decimal Rate { get; init; }
     public required PayoffCalculator.Outcome Outcome { get; init; }
+    /// <summary>Periods the loan is deferred (start, end): a gap in the schedule that holds one is allowed (R-80).</summary>
+    public IReadOnlyList<(DateOnly Start, DateOnly End)> Deferments { get; set; } = [];
 
     /// <summary>Entered later = replaces more; a term not saved yet is the newest.</summary>
     public static TermStep Step(PaymentTerm t) =>
@@ -46,7 +48,7 @@ internal sealed class TermPlan
     /// <summary>Gaps, too many payments, and terms that don't pay off (with what would).</summary>
     public List<string> Problems(LoanProgram program)
     {
-        var problems = Schedule.GapProblems();
+        var problems = Schedule.GapProblems(Deferments);
         // The program's maximum is for the life of the loan (R-97): payments already due count, not only the ones to come.
         if (Schedule.Payments.Count > program.MaximumRepaymentTermMonths)
             problems.Add($"The schedule has {Schedule.Payments.Count} payments in all, {Schedule.Payments.Count - Remaining.Count} of them already due before "

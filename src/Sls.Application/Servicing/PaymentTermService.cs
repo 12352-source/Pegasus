@@ -8,7 +8,8 @@ namespace Sls.Application.Servicing;
 
 /// <param name="Replaced">Terms a later term replaced (Q-88): kept for the record, no longer used.</param>
 public sealed record LoanTerms(int LoanId, string LoanNumber, int? CurrentPaymentTermId, byte[] LoanRowVersion,
-    decimal MinimumPayment, int MaximumTermMonths, DateOnly? NextPaymentDueDate, IReadOnlyList<PaymentTerm> Terms, IReadOnlySet<int> Replaced);
+    decimal MinimumPayment, int MaximumTermMonths, DateOnly? NextPaymentDueDate, IReadOnlyList<PaymentTerm> Terms, IReadOnlySet<int> Replaced,
+    string LoanStatus = LoanStatuses.Active, DateOnly? RepaymentStarts = null, DateOnly? PendingDue = null);
 
 /// <summary>What the payoff check found (Q-88). Saving is refused when there are problems.</summary>
 public sealed record TermCheck(IReadOnlyList<string> Problems, string? Warning, TermSummary? Summary)
@@ -62,14 +63,17 @@ public class PaymentTermService(
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var loan = await db.Loans.AsNoTracking().Where(l => l.LoanId == loanId)
-            .Select(l => new { l.LoanId, l.LoanNumber, l.CurrentPaymentTermId, l.RowVersion, l.NextPaymentDueDate, l.Program.MinimumPaymentAmount, l.Program.MaximumRepaymentTermMonths })
+            .Select(l => new { l.LoanId, l.LoanNumber, l.CurrentPaymentTermId, l.RowVersion, l.NextPaymentDueDate, l.LoanStatus, l.RepaymentTriggerDate, l.InterestStartDate, l.Program.MinimumPaymentAmount, l.Program.MaximumRepaymentTermMonths })
             .SingleOrDefaultAsync(ct);
         if (loan is null) return null;
         var terms = await db.PaymentTerms.AsNoTracking().Where(t => t.LoanId == loanId)
             .OrderByDescending(t => t.FirstPaymentDueDate).ThenByDescending(t => t.PaymentTermId).ToListAsync(ct);
         var replaced = RepaymentSchedule.Build(terms.Select(TermPlan.Step)).Replaced;
+        // A deferred loan's pending terms are those first due on or after its deferment began (older terms were in force before it).
+        var from = await db.LoanDeferments.AsNoTracking().Where(d => d.LoanId == loanId && d.Status == DefermentStatuses.Open).Select(d => (DateOnly?)d.StartDate).MaxAsync(ct) ?? loan.InterestStartDate;
+        var pendingDue = loan.NextPaymentDueDate is null ? terms.Where(t => t.FirstPaymentDueDate >= from).Select(t => (DateOnly?)t.FirstPaymentDueDate).Min() : null;
         return new LoanTerms(loan.LoanId, loan.LoanNumber, loan.CurrentPaymentTermId, loan.RowVersion,
-            loan.MinimumPaymentAmount, loan.MaximumRepaymentTermMonths, loan.NextPaymentDueDate, terms, replaced);
+            loan.MinimumPaymentAmount, loan.MaximumRepaymentTermMonths, loan.NextPaymentDueDate, terms, replaced, loan.LoanStatus, loan.RepaymentTriggerDate, pendingDue);
     }
 
     /// <summary>Runs the payoff check on the term as typed, without saving anything.</summary>
@@ -111,6 +115,7 @@ public class PaymentTermService(
         {
             await EntityEditing.SaveAsync(db, ct);
             // Now the new term has its id, point the loan at the term its (possibly moved) due date falls in.
+            if (loan.NextPaymentDueDate is null) { await tx.CommitAsync(ct); return new TermSaved(term.PaymentTermId, plan.Warning); } // a deferred loan only gets its pending term
             loan.NextPaymentDueDate = plan.NextDue;
             loan.PaymentDueDay = (byte)plan.NextDue.Day;
             if (plan.Schedule.TermFor(plan.NextDue) is { } termId) loan.CurrentPaymentTermId = termId == 0 ? term.PaymentTermId : termId;
@@ -122,7 +127,7 @@ public class PaymentTermService(
     }
 
     /// <summary>A reduced step may be under the program's minimum payment only for staff granted Payment Term › Is Reduced Payment (R-97, Q-147).</summary>
-    private static DateOnly DueOrThrow(DateOnly? due) => due ?? throw new ValidationException("This loan is deferred, so it has no payment terms until repayment starts.");
+    private static DateOnly DueOrThrow(DateOnly? due) => due ?? throw new ValidationException("A reduced-payment plan can't be made while a loan is deferred. Add or change its pending term instead.");
 
     private static bool CanGoBelowMinimum(PermissionSet set) => set.CanUpdate(nameof(PaymentTerm), nameof(PaymentTerm.IsReducedPayment));
 
@@ -260,7 +265,7 @@ public class PaymentTermService(
         SlsDbContext db, PaymentTerm term, bool tracked, CancellationToken ct)
     {
         var loans = tracked ? db.Loans : db.Loans.AsNoTracking();
-        var loan = await loans.SingleOrDefaultAsync(l => l.LoanId == term.LoanId, ct)
+        var loan = await loans.Include(l => l.Deferments).SingleOrDefaultAsync(l => l.LoanId == term.LoanId, ct)
             ?? throw new ValidationException("This loan has been deleted.");
         var program = await db.LoanPrograms.AsNoTracking().SingleAsync(p => p.LoanTypeCode == loan.LoanTypeCode, ct);
         var others = await db.PaymentTerms.AsNoTracking()
@@ -282,8 +287,20 @@ public class PaymentTermService(
         return problems;
     }
 
-    private TermPlan Plan(PaymentTerm term, Loan loan, List<PaymentTerm> others) =>
-        TermPlan.Build([.. others, term], DueOrThrow(loan.NextPaymentDueDate), TermPlan.StartFor(loan, business.Today), loan.CurrentInterestRate);
+    /// <summary>
+    /// The loan's schedule with this term. A deferred loan's terms are pending (R-77): they are checked as they will be when repayment starts,
+    /// from the first of their due dates, with what is owed projected to the day repayment starts.
+    /// </summary>
+    private TermPlan Plan(PaymentTerm term, Loan loan, List<PaymentTerm> others)
+    {
+        var terms = new List<PaymentTerm>([.. others, term]);
+        var deferred = loan.NextPaymentDueDate is null;
+        var nextDue = loan.NextPaymentDueDate ?? PendingTerms.FirstDue(loan, terms) ?? terms.Min(t => t.FirstPaymentDueDate);
+        var start = TermPlan.StartFor(loan, deferred ? loan.RepaymentTriggerDate ?? business.Today : business.Today);
+        var plan = TermPlan.Build(terms, nextDue, start, loan.CurrentInterestRate);
+        plan.Deferments = [.. loan.Deferments.Where(d => d.Status != DefermentStatuses.Cancelled).Select(d => (d.StartDate, d.ExpectedEndDate))];
+        return plan;
+    }
 
     private static List<string> PlanProblems(TermPlan plan, PaymentTerm term, LoanProgram program)
     {

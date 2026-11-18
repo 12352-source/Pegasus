@@ -109,6 +109,34 @@ Good to know:
 - If a benefit was entered by mistake, type the reason in its row and click **Cancel it** (needs **Is Cancelled** and **Cancel Reason** set to
   **U**). A cancelled benefit counts for nothing. Benefits are never deleted.
 
+## How to defer a loan
+
+A deferment is a period with no payment due. Staff given **Loan Deferment › Add new records** can defer a loan that is in repayment. The loan's program must allow
+the type (see the **Deferment Types** guide), and a type marked *needs special permission* (forbearance, for example) also needs **Loan Deferment › Is Restricted Type**
+set to **U**.
+
+1. Open the loan and click its **Deferment** tab.
+2. Under **Defer this loan**, choose the **Type**, enter the **Last day of the deferment** (repayment starts the next day) and, if you like, a **Note**.
+3. Click **Defer the loan**. You see *"The loan is deferred. Repayment starts …"*
+
+What happens:
+- The loan's status becomes **DEFERRED**. No payment is due, and it gets no bills, late fees, emails, letters or calls. Interest keeps adding up and is never added to the
+  principal. Payments are still accepted and pay interest first; they don't end the deferment.
+- Its payment terms are kept as history, with only the payments already due left on them. The program's maximum number of payments counts those, so the new terms
+  made when repayment resumes use what is left.
+- The nightly run makes the new terms the number of days before the end that the type says, sends the repayment disclosure (and the program's notice email, if it has one),
+  and starts repayment the day after the last day. See the **Deferred Loans Report** guide.
+
+Good to know:
+- A loan that is **past due** can't be deferred: bring it current first. A loan whose first payment hasn't fallen due yet can't be deferred either.
+- To change when repayment starts, in the deferment's row pick the **new last day**, type the **reason** and click **Move or end it** (needs **Loan Deferment › Expected End
+  Date** set to **U**). Terms already made for the old date are removed (needs **Payment Term › Delete records**) and made again for the new date, with a new disclosure.
+- **If you deferred the wrong loan, or made a mistake:** in the deferment's row type the **reason** and click **Undo this deferment** (needs **Loan Deferment › Status** set to
+  **U**). The loan goes back to repayment exactly as it was: its status, due date and payment terms. Terms already made for the deferment are removed (needs **Payment
+  Term › Delete records**). The deferment stays in the list, marked **CANCELLED**, with your reason. You can't undo once repayment has started, or when the due date it
+  would go back to has already passed (the loan would then be late): move or end the deferment instead. A loan that was **loaded** deferred can't be undone either, since it was never in repayment.
+- Loans from some programs start deferred when they are loaded; they appear here too.
+
 ## How to see the rest of a loan
 
 - **Balances:** original amount, principal, unpaid interest, late fees charged, paid and waived, last paid date, next payment due, due day (a **deferred** loan shows *none: deferred* and the **Repayment starts** date instead; see the **Deferment Types** guide),
@@ -123,6 +151,7 @@ Good to know:
   or **This loan's monthly bills** to see its bills.
 - **Notes:** notes about this loan, newest first. They're added on the person's **Notes** tab on the People page.
 - **Delinquency:** what the late schedule has done for this loan: emails sent, letters made and staff calls, and how each turned out (a call's outcome is recorded on the **Call Queue** page), the loan's **SCRA benefit** (see **How to record an SCRA benefit**) and its **late fees**, where staff can waive them (see **How to waive a late fee**). You need to see the **Delinquency Action** fields.
+- **Deferment:** the loan's deferments and, if you have the permissions, deferring it or moving the end (see **How to defer a loan**).
 - **Interest:** how each day's interest was worked out (balance × annual rate ÷ days in the year), for the latest
   120 days.
 - **History:** changes to the loan, its people and its payment terms.

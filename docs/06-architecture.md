@@ -31,6 +31,7 @@ ScholarshipLoanServicing/
       Sls.Jobs.Accrual/         ←   nightly interest [Phase 6 ✅]
       Sls.Jobs.EndOfDay/        ←   at the business day cutoff: balance snapshot and cash/non-cash check [Phase 6a]
       Sls.Jobs.Delinquency/     ←   nightly days past due and late-schedule actions [Phase 7]
+      Sls.Jobs.Deferment/       ←   nightly pending repayment terms and start of repayment for deferred loans [Phase 6j]
       Sls.Jobs.CreditReporting/ ←   monthly snapshot and Metro 2 file [Phase 8]
     Sls.Web/                    ← Blazor Server website: sign-in, Users, Permission templates [Phase 2 ✅];
                                   Lenders, Loan Programs, Variable Rates [Phase 3 ✅]; People, Loans, Payment Terms [Phase 5 ✅]

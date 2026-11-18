@@ -2217,6 +2217,20 @@ namespace Sls.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<string>("Note")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<int?>("PriorCurrentPaymentTermId")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly?>("PriorNextPaymentDueDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("PriorPartialPaymentAmount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<string>("PriorTermCounts")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
@@ -2932,6 +2946,12 @@ namespace Sls.Infrastructure.Migrations
                         .HasColumnType("char(1)")
                         .IsFixedLength();
 
+                    b.Property<string>("RepaymentNoticeEmailTemplateCode")
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)")
+                        .IsFixedLength(false);
+
                     b.Property<bool>("ReportToCreditBureaus")
                         .HasColumnType("bit");
 
@@ -2962,6 +2982,8 @@ namespace Sls.Infrastructure.Migrations
                     b.HasIndex("LenderId");
 
                     b.HasIndex("LoadsIntoDefermentTypeCode");
+
+                    b.HasIndex("RepaymentNoticeEmailTemplateCode");
 
                     b.HasIndex("UpdatedByUserId");
 
@@ -5276,7 +5298,7 @@ namespace Sls.Infrastructure.Migrations
                         .IsRequired();
 
                     b.HasOne("Sls.Domain.Loan", "Loan")
-                        .WithMany()
+                        .WithMany("Deferments")
                         .HasForeignKey("LoanId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
@@ -5518,6 +5540,11 @@ namespace Sls.Infrastructure.Migrations
                     b.HasOne("Sls.Domain.DefermentType", null)
                         .WithMany()
                         .HasForeignKey("LoadsIntoDefermentTypeCode")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sls.Domain.CorrespondenceTemplate", null)
+                        .WithMany()
+                        .HasForeignKey("RepaymentNoticeEmailTemplateCode")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Sls.Domain.AppUser", null)
@@ -6131,6 +6158,8 @@ namespace Sls.Infrastructure.Migrations
             modelBuilder.Entity("Sls.Domain.Loan", b =>
                 {
                     b.Navigation("CreditReportHistory");
+
+                    b.Navigation("Deferments");
 
                     b.Navigation("DelinquencyActions");
 

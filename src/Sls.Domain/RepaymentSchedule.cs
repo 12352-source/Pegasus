@@ -67,15 +67,16 @@ public sealed class RepaymentSchedule : IDueSchedule
 
     private static DateOnly MonthStart(DateOnly date) => new(date.Year, date.Month, 1);
 
-    /// <summary>Steps more than <see cref="MaxMonthsBetweenPayments"/> months apart.</summary>
-    public List<string> GapProblems()
+    /// <summary>Steps more than <see cref="MaxMonthsBetweenPayments"/> months apart. A gap that holds a deferment (no payment is due then) is not a problem.</summary>
+    public List<string> GapProblems(IReadOnlyList<(DateOnly Start, DateOnly End)>? deferments = null)
     {
         var problems = new List<string>();
         for (var i = 1; i < Steps.Count; i++)
         {
             var previous = Steps[i - 1];
             var last = Payments.Last(p => p.TermId == previous.TermId).DueDate;
-            if (Steps[i].FirstDue > last.AddMonths(MaxMonthsBetweenPayments))
+            if (Steps[i].FirstDue > last.AddMonths(MaxMonthsBetweenPayments)
+                && !(deferments ?? []).Any(d => d.Start >= previous.FirstDue && d.End < Steps[i].FirstDue))
                 problems.Add($"The term starting {previous.FirstDue:yyyy-MM-dd} ends with a payment on {last:yyyy-MM-dd}, more than "
                     + $"{MaxMonthsBetweenPayments} months before the next term starts on {Steps[i].FirstDue:yyyy-MM-dd}. "
                     + "Give it more payments, or start the next term sooner.");
