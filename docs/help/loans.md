@@ -63,9 +63,29 @@ records**; the button only shows for an active loan. Asking twice before the run
 disclosure has already been asked for on this loan. Tonight's run makes it."* You don't need to ask after
 changing terms: saving terms sends one by itself.
 
+## How to waive a late fee
+
+A late fee is charged for each missed payment. Staff given **Loan Late Fee Waiver › Add new records** can waive some or all of one.
+
+1. Open the loan and click its **Delinquency** tab. Under **Late fees** each missed payment has its own row, with its **Fee** and
+   how much is already **Waived**.
+2. In that row, under **Waive**, type the **amount** (up to what is left of that fee) and the **reason**, then click **Waive**.
+3. You see, for example, *"Waived $2.00 of the late fee for the payment due 2026-03-01."* The loan now owes that much less in
+   late fees, and **Late fees owed now** above the list drops.
+
+Good to know:
+- The reason is required and is kept with the waiver, with who waived it and when.
+- You can't waive more than is left of the fee, or more than the loan owes in late fees today. A fee the borrower has already paid
+  can't be waived.
+- A waived fee is **never charged again** for that missed payment. It also frees room under the program's **Lifetime maximum on a
+  loan**, so a later missed payment can be charged up to it.
+- To take a waiver back, type the reason in the box beside it and click **Undo**. You need **Loan Late Fee Waiver › Is Reversed** set
+  to **U**. The fee is owed again. A waiver can be undone once.
+- Waivers appear in the **Financial updates** report and on the loan's **Balances** tab as **Late fees waived**.
+
 ## How to see the rest of a loan
 
-- **Balances:** original amount, principal, unpaid interest, late fees, last paid date, next payment due, due day,
+- **Balances:** original amount, principal, unpaid interest, late fees charged, paid and waived, last paid date, next payment due, due day,
   **Paid toward next month**, days and amount past due, and the scheduled payment. View only.
 - **People:** the borrower, cosigner and references, with their roles and account numbers. Click a name to open
   the person on the People page. An identity theft claim shows next to the name.
@@ -76,7 +96,7 @@ changing terms: saving terms sends one by itself.
 - **Payments:** the 10 most recent payments. Click **All payments, posting and reversals** to open the Payments page,
   or **This loan's monthly bills** to see its bills.
 - **Notes:** notes about this loan, newest first. They're added on the person's **Notes** tab on the People page.
-- **Delinquency:** what the late schedule has done for this loan: emails sent, letters made and staff calls, and how each turned out. A call's outcome is recorded on the **Call Queue** page. You need to see the **Delinquency Action** fields.
+- **Delinquency:** what the late schedule has done for this loan: emails sent, letters made and staff calls, and how each turned out (a call's outcome is recorded on the **Call Queue** page), and the loan's **late fees**, where staff can waive them (see **How to waive a late fee**). You need to see the **Delinquency Action** fields.
 - **Interest:** how each day's interest was worked out (balance × annual rate ÷ days in the year), for the latest
   120 days.
 - **History:** changes to the loan, its people and its payment terms.

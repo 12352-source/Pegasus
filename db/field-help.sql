@@ -141,6 +141,8 @@ USING (VALUES
     ('Loan', 'LoanOpenDate', N'The date the loan was opened. Payments can''t be effective before it.'),
     ('Loan', 'LoanClosedDate', N'The date the loan was paid off or closed. Can''t be before the open date. Set by itself when a payment pays the loan in full.'),
     ('Loan', 'InterestStartDate', N'The first day interest is charged.'),
+    ('Loan', 'LateFeeWaived', N'The total of late fees staff have waived on this loan. The late fee balance is charged, less paid, less waived. Set by waiving a fee on the Delinquency tab; it can''t be typed in.'),
+    ('LoanLateFeeWaiver', 'IsReversed', N'Yes once a waiver has been undone. The fee is then owed again. Needs Update access to undo a waiver.'),
     ('Loan', 'RateType', N'Fixed or variable. A variable loan needs a rate schedule; a fixed loan can''t have one.'),
     ('Loan', 'CurrentInterestRate', N'The annual rate charged now, as a percent, after any ACH discount. From 0 up to (but not including) 100; 0 only if the loan''s program allows a zero rate.'),
     ('Loan', 'VariableRateScheduleId', N'The rate schedule a variable loan follows. Required for a variable loan; must be blank for a fixed one.'),

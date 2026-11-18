@@ -46,7 +46,7 @@ public class EndOfDayService(
         await using (var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Snapshot, ct))
         {
             loans = await db.Loans.AsNoTracking()
-                .Select(l => new Balances(l.LoanId, l.LenderId, l.PrincipalBalance, l.InterestAccrued, l.LateFeeAssessed - l.LateFeePaid))
+                .Select(l => new Balances(l.LoanId, l.LenderId, l.PrincipalBalance, l.InterestAccrued, l.LateFeeAssessed - l.LateFeePaid - l.LateFeeWaived))
                 .ToListAsync(ct);
             activity = await (
                     from t in db.LoanTransactions

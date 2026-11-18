@@ -40,6 +40,7 @@ public class LoanConfiguration : IEntityTypeConfiguration<Loan>
         b.Property(l => l.InterestAccrued).HasPrecision(19, 2);
         b.Property(l => l.InterestPaid).Money();
         b.Property(l => l.LateFeeAssessed).Money();
+        b.Property(l => l.LateFeeWaived).Money();
         b.Property(l => l.LateFeePaid).Money();
 
         b.Check("PaymentDueDay", "[PaymentDueDay] BETWEEN 1 AND 28");
@@ -181,6 +182,8 @@ public class LoanLateFeeConfiguration : IEntityTypeConfiguration<LoanLateFee>
         b.Property(f => f.BaseAmount).Money();
         b.Property(f => f.FeeBeforeLimits).Money();
         b.Property(f => f.FeeAmount).Money();
+        b.Property(f => f.WaivedAmount).Money();
+        b.Check("WaivedAmount", "[WaivedAmount] >= 0 AND [WaivedAmount] <= [FeeAmount]");
         // One fee per missed installment, ever (Q-113).
         b.HasIndex(f => new { f.LoanId, f.InstallmentDueDate }).IsUnique();
     }
@@ -202,5 +205,19 @@ public class LoanDelinquencyDeliveryConfiguration : IEntityTypeConfiguration<Loa
         b.CheckIn(nameof(LoanDelinquencyDelivery.Status), DeliveryStatuses.All);
         b.Property(d => d.Detail).HasMaxLength(300);
         b.HasIndex(d => new { d.LoanDelinquencyActionId, d.PersonId, d.Channel }).IsUnique(); // one delivery per person per action
+    }
+}
+
+public class LoanLateFeeWaiverConfiguration : IEntityTypeConfiguration<LoanLateFeeWaiver>
+{
+    public void Configure(EntityTypeBuilder<LoanLateFeeWaiver> b)
+    {
+        b.HasKey(w => w.LoanLateFeeWaiverId);
+        b.HasOne(w => w.LateFee).WithMany().HasForeignKey(w => w.LoanLateFeeId);
+        b.Property(w => w.Amount).Money();
+        b.Check("Amount", "[Amount] > 0");
+        b.Property(w => w.Reason).HasMaxLength(200);
+        b.Property(w => w.ReversalReason).HasMaxLength(200);
+        b.HasIndex(w => w.LoanLateFeeId);
     }
 }

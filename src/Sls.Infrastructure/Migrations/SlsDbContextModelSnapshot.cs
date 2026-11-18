@@ -1646,6 +1646,10 @@ namespace Sls.Infrastructure.Migrations
                         .HasPrecision(19, 2)
                         .HasColumnType("decimal(19,2)");
 
+                    b.Property<decimal>("LateFeeWaived")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
                     b.Property<int>("LenderId")
                         .HasColumnType("int");
 
@@ -2378,6 +2382,10 @@ namespace Sls.Infrastructure.Migrations
                     b.Property<int>("UpdatedByUserId")
                         .HasColumnType("int");
 
+                    b.Property<decimal>("WaivedAmount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
                     b.HasKey("LoanLateFeeId");
 
                     b.HasIndex("CreatedByUserId");
@@ -2389,7 +2397,75 @@ namespace Sls.Infrastructure.Migrations
                     b.HasIndex("LoanId", "InstallmentDueDate")
                         .IsUnique();
 
-                    b.ToTable("LoanLateFees");
+                    b.ToTable("LoanLateFees", t =>
+                        {
+                            t.HasCheckConstraint("CK_LoanLateFee_WaivedAmount", "[WaivedAmount] >= 0 AND [WaivedAmount] <= [FeeAmount]");
+                        });
+                });
+
+            modelBuilder.Entity("Sls.Domain.LoanLateFeeWaiver", b =>
+                {
+                    b.Property<int>("LoanLateFeeWaiverId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("LoanLateFeeWaiverId"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsReversed")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("LoanLateFeeId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("ReversalReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateOnly?>("ReversedDate")
+                        .HasColumnType("date");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("WaivedDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("LoanLateFeeWaiverId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("LoanLateFeeId");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.ToTable("LoanLateFeeWaivers", t =>
+                        {
+                            t.HasCheckConstraint("CK_LoanLateFeeWaiver_Amount", "[Amount] > 0");
+                        });
                 });
 
             modelBuilder.Entity("Sls.Domain.LoanLoadBatch", b =>
@@ -5013,6 +5089,29 @@ namespace Sls.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Loan");
+                });
+
+            modelBuilder.Entity("Sls.Domain.LoanLateFeeWaiver", b =>
+                {
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.LoanLateFee", "LateFee")
+                        .WithMany()
+                        .HasForeignKey("LoanLateFeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("LateFee");
                 });
 
             modelBuilder.Entity("Sls.Domain.LoanLoadBatch", b =>

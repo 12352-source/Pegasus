@@ -16,10 +16,13 @@ else
 {
     <p class="hint">What this loan's late schedule has done. A staff call's outcome is recorded on the <a href="call-queue">Call Queue</a>.</p>
     <DelinquencyActionsTable Rows="_rows" Empty="The late schedule hasn't done anything for this loan." />
+    <LateFeesPanel LoanId="LoanId" Changed="Changed" />
 }
 
 @code {
     [Parameter, EditorRequired] public int LoanId { get; set; }
+    /// <summary>Raised after a late fee is waived or a waiver undone, so the page can reload the loan's balances.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
 
     private List<ActionRow>? _rows;
     private bool _allowed;

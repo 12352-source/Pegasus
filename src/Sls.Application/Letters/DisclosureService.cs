@@ -279,7 +279,7 @@ public class DisclosureService(
             var financed = start.Owed;
             var due = loan.NextPaymentDueDate;
             while (due < runDate) due = plan.Schedule.NextDueAfter(due);
-            var figures = BillRules.FiguresFor(plan.Schedule, due, loan.NextPaymentDueDate, loan.PartialPaymentAmount, loan.LateFeeAssessed - loan.LateFeePaid);
+            var figures = BillRules.FiguresFor(plan.Schedule, due, loan.NextPaymentDueDate, loan.PartialPaymentAmount, loan.LateFeeAssessed - loan.LateFeePaid - loan.LateFeeWaived);
             plans.Add(new LoanPlan(loan, new RepaymentDisclosureLoan
             {
                 LoanId = loan.LoanId, Sequence = ++sequence, InterestRate = loan.CurrentInterestRate, PrincipalBalance = loan.PrincipalBalance,

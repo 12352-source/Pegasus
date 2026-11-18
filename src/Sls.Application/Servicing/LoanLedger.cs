@@ -233,7 +233,7 @@ internal sealed class LoanLedger
     {
         Undo(day, day);
         AccrueThrough(day.AddDays(-1), null);
-        return PaymentSplit.Payoff(Loan.InterestAccrued, Loan.LateFeeAssessed - Loan.LateFeePaid, Loan.PrincipalBalance);
+        return PaymentSplit.Payoff(Loan.InterestAccrued, Loan.LateFeeAssessed - Loan.LateFeePaid - Loan.LateFeeWaived, Loan.PrincipalBalance);
     }
 
     /// <summary>
@@ -247,7 +247,7 @@ internal sealed class LoanLedger
         {
             ApplicationMethods.PrincipalOnly => Loan.PrincipalBalance,
             ApplicationMethods.InterestOnly => Math.Max(0m, InterestMath.ToCents(Loan.InterestAccrued)),
-            ApplicationMethods.LateFeeOnly => Math.Max(0m, Loan.LateFeeAssessed - Loan.LateFeePaid),
+            ApplicationMethods.LateFeeOnly => Math.Max(0m, Loan.LateFeeAssessed - Loan.LateFeePaid - Loan.LateFeeWaived),
             _ => payoff,
         };
     }
@@ -302,7 +302,7 @@ internal sealed class LoanLedger
 
     private void Apply(Payment p, decimal amount)
     {
-        var split = PaymentSplit.Apply(amount, Loan.InterestAccrued, Loan.LateFeeAssessed - Loan.LateFeePaid, Loan.PrincipalBalance, p.ApplicationMethod);
+        var split = PaymentSplit.Apply(amount, Loan.InterestAccrued, Loan.LateFeeAssessed - Loan.LateFeePaid - Loan.LateFeeWaived, Loan.PrincipalBalance, p.ApplicationMethod);
         // Only payments whose code says so move the due date (Q-91).
         var due = p.AdvancesDueDate
             ? DueDateRules.Advance(Loan.NextPaymentDueDate, Loan.PartialPaymentAmount, amount, _schedule, _program.OnTimePaymentPercent)
@@ -325,7 +325,7 @@ internal sealed class LoanLedger
         Loan.PartialPaymentAmount = due.PartialAfter;
         Loan.DateLastPaid = Loan.DateLastPaid is { } last && last > p.EffectiveDate ? last : p.EffectiveDate;
 
-        if (Loan.PrincipalBalance == 0 && InterestMath.ToCents(Loan.InterestAccrued) <= 0 && Loan.LateFeeAssessed - Loan.LateFeePaid <= 0)
+        if (Loan.PrincipalBalance == 0 && InterestMath.ToCents(Loan.InterestAccrued) <= 0 && Loan.LateFeeAssessed - Loan.LateFeePaid - Loan.LateFeeWaived <= 0)
         {
             Loan.LoanStatus = LoanStatuses.PaidOff; // Q-64
             Loan.LoanStatusDate = p.EffectiveDate;

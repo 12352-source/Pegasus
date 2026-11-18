@@ -189,6 +189,7 @@ else
                         @Fact(nameof(Loan.LastAccrualDate), "Interest accrued through", Iso(loan.LastAccrualDate) ?? "not yet")
                         @Fact(nameof(Loan.LateFeeAssessed), "Late fees charged", loan.LateFeeAssessed.ToString("C"))
                         @Fact(nameof(Loan.LateFeePaid), "Late fees paid", loan.LateFeePaid.ToString("C"))
+                        @Fact(nameof(Loan.LateFeeWaived), "Late fees waived", loan.LateFeeWaived.ToString("C"))
                         @Fact(nameof(Loan.DateLastPaid), "Last paid", Iso(loan.DateLastPaid) ?? "never")
                         @Fact(nameof(Loan.NextPaymentDueDate), "Next payment due", Iso(loan.NextPaymentDueDate))
                         @Fact(nameof(Loan.PaymentDueDay), "Due day of the month", loan.PaymentDueDay.ToString())
@@ -353,7 +354,7 @@ else
                 }
                 else if (_tab == DelinquencyTab)
                 {
-                    <DelinquencyActionsPanel LoanId="loan.LoanId" />
+                    <DelinquencyActionsPanel LoanId="loan.LoanId" Changed="() => SelectAsync(loan.LoanId)" />
                 }
                 else if (_tab == InterestTab)
                 {

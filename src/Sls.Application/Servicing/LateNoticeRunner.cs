@@ -210,7 +210,7 @@ internal sealed class LateNoticeRunner(IEmailSender email, IPrintFileStore print
         ["LenderName"] = lender.LenderName, ["BorrowerCallCenterPhone"] = lender.BorrowerCallCenterPhone,
         ["NextPaymentDueDate"] = BillRules.Date(loan.NextPaymentDueDate), ["ScheduledPayment"] = BillRules.Money(scheduled),
         ["AmountPastDue"] = BillRules.Money(loan.AmountPastDue), ["DaysPastDue"] = daysPastDue.ToString(System.Globalization.CultureInfo.InvariantCulture),
-        ["LateFeeAmount"] = BillRules.Money(Math.Max(0m, loan.LateFeeAssessed - loan.LateFeePaid)),
+        ["LateFeeAmount"] = BillRules.Money(Math.Max(0m, loan.LateFeeAssessed - loan.LateFeePaid - loan.LateFeeWaived)),
         ["PrincipalBalance"] = BillRules.Money(loan.PrincipalBalance), ["InterestAccrued"] = BillRules.Money(InterestMath.ToCents(loan.InterestAccrued)),
         ["TodayDate"] = BillRules.Date(asOf),
     };

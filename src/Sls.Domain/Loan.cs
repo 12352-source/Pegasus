@@ -36,6 +36,8 @@ public class Loan : AuditableEntity
     public DateOnly? DateLastPaid { get; set; }
     public decimal LateFeeAssessed { get; set; }
     public decimal LateFeePaid { get; set; }
+    /// <summary>Late fees staff have waived (Q-34, Q-113): the late fee balance is assessed − paid − waived. Changes only through a FEEWAIVE journal row.</summary>
+    public decimal LateFeeWaived { get; set; }
 
     // Due date tracking (docs/02-data-model.md, "Due date rules").
     public DateOnly NextPaymentDueDate { get; set; }

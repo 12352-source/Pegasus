@@ -231,7 +231,7 @@ public class BillingService(
             var schedule = schedules[loan.LoanId];
             var active = loan.LoanStatus == LoanStatuses.Active;
             var figures = active
-                ? BillRules.FiguresFor(schedule, dueDate, loan.NextPaymentDueDate, loan.PartialPaymentAmount, loan.LateFeeAssessed - loan.LateFeePaid)
+                ? BillRules.FiguresFor(schedule, dueDate, loan.NextPaymentDueDate, loan.PartialPaymentAmount, loan.LateFeeAssessed - loan.LateFeePaid - loan.LateFeeWaived)
                 : new BillRules.LoanFigures(0m, 0m, 0m, 0m);
             var paid = payments.Where(p => p.LoanId == loan.LoanId).ToList();
             bill.Loans.Add(new BillingStatementLoan

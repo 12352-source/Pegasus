@@ -1,0 +1,168 @@
+@using Sls.Application.Editing
+@using Sls.Application.Servicing
+@using Sls.Domain
+@inject LateFeeWaiverService Waivers
+@inject IFieldPermissionService Permissions
+
+@* A loan's late fees, one per missed payment, with the waivers on them (docs/02-data-model.md, "Late fee waivers", Q-34, Q-151). The Delinquency tab of the Loans page. *@
+
+<h3>Late fees</h3>
+<Feedback Error="@_error" Message="@_message" />
+@if (_summary is null)
+{
+    <p class="hint">Loading…</p>
+}
+else if (_summary.Fees.Count == 0)
+{
+    <p class="hint">No late fees have been charged on this loan.</p>
+}
+else
+{
+    <p class="hint">
+        One fee for each missed payment. Late fees owed now: <strong>@_summary.LateFeeBalance.ToString("C")</strong>.
+        @if (_canWaive)
+        {
+            <text>To waive some or all of a fee, enter the amount and the reason, then click <strong>Waive</strong>. A waived fee is never charged again.</text>
+        }
+    </p>
+    <div class="table-scroll">
+    <table class="grid">
+        <thead>
+            <tr>
+                <th scope="col">Missed payment due</th>
+                <th scope="col" class="num">Days late when charged</th>
+                <th scope="col" class="num">Fee</th>
+                <th scope="col" class="num">Waived</th>
+                <th scope="col">Waive</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var fee in _summary.Fees)
+            {
+                <tr>
+                    <td>@fee.InstallmentDueDate.ToString("yyyy-MM-dd")</td>
+                    <td class="num">@fee.DaysLateWhenAssessed</td>
+                    <td class="num">@fee.FeeAmount.ToString("C")</td>
+                    <td class="num">@fee.WaivedAmount.ToString("C")</td>
+                    <td>
+                        @if (_canWaive && fee.Waivable > 0)
+                        {
+                            var entry = EntryFor(fee.LoanLateFeeId, fee.Waivable);
+                            <div class="row-actions">
+                                <input type="number" step="0.01" min="0.01" max="@fee.Waivable" @bind="entry.Amount" class="short" aria-label="@($"Amount to waive of the {fee.InstallmentDueDate:yyyy-MM-dd} fee")" />
+                                <input @bind="entry.Reason" maxlength="@LateFeeWaiverService.MaxReasonLength" placeholder="Reason" aria-label="@($"Reason for waiving the {fee.InstallmentDueDate:yyyy-MM-dd} fee")" />
+                                <button type="button" class="small primary" @onclick="() => WaiveAsync(fee, entry)">Waive</button>
+                            </div>
+                        }
+                        else if (fee.FeeAmount == 0)
+                        {
+                            <span class="hint">No fee: the lifetime maximum was used up</span>
+                        }
+                        else if (fee.Waivable == 0)
+                        {
+                            <span class="hint">Fully waived</span>
+                        }
+                    </td>
+                </tr>
+                @foreach (var w in fee.Waivers)
+                {
+                    <tr class="hint">
+                        <td colspan="2">&nbsp;&nbsp;↳ @(w.IsReversed ? "Waiver undone" : "Waived") @w.Amount.ToString("C") on @w.WaivedDate.ToString("yyyy-MM-dd") by @w.WaivedBy</td>
+                        <td colspan="2">@w.Reason@(w.IsReversed ? $" — undone {w.ReversedDate:yyyy-MM-dd}: {w.ReversalReason}" : "")</td>
+                        <td>
+                            @if (_canReverse && !w.IsReversed)
+                            {
+                                var undo = UndoFor(w.WaiverId);
+                                <div class="row-actions">
+                                    <input @bind="undo.Reason" maxlength="@LateFeeWaiverService.MaxReasonLength" placeholder="Reason for undoing" aria-label="@($"Reason for undoing the {w.Amount:C} waiver")" />
+                                    <button type="button" class="small" @onclick="() => UndoAsync(w, undo)">Undo</button>
+                                </div>
+                            }
+                        </td>
+                    </tr>
+                }
+            }
+        </tbody>
+    </table>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public int LoanId { get; set; }
+    /// <summary>Raised after a waiver or an undo, so the page can refresh the balances it shows.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private sealed class Entry
+    {
+        public decimal Amount { get; set; }
+        public string? Reason { get; set; }
+    }
+
+    private LateFeeSummary? _summary;
+    private readonly Dictionary<int, Entry> _entries = [], _undos = [];
+    private bool _canWaive, _canReverse;
+    private string? _error, _message;
+    private int _loadedFor;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (LoanId == _loadedFor && _summary is not null) return;
+        _loadedFor = LoanId;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var set = await Permissions.GetForCurrentUserAsync();
+        _canWaive = set.CanCreate(nameof(LoanLateFeeWaiver));
+        _canReverse = set.CanUpdate(nameof(LoanLateFeeWaiver), nameof(LoanLateFeeWaiver.IsReversed));
+        try { _summary = await Waivers.GetAsync(LoanId); }
+        catch (FieldPermissionException) { _summary = new LateFeeSummary([], 0m); }
+    }
+
+    private Entry EntryFor(int feeId, decimal waivable)
+    {
+        if (!_entries.TryGetValue(feeId, out var entry)) _entries[feeId] = entry = new Entry { Amount = waivable };
+        return entry;
+    }
+
+    private Entry UndoFor(int waiverId)
+    {
+        if (!_undos.TryGetValue(waiverId, out var entry)) _undos[waiverId] = entry = new Entry();
+        return entry;
+    }
+
+    private Task WaiveAsync(LateFeeLine fee, Entry entry) => RunAsync(async () =>
+    {
+        await Waivers.WaiveAsync(fee.LoanLateFeeId, fee.RowVersion, entry.Amount, entry.Reason);
+        _entries.Remove(fee.LoanLateFeeId);
+        _message = $"Waived {entry.Amount:C} of the late fee for the payment due {fee.InstallmentDueDate:yyyy-MM-dd}.";
+    });
+
+    private Task UndoAsync(WaiverLine waiver, Entry undo) => RunAsync(async () =>
+    {
+        await Waivers.ReverseAsync(waiver.WaiverId, waiver.RowVersion, undo.Reason);
+        _undos.Remove(waiver.WaiverId);
+        _message = $"The {waiver.Amount:C} waiver was undone. The fee is owed again.";
+    });
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        _error = _message = null;
+        try
+        {
+            await action();
+            await LoadAsync();
+            await Changed.InvokeAsync();
+        }
+        catch (Exception ex) when (ex is ValidationException or FieldPermissionException)
+        {
+            _error = ex.Message;
+        }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException)
+        {
+            _error = "This loan changed while you were working (a payment, perhaps). Reload and try again.";
+            await LoadAsync();
+        }
+    }
+}

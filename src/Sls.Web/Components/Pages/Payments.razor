@@ -136,7 +136,7 @@ else
             <dl class="facts">
                 <dt>Principal balance</dt><dd>@loan.PrincipalBalance.ToString("C")</dd>
                 <dt>Interest accrued</dt><dd>@Amounts.AccruedInterest(loan.InterestAccrued) <span class="hint">through @(loan.LastAccrualDate?.ToString("yyyy-MM-dd") ?? "— (not started)")</span></dd>
-                <dt>Late fees owed</dt><dd>@((loan.LateFeeAssessed - loan.LateFeePaid).ToString("C"))</dd>
+                <dt>Late fees owed</dt><dd>@((loan.LateFeeAssessed - loan.LateFeePaid - loan.LateFeeWaived).ToString("C"))</dd>
                 <dt>Next payment due</dt><dd>@loan.NextPaymentDueDate.ToString("yyyy-MM-dd") <span class="hint">@(loan.PartialPaymentAmount > 0 ? $"({loan.PartialPaymentAmount:C} paid toward it)" : "")</span></dd>
             </dl>
 

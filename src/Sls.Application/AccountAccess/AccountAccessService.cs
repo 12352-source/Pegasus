@@ -108,7 +108,7 @@ public class AccountAccessService(
             loan.LoanNumber, loan.SourceLoanId, loan.SourceAccountNumber, lenderCode, loan.LoanTypeCode, loan.LoanStatus,
             loan.LoanOpenDate, loan.OriginalPrincipalAmount, today,
             loan.RateType, ledger.RateOn(today), loan.PrincipalBalance, Math.Max(0m, InterestMath.ToCents(loan.InterestAccrued)),
-            loan.LateFeeAssessed - loan.LateFeePaid, payoff, ledger.DailyInterestOn(today),
+            loan.LateFeeAssessed - loan.LateFeePaid - loan.LateFeeWaived, payoff, ledger.DailyInterestOn(today),
             loan.NextPaymentDueDate, ledger.ScheduledPayment, loan.DaysPastDue, loan.AmountPastDue, loan.DateLastPaid,
             onAch ? "ACH" : "PAPER", onAch ? loan.AchRoutingNumber : null,
             onAch && loan.AchAccountNumber is { Length: > 0 } data ? Masking.LastFour(protector.Unprotect(data)) : null,

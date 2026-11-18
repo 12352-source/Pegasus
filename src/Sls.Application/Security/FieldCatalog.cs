@@ -71,6 +71,7 @@ public static partial class FieldCatalog
         (typeof(EmailChangeNotice), "People", Kind.SystemMaintained),
         (typeof(LoanDelinquencyAction), "Delinquency Actions", Kind.SystemMaintained),
         (typeof(LoanLateFee), "Delinquency Actions", Kind.SystemMaintained), // Q-113: written by the nightly delinquency job
+        (typeof(LoanLateFeeWaiver), "Delinquency Actions", Kind.AppendOnly), // Q-34: waiving a late fee needs Add new records; undoing it needs Is Reversed = U
         (typeof(LoanDelinquencyDelivery), "Delinquency Actions", Kind.SystemMaintained), // 2026-11-18: who a late email or letter went to
         (typeof(LoanCreditReportHistory), "Credit Report History", Kind.SystemMaintained),
         (typeof(Metro2File), "Metro 2 Files", Kind.SystemMaintained),
@@ -91,6 +92,7 @@ public static partial class FieldCatalog
     [
         new(nameof(Payment), nameof(Payment.IsReversed)),                         // reversing a payment
         new(nameof(GroupPayment), nameof(GroupPayment.IsReversed)),               // reversing a group payment (Q-96)
+        new(nameof(LoanLateFeeWaiver), nameof(LoanLateFeeWaiver.IsReversed)),     // undoing a late fee waiver (Q-34, Q-151)
         new(nameof(LoanDelinquencyAction), nameof(LoanDelinquencyAction.Status)), // recording a call outcome
         new(nameof(LoanDelinquencyAction), nameof(LoanDelinquencyAction.CompletedDate)),
         new(nameof(LoanDelinquencyAction), nameof(LoanDelinquencyAction.Outcome)),
@@ -158,7 +160,7 @@ public static partial class FieldCatalog
         {
             nameof(Loan.OriginalPrincipalAmount), nameof(Loan.PrincipalBalance), nameof(Loan.InterestAccrued),
             nameof(Loan.InterestPaid), nameof(Loan.LastAccrualDate), nameof(Loan.DateLastPaid),
-            nameof(Loan.LateFeeAssessed), nameof(Loan.LateFeePaid), nameof(Loan.NextPaymentDueDate),
+            nameof(Loan.LateFeeAssessed), nameof(Loan.LateFeePaid), nameof(Loan.LateFeeWaived), nameof(Loan.NextPaymentDueDate),
             nameof(Loan.PaymentDueDay), nameof(Loan.PartialPaymentAmount), nameof(Loan.DaysPastDue),
             nameof(Loan.AmountPastDue), nameof(Loan.DateOfFirstDelinquency), nameof(Loan.AchRateDiscountApplied),
             nameof(Loan.LoanStatusDate), nameof(Loan.CurrentPaymentTermId), // Q-88: the term the next due date falls in

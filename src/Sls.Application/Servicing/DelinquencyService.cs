@@ -88,7 +88,7 @@ public class DelinquencyService(IDbContextFactory<SlsDbContext> dbFactory, Mail.
                 if (daysLate < feeStep.DaysLate || done.Contains(missed.DueDate)) continue;
                 var partial = missed.DueDate == loan.NextPaymentDueDate ? Math.Max(0m, loan.PartialPaymentAmount) : 0m;
                 var fee = LateFeeRules.Compute(program.LateFeeType, program.LateFeeValue, program.LateFeeMinimum, program.LateFeeMaximum,
-                    program.LateFeeLifetimeMaximum, loan.LateFeeAssessed, missed.Scheduled, partial);
+                    program.LateFeeLifetimeMaximum, loan.LateFeeAssessed - loan.LateFeeWaived, missed.Scheduled, partial); // waived fees free cap room (Q-113a)
                 newFees.Add(new LoanLateFee
                 {
                     LoanId = loanId, InstallmentDueDate = missed.DueDate, DelinquencyStepId = feeStep.DelinquencyStepId, DaysLateWhenAssessed = daysLate,

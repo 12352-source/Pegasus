@@ -209,7 +209,7 @@ effective entry date. HELMS's detail-record "Literal" isn't carried over.
 | `LateFeeValue` | decimal(19,6) | ✔ | ✅ Dollar amount when `F` (e.g. `15.000000`); percent when `P` (e.g. `5.000000` = 5%) |
 | `LateFeeMinimum` | decimal(19,2) | | ✅ The fee is never less than this. Mainly for `P` fees |
 | `LateFeeMaximum` | decimal(19,2) | | ✅ The fee is never more than this. Must be ≥ minimum |
-| `LateFeeLifetimeMaximum` | decimal(19,2) | | ✅ (Q-113a) The most late fees the program may ever charge on **one loan**. Empty = no cap. The loan's late fees **counted toward the cap** are `LateFeeAssessed − LateFeeWaived` (Q-34, Phase 7). When a new fee would take that figure over the cap, the fee is cut to what's left, and no fee is charged once nothing is left. **A waived fee frees up room** (decided 2026-11-10): with a $100 cap and $99 counted, the next fee is cut to $1; if that fee is later waived because it should never have been charged, that $1 can be charged again if warranted. Must be ≥ `LateFeeMaximum` when both are set |
+| `LateFeeLifetimeMaximum` | decimal(19,2) | | ✅ (Q-113a) The most late fees the program may ever charge on **one loan**. Empty = no cap. The loan's late fees **counted toward the cap** are `LateFeeAssessed − LateFeeWaived` (Q-34, built 2026-11-18). When a new fee would take that figure over the cap, the fee is cut to what's left, and no fee is charged once nothing is left. **A waived fee frees up room** (decided 2026-11-10): with a $100 cap and $99 counted, the next fee is cut to $1; if that fee is later waived because it should never have been charged, that $1 can be charged again if warranted. Must be ≥ `LateFeeMaximum` when both are set |
 | `MinimumPastDueAmount` | decimal(19,2) | ✔ | ✅ (Q-111) Late-schedule actions and late fees start only when the loan's `AmountPastDue` is **above** this. Default 0.00 (any amount). At or below it the loan counts as not delinquent: steps are re-armed (see LoanDelinquencyAction) and `DateOfFirstDelinquency` is cleared. Can't be negative |
 | `OnTimePaymentPercent` | decimal(9,6) | ✔ | ✅ Share of the scheduled payment that counts as paying a month, e.g. `90.000000` = a payment of at least 90% advances the due date. See [Due date rules](#due-date-rules) |
 | `AchDebitDaysBeforeDue` | tinyint | ✔ | ✅ (R-25) When ACH borrowers are debited: `0` on the due date, or this many days before it (at most 15). Default 0. What happens when that day isn't a banking day is Q-74 |
@@ -315,7 +315,7 @@ are saved together, so ending the current rate and adding the next one is a sing
 | `DateLastPaid` | date | | |
 | `LateFeeAssessed` | decimal(19,2) | ✔ | Total late fees charged |
 | `LateFeePaid` | decimal(19,2) | ✔ | Total late fees paid |
-| `LateFeeWaived` | decimal(19,2) | ✔ | ✅ (Q-34, Q-113) Total late fees waived by staff (Phase 7). Default 0. The loan's **late fee balance** is `LateFeeAssessed − LateFeePaid − LateFeeWaived`. Changes only through a `FEEWAIVE` journal row, never typed in |
+| `LateFeeWaived` | decimal(19,2) | ✔ | ✅ (Q-34, Q-113) Total late fees waived by staff (built 2026-11-18). Default 0. The loan's **late fee balance** is `LateFeeAssessed − LateFeePaid − LateFeeWaived`. Changes only through a `FEEWAIVE` journal row, never typed in |
 | `NextPaymentDueDate` | date | ✔ | ✅ The date the late schedule is measured from. Moves forward as payments are applied (see [Due date rules](#due-date-rules)). ✅ (R-76) **Empty on a `DEFERRED` loan** (nothing is due, so it is never late); set when the terms are generated |
 | `PaymentDueDay` | tinyint | ✔ | ✅ (Empty on a `DEFERRED` loan, like `NextPaymentDueDate`.) Day of month payments are due. **1–28 only.** A first due date that lands on the 29th, 30th or 31st moves to the 1st of the next month, and every later payment is due on the 1st. ✅ (Q-88) Always the day of `NextPaymentDueDate`, so it changes when the loan reaches a payment term on a different day |
 | `PartialPaymentAmount` | decimal(19,2) | ✔ | ✅ Money paid toward the *next* month that isn't enough yet to advance the due date. **Used only for advancing the due date.** The money itself has already been applied to the loan. Default 0 |
@@ -1403,6 +1403,7 @@ so if April's payment is deemed late, nothing more is charged until May's paymen
 | `FeeBeforeLimits` | decimal(19,2) | ✔ | The fixed amount, or percent × `BaseAmount`, rounded to the cent (Q-45) |
 | `FeeAmount` | decimal(19,2) | ✔ | After the program's minimum and maximum and the lifetime cap (Q-113a). What was charged. May be 0 if the cap is used up, and then no journal row is written |
 | `AssessedDate` | date | ✔ | The business date of the nightly run |
+| `WaivedAmount` | decimal(19,2) | ✔ | ✅ (2026-11-18) The part of `FeeAmount` staff have waived (the sum of its waivers that aren't reversed). Default 0. System-set, never typed in |
 
 Example (a $100 monthly payment, a $10 partial, a 5% fee at 30 days late): April's installment reaches 30 days late.
 April's base is $100 − $10 = **$90**, so the fee is 5% × $90 = $4.50. A month later May's installment reaches 30
@@ -1417,9 +1418,44 @@ claim (Q-78): for each missed due date, oldest first, with days late (today − 
 **Built 2026-11-18 (the first slice of Phase 7, `Sls.Jobs.Delinquency`; the late-schedule emails and letters came the same day, below):** the job also keeps `DaysPastDue`,
 `AmountPastDue` and `DateOfFirstDelinquency` up to date. Until the rest of Phase 7 is built: the **fee step is the
 late-schedule step with the action `LATEFEE`** (the `AssessLateFee` box on contact steps, Q-85, is not built yet); a fee
-is not charged on a loan with an open or confirmed identity theft claim; **the SCRA hold and fee waivers
-(`LateFeeWaived`, `FEEWAIVE`) are not built**, so the lifetime cap counts every fee assessed. The program fields
+is not charged on a loan with an open or confirmed identity theft claim; **the SCRA hold is not built**. (Fee waivers
+came later the same day, below.) The program fields
 `MinimumPastDueAmount` and `LateFeeLifetimeMaximum` were added to the Loan Programs page the same day.
+
+### Late fee waivers ✅ (Q-34, Q-113a, Q-126e; decided and built 2026-11-18, Q-151)
+
+Staff can **waive a late fee**: the borrower no longer owes it. It is a **recorded waiver with a reason**, never an edit to the balance.
+
+- **Who.** Staff given **Loan Late Fee Waiver › Add new records** (its own permission, Q-34). There is **no dollar limit**: one
+  permission covers any amount (decided 2026-11-18).
+- **How much.** **Any amount up to what is still owed on that fee**: the fee's `FeeAmount` less what has already been waived, and no more
+  than the loan's late fee balance now (`LateFeeAssessed − LateFeePaid − LateFeeWaived`). A fee the borrower has already **paid** can't be
+  waived, because payments pay late fees first and the balance is then 0. A **reason is required** (up to 200 characters).
+- **What it changes** (in one save): a `LoanLateFeeWaiver` row; `LoanLateFee.WaivedAmount` goes up; `Loan.LateFeeWaived` goes up; a
+  `FEEWAIVE` journal row of **minus** the amount (non-cash) is written on the business date. The loan's **late fee balance falls**, so
+  payoffs, bills, the cash / non-cash check and the nightly snapshot all use `LateFeeAssessed − LateFeePaid − LateFeeWaived`.
+- **The lifetime cap.** A waived fee **frees room** under the program's `LateFeeLifetimeMaximum` (Q-113a): the amount counted against the
+  cap is `LateFeeAssessed − LateFeeWaived`.
+- **Never charged again.** A waived installment stays in `LoanLateFee`, so the nightly job never charges that missed payment a second
+  time (Q-126e), although the freed cap room can be used by later missed payments.
+- **Undoing a waiver** (decided 2026-11-18): staff with **Loan Late Fee Waiver › Is Reversed** = U can reverse it, with a reason. The fee comes
+  back: `WaivedAmount` and `LateFeeWaived` go down and a `FEEWAIVE` row of **plus** the amount is written. A waiver is reversed once.
+
+**LoanLateFeeWaiver** (never deleted)
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `LoanLateFeeWaiverId` | int identity PK | ✔ | |
+| `LoanLateFeeId` | int FK | ✔ | The installment's fee |
+| `Amount` | decimal(19,2) | ✔ | More than 0 |
+| `Reason` | nvarchar(200) | ✔ | Why it was waived |
+| `WaivedDate` | date | ✔ | The business date |
+| `IsReversed` | bit | ✔ | Default 0. Set by staff with the permission |
+| `ReversedDate` | date | | |
+| `ReversalReason` | nvarchar(200) | | Required with a reversal |
+
+Who waived it and when are the standard `CreatedByUserId` / `CreatedAtUtc` columns. Waivers show on the loan's **Delinquency** tab (a
+**Late fees** list with **Waive** and **Undo** buttons), in the **Financial updates** report and on the cash / non-cash report.
 
 ---
 

@@ -21,6 +21,8 @@ public class LoanLateFee : AuditableEntity
     /// <summary>What was charged, after the program's minimum, maximum and lifetime cap. May be 0 when the cap is used up.</summary>
     public decimal FeeAmount { get; set; }
     public DateOnly AssessedDate { get; set; }
+    /// <summary>The part of FeeAmount staff have waived (the waivers not reversed). Never makes the fee chargeable again (Q-126e).</summary>
+    public decimal WaivedAmount { get; set; }
 }
 
 /// <summary>What is past due on a loan, worked out from its schedule (docs/02-data-model.md, "Due date rules", Q-86, Q-111).</summary>
@@ -84,4 +86,21 @@ public static class LateFeeRules
         if (lifetimeMaximum is { } cap) fee = Math.Max(0m, Math.Min(fee, cap - countedAgainstCap));
         return new(baseAmount, before, fee);
     }
+}
+
+/// <summary>
+/// A late fee waived by staff, with the reason (docs/02-data-model.md, "Late fee waivers", Q-34, Q-151). Never deleted: undoing it
+/// marks it reversed and puts the fee back on the loan.
+/// </summary>
+public class LoanLateFeeWaiver : AuditableEntity
+{
+    public int LoanLateFeeWaiverId { get; set; }
+    public int LoanLateFeeId { get; set; }
+    public LoanLateFee LateFee { get; set; } = null!;
+    public decimal Amount { get; set; }
+    public string Reason { get; set; } = "";
+    public DateOnly WaivedDate { get; set; }
+    public bool IsReversed { get; set; }
+    public DateOnly? ReversedDate { get; set; }
+    public string? ReversalReason { get; set; }
 }
