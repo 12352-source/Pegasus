@@ -109,7 +109,7 @@ else
                                     <td><a href="loans/@l.LoanId">@l.LoanNumber</a></td>
                                     <td>@l.LoanTypeCode</td>
                                     <td>@l.LoanStatus</td>
-                                    <td class="nowrap">@l.NextPaymentDueDate.ToString("yyyy-MM-dd")</td>
+                                    <td class="nowrap">@(l.NextPaymentDueDate?.ToString("yyyy-MM-dd") ?? "—")</td>
                                     <td class="num">@(l.LoanStatus == LoanStatuses.Active ? l.Weight.ToString("C") : "—")</td>
                                     <td class="num">@(l.LoanStatus == LoanStatuses.Active ? l.Share.ToString("P2") : "not billed")</td>
                                     <td class="nowrap">

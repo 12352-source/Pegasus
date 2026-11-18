@@ -52,7 +52,7 @@ internal sealed class LateNoticeRunner(IEmailSender email, IPrintFileStore print
                          && s.DaysLate <= effective && !done.Contains(s.DelinquencyStepId)).OrderBy(s => s.DaysLate))
                 newActions.Add(new LoanDelinquencyAction
                 {
-                    LoanId = loan.LoanId, DelinquencyStepId = step.DelinquencyStepId, ActionCode = step.ActionCode, DelinquencyDueDate = loan.NextPaymentDueDate,
+                    LoanId = loan.LoanId, DelinquencyStepId = step.DelinquencyStepId, ActionCode = step.ActionCode, DelinquencyDueDate = loan.NextPaymentDueDate!.Value,
                     DaysLateWhenTriggered = daysPastDue, TriggeredDate = asOf, Status = DelinquencyActionStatuses.Pending, CountsAsFired = true, AttemptCount = 0,
                 });
         }
@@ -74,7 +74,7 @@ internal sealed class LateNoticeRunner(IEmailSender email, IPrintFileStore print
                 .Where(p => p.LoanId == loan.LoanId && (p.Role == PartyRoles.Borrower || p.Role == PartyRoles.Cosigner)).ToListAsync(ct))
             .OrderBy(p => p.Role).Select(p => new Recipient(p.Person, p.Role)).ToList(); // B before C
         var lender = await db.Lenders.AsNoTracking().SingleAsync(l => l.LenderId == loan.LenderId, ct);
-        var scheduled = schedule.AmountDue(loan.NextPaymentDueDate);
+        var scheduled = schedule.AmountDue(loan.NextPaymentDueDate!.Value);
         foreach (var action in todo)
             results.AddRange(await DeliverAsync(db, loan, lender, scheduled, action, stepById[action.DelinquencyStepId], recipients, daysPastDue, asOf, dryRun, ct));
         return results;
@@ -208,7 +208,7 @@ internal sealed class LateNoticeRunner(IEmailSender email, IPrintFileStore print
         ["AddressLine1"] = address?.AddressLine1, ["AddressLine2"] = address?.AddressLine2, ["AddressLine3"] = address?.AddressLine3,
         ["City"] = address?.City, ["StateProvince"] = address?.StateProvince, ["PostalCode"] = address?.PostalCode, ["Country"] = address?.CountryCode,
         ["LenderName"] = lender.LenderName, ["BorrowerCallCenterPhone"] = lender.BorrowerCallCenterPhone,
-        ["NextPaymentDueDate"] = BillRules.Date(loan.NextPaymentDueDate), ["ScheduledPayment"] = BillRules.Money(scheduled),
+        ["NextPaymentDueDate"] = BillRules.Date(loan.NextPaymentDueDate!.Value), ["ScheduledPayment"] = BillRules.Money(scheduled),
         ["AmountPastDue"] = BillRules.Money(loan.AmountPastDue), ["DaysPastDue"] = daysPastDue.ToString(System.Globalization.CultureInfo.InvariantCulture),
         ["LateFeeAmount"] = BillRules.Money(Math.Max(0m, loan.LateFeeAssessed - loan.LateFeePaid - loan.LateFeeWaived)),
         ["PrincipalBalance"] = BillRules.Money(loan.PrincipalBalance), ["InterestAccrued"] = BillRules.Money(InterestMath.ToCents(loan.InterestAccrued)),

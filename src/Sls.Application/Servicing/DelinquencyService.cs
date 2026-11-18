@@ -69,7 +69,7 @@ public class DelinquencyService(IDbContextFactory<SlsDbContext> dbFactory, Mail.
             .Select(b => (b.StartDate, b.EndDate)).ToList(); // Q-152
 
         var schedule = RepaymentSchedule.Build(loan.PaymentTerms.Select(TermPlan.Step));
-        var pastDue = DelinquencyRules.Compute(schedule, loan.NextPaymentDueDate, loan.PartialPaymentAmount, asOf);
+        var pastDue = DelinquencyRules.Compute(schedule, loan.NextPaymentDueDate!.Value, loan.PartialPaymentAmount, asOf);
         var delinquent = DelinquencyRules.IsDelinquent(pastDue, program.MinimumPastDueAmount);
 
         loan.DaysPastDue = pastDue.Days;

@@ -963,6 +963,58 @@ namespace Sls.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Sls.Domain.DefermentType", b =>
+                {
+                    b.Property<string>("DefermentTypeCode")
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)")
+                        .IsFixedLength(false);
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("PendingTermsDaysBefore")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("RequiresSpecialPermission")
+                        .HasColumnType("bit");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("DefermentTypeCode");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.ToTable("DefermentTypes", t =>
+                        {
+                            t.HasCheckConstraint("CK_DefermentType_PendingTermsDaysBefore", "[PendingTermsDaysBefore] BETWEEN 0 AND 365");
+                        });
+                });
+
             modelBuilder.Entity("Sls.Domain.EmailChangeNotice", b =>
                 {
                     b.Property<int>("EmailChangeNoticeId")
@@ -1683,7 +1735,7 @@ namespace Sls.Infrastructure.Migrations
                         .HasColumnType("varchar(10)")
                         .IsFixedLength(false);
 
-                    b.Property<DateOnly>("NextPaymentDueDate")
+                    b.Property<DateOnly?>("NextPaymentDueDate")
                         .HasColumnType("date");
 
                     b.Property<decimal>("OriginalPrincipalAmount")
@@ -1694,7 +1746,7 @@ namespace Sls.Infrastructure.Migrations
                         .HasPrecision(19, 2)
                         .HasColumnType("decimal(19,2)");
 
-                    b.Property<byte>("PaymentDueDay")
+                    b.Property<byte?>("PaymentDueDay")
                         .HasColumnType("tinyint");
 
                     b.Property<string>("PaymentMethod")
@@ -1714,6 +1766,9 @@ namespace Sls.Infrastructure.Migrations
                         .IsUnicode(false)
                         .HasColumnType("char(1)")
                         .IsFixedLength();
+
+                    b.Property<DateOnly?>("RepaymentTriggerDate")
+                        .HasColumnType("date");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -1786,7 +1841,7 @@ namespace Sls.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_Loan_LoanNumber", "LEN([LoanNumber]) = 8 AND [LoanNumber] NOT LIKE '%[^0-9]%'");
 
-                            t.HasCheckConstraint("CK_Loan_LoanStatus", "[LoanStatus] IN ('ACTIVE', 'PAIDOFF', 'CLOSED')");
+                            t.HasCheckConstraint("CK_Loan_LoanStatus", "[LoanStatus] IN ('ACTIVE', 'PAIDOFF', 'CLOSED', 'DEFERRED')");
 
                             t.HasCheckConstraint("CK_Loan_PaymentDueDay", "[PaymentDueDay] BETWEEN 1 AND 28");
 
@@ -2125,6 +2180,86 @@ namespace Sls.Infrastructure.Migrations
                     b.ToTable("LoanDailyInterest", t =>
                         {
                             t.HasCheckConstraint("CK_LoanDailyInterest_DaysInYear", "[DaysInYear] IN (365, 366)");
+                        });
+                });
+
+            modelBuilder.Entity("Sls.Domain.LoanDeferment", b =>
+                {
+                    b.Property<int>("LoanDefermentId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("LoanDefermentId"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("DefermentTypeCode")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)")
+                        .IsFixedLength(false);
+
+                    b.Property<DateOnly?>("EndDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly>("ExpectedEndDate")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("IsRestrictedType")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("LoanId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)")
+                        .IsFixedLength(false);
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("LoanDefermentId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("DefermentTypeCode");
+
+                    b.HasIndex("LoanId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_LoanDeferment_OneOpen")
+                        .HasFilter("[Status] = 'OPEN'");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.ToTable("LoanDeferments", t =>
+                        {
+                            t.HasCheckConstraint("CK_LoanDeferment_DefermentDates", "[ExpectedEndDate] >= [StartDate] AND ([EndDate] IS NULL OR [EndDate] >= [StartDate])");
+
+                            t.HasCheckConstraint("CK_LoanDeferment_Status", "[Status] IN ('OPEN', 'ENDED', 'CANCELLED')");
                         });
                 });
 
@@ -2705,6 +2840,9 @@ namespace Sls.Infrastructure.Migrations
                     b.Property<int>("DaysToFirstPayment")
                         .HasColumnType("int");
 
+                    b.Property<int?>("DefaultDefermentMonths")
+                        .HasColumnType("int");
+
                     b.Property<string>("DisclosureNotices")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
@@ -2748,6 +2886,12 @@ namespace Sls.Infrastructure.Migrations
 
                     b.Property<int>("LenderId")
                         .HasColumnType("int");
+
+                    b.Property<string>("LoadsIntoDefermentTypeCode")
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)")
+                        .IsFixedLength(false);
 
                     b.Property<string>("LoanProgramName")
                         .IsRequired()
@@ -2817,6 +2961,8 @@ namespace Sls.Infrastructure.Migrations
 
                     b.HasIndex("LenderId");
 
+                    b.HasIndex("LoadsIntoDefermentTypeCode");
+
                     b.HasIndex("UpdatedByUserId");
 
                     b.HasIndex("VariableRateScheduleId");
@@ -2828,6 +2974,8 @@ namespace Sls.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_LoanProgram_BillDaysBeforeDue", "[BillDaysBeforeDue] BETWEEN 1 AND 25");
 
                             t.HasCheckConstraint("CK_LoanProgram_DaysToFirstPayment", "[DaysToFirstPayment] >= 0");
+
+                            t.HasCheckConstraint("CK_LoanProgram_DefaultDefermentMonths", "[DefaultDefermentMonths] IS NULL OR [DefaultDefermentMonths] BETWEEN 0 AND 240");
 
                             t.HasCheckConstraint("CK_LoanProgram_FixedInterestRate", "[FixedInterestRate] IS NULL OR [FixedInterestRate] >= 0");
 
@@ -2849,6 +2997,49 @@ namespace Sls.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_LoanProgram_RateType", "[RateType] IN ('F', 'V')");
                         });
+                });
+
+            modelBuilder.Entity("Sls.Domain.LoanProgramDefermentType", b =>
+                {
+                    b.Property<string>("LoanTypeCode")
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)")
+                        .IsFixedLength(false);
+
+                    b.Property<string>("DefermentTypeCode")
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)")
+                        .IsFixedLength(false);
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("LoanTypeCode", "DefermentTypeCode");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("DefermentTypeCode");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.ToTable("LoanProgramDefermentTypes");
                 });
 
             modelBuilder.Entity("Sls.Domain.LoanProgramDelinquencyStep", b =>
@@ -3169,10 +3360,10 @@ namespace Sls.Infrastructure.Migrations
                     b.Property<int>("CreatedByUserId")
                         .HasColumnType("int");
 
-                    b.Property<DateOnly>("DueDateAfter")
+                    b.Property<DateOnly?>("DueDateAfter")
                         .HasColumnType("date");
 
-                    b.Property<DateOnly>("DueDateBefore")
+                    b.Property<DateOnly?>("DueDateBefore")
                         .HasColumnType("date");
 
                     b.Property<DateOnly>("EffectiveDate")
@@ -4740,6 +4931,21 @@ namespace Sls.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Sls.Domain.DefermentType", b =>
+                {
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Sls.Domain.EmailChangeNotice", b =>
                 {
                     b.HasOne("Sls.Domain.ApiClient", "ApiClient")
@@ -5055,6 +5261,37 @@ namespace Sls.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Sls.Domain.LoanDeferment", b =>
+                {
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.DefermentType", "DefermentType")
+                        .WithMany()
+                        .HasForeignKey("DefermentTypeCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.Loan", "Loan")
+                        .WithMany()
+                        .HasForeignKey("LoanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("DefermentType");
+
+                    b.Navigation("Loan");
+                });
+
             modelBuilder.Entity("Sls.Domain.LoanDelinquencyAction", b =>
                 {
                     b.HasOne("Sls.Domain.AppUser", null)
@@ -5278,6 +5515,11 @@ namespace Sls.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Sls.Domain.DefermentType", null)
+                        .WithMany()
+                        .HasForeignKey("LoadsIntoDefermentTypeCode")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Sls.Domain.AppUser", null)
                         .WithMany()
                         .HasForeignKey("UpdatedByUserId")
@@ -5292,6 +5534,37 @@ namespace Sls.Infrastructure.Migrations
                     b.Navigation("Lender");
 
                     b.Navigation("VariableRateSchedule");
+                });
+
+            modelBuilder.Entity("Sls.Domain.LoanProgramDefermentType", b =>
+                {
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.DefermentType", "DefermentType")
+                        .WithMany()
+                        .HasForeignKey("DefermentTypeCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.LoanProgram", "Program")
+                        .WithMany("AllowedDefermentTypes")
+                        .HasForeignKey("LoanTypeCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("DefermentType");
+
+                    b.Navigation("Program");
                 });
 
             modelBuilder.Entity("Sls.Domain.LoanProgramDelinquencyStep", b =>
@@ -5875,6 +6148,8 @@ namespace Sls.Infrastructure.Migrations
 
             modelBuilder.Entity("Sls.Domain.LoanProgram", b =>
                 {
+                    b.Navigation("AllowedDefermentTypes");
+
                     b.Navigation("DelinquencySteps");
                 });
 

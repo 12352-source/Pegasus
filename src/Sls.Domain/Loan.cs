@@ -40,8 +40,10 @@ public class Loan : AuditableEntity
     public decimal LateFeeWaived { get; set; }
 
     // Due date tracking (docs/02-data-model.md, "Due date rules").
-    public DateOnly NextPaymentDueDate { get; set; }
-    public byte PaymentDueDay { get; set; }           // 1-28 only
+    public DateOnly? NextPaymentDueDate { get; set; }   // empty while DEFERRED (R-76)
+    public byte? PaymentDueDay { get; set; }          // 1-28 only; empty while DEFERRED
+    /// <summary>On a DEFERRED loan: the day repayment is to start (R-77, Q-131). Sent with the loan, or the load date plus the program's default months.</summary>
+    public DateOnly? RepaymentTriggerDate { get; set; }
     public decimal PartialPaymentAmount { get; set; } // only for advancing the due date; money is never held
     public int DaysPastDue { get; set; }
     public decimal AmountPastDue { get; set; }
@@ -152,8 +154,8 @@ public class Payment : AuditableEntity
 
     // What this payment did to the due date, so a reversal can undo it exactly.
     public int MonthsAdvanced { get; set; }
-    public DateOnly DueDateBefore { get; set; }
-    public DateOnly DueDateAfter { get; set; }
+    public DateOnly? DueDateBefore { get; set; }
+    public DateOnly? DueDateAfter { get; set; }
     public decimal PartialBefore { get; set; }
     public decimal PartialAfter { get; set; }
 }

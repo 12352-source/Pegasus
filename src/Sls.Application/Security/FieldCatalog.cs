@@ -49,6 +49,8 @@ public static partial class FieldCatalog
         (typeof(Lender), "Lenders", Kind.Editable),
         (typeof(LoanProgram), "Loan Programs", Kind.Editable),
         (typeof(LoanProgramDelinquencyStep), "Loan Programs", Kind.Editable),
+        (typeof(DefermentType), "Deferment Types", Kind.Editable),                 // R-81, Q-134: the control table of deferment types
+        (typeof(LoanProgramDefermentType), "Loan Programs", Kind.Editable),        // R-81: which types a program allows
         (typeof(VariableRateSchedule), "Variable Rates", Kind.Editable),
         (typeof(VariableRateEntry), "Variable Rates", Kind.Editable),
         (typeof(Loan), "Loans", Kind.Editable),
@@ -73,6 +75,7 @@ public static partial class FieldCatalog
         (typeof(LoanLateFee), "Delinquency Actions", Kind.SystemMaintained), // Q-113: written by the nightly delinquency job
         (typeof(LoanLateFeeWaiver), "Delinquency Actions", Kind.AppendOnly), // Q-34: waiving a late fee needs Add new records; undoing it needs Is Reversed = U
         (typeof(LoanScraBenefit), "Loans", Kind.AppendOnly), // Q-92: recording a benefit needs Add new records; ending or cancelling it needs End Date / Is Cancelled = U
+        (typeof(LoanDeferment), "Loans", Kind.AppendOnly), // R-80, R-81: granting one needs Add new records (and Is Restricted Type = U for a restricted type); moving or ending it needs End Date = U
         (typeof(LoanDelinquencyDelivery), "Delinquency Actions", Kind.SystemMaintained), // 2026-11-18: who a late email or letter went to
         (typeof(LoanCreditReportHistory), "Credit Report History", Kind.SystemMaintained),
         (typeof(Metro2File), "Metro 2 Files", Kind.SystemMaintained),
@@ -97,6 +100,11 @@ public static partial class FieldCatalog
         new(nameof(LoanScraBenefit), nameof(LoanScraBenefit.EndDate)),            // ending an SCRA benefit (Q-152)
         new(nameof(LoanScraBenefit), nameof(LoanScraBenefit.IsCancelled)),        // cancelling one entered by mistake
         new(nameof(LoanScraBenefit), nameof(LoanScraBenefit.CancelReason)),
+        new(nameof(LoanDeferment), nameof(LoanDeferment.IsRestrictedType)),       // granting a restricted type such as forbearance (R-81, 2026-11-18)
+        new(nameof(LoanDeferment), nameof(LoanDeferment.ExpectedEndDate)),        // moving or ending a deferment early (Q-133)
+        new(nameof(LoanDeferment), nameof(LoanDeferment.EndDate)),
+        new(nameof(LoanDeferment), nameof(LoanDeferment.Status)),
+        new(nameof(LoanDeferment), nameof(LoanDeferment.Note)),
         new(nameof(LoanDelinquencyAction), nameof(LoanDelinquencyAction.Status)), // recording a call outcome
         new(nameof(LoanDelinquencyAction), nameof(LoanDelinquencyAction.CompletedDate)),
         new(nameof(LoanDelinquencyAction), nameof(LoanDelinquencyAction.Outcome)),
@@ -136,6 +144,9 @@ public static partial class FieldCatalog
         new(nameof(LoanProgram), nameof(LoanProgram.LenderId)), // loans point at (program, lender)
         new(nameof(LoanProgramDelinquencyStep), nameof(LoanProgramDelinquencyStep.DelinquencyStepId)),
         new(nameof(LoanProgramDelinquencyStep), nameof(LoanProgramDelinquencyStep.LoanTypeCode)),
+        new(nameof(DefermentType), nameof(DefermentType.DefermentTypeCode)),
+        new(nameof(LoanProgramDefermentType), nameof(LoanProgramDefermentType.LoanTypeCode)),
+        new(nameof(LoanProgramDefermentType), nameof(LoanProgramDefermentType.DefermentTypeCode)),
         new(nameof(VariableRateEntry), nameof(VariableRateEntry.VariableRateScheduleId)),
         new(nameof(Loan), nameof(Loan.LenderId)),
         new(nameof(Loan), nameof(Loan.LoanTypeCode)),
@@ -167,7 +178,7 @@ public static partial class FieldCatalog
             nameof(Loan.LateFeeAssessed), nameof(Loan.LateFeePaid), nameof(Loan.LateFeeWaived), nameof(Loan.NextPaymentDueDate),
             nameof(Loan.PaymentDueDay), nameof(Loan.PartialPaymentAmount), nameof(Loan.DaysPastDue),
             nameof(Loan.AmountPastDue), nameof(Loan.DateOfFirstDelinquency), nameof(Loan.AchRateDiscountApplied),
-            nameof(Loan.LoanStatusDate), nameof(Loan.CurrentPaymentTermId), // Q-88: the term the next due date falls in
+            nameof(Loan.LoanStatusDate), nameof(Loan.CurrentPaymentTermId), nameof(Loan.RepaymentTriggerDate), // Q-88: the term the next due date falls in; R-77: set by the load and the deferment
         }.Select(f => new FieldKey(nameof(Loan), f)),
     ];
 

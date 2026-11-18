@@ -67,8 +67,17 @@ internal sealed class LoanLoadValidator(ReferenceData reference, DateOnly today)
                 Add($"{p}.loanTypeCode", "this program's rate on the interest start date is 0%, which the program doesn't allow");
         }
 
+        // A program that loads deferred (R-76): repayment starts on the date sent, or after the program's default number of months (Q-131 a).
+        if (program?.LoadsIntoDefermentTypeCode is not null && loan.InterestStartDate is { } deferredStart)
+        {
+            if (loan.RepaymentTriggerDate is null && program.DefaultDefermentMonths is null or 0)
+                Add($"{p}.repaymentTriggerDate", "is required: this program loads loans deferred and has no default length set");
+            else if (DefermentRules.RepaymentTriggerDate(loan.RepaymentTriggerDate, today, program.DefaultDefermentMonths) <= deferredStart)
+                Add($"{p}.repaymentTriggerDate", "must be after the interest start date");
+        }
+
         // Optional (Q-88): what's missing is worked out by the load. What's sent must still fit the program.
-        if (loan.PaymentTerm is { } term)
+        if (loan.PaymentTerm is { } term && program?.LoadsIntoDefermentTypeCode is null)
         {
             if (term.ExpectedPaymentAmount is not null
                 && Money(term.ExpectedPaymentAmount, $"{p}.paymentTerm.expectedPaymentAmount", mustBePositive: true) is { } amount

@@ -191,8 +191,16 @@ else
                         @Fact(nameof(Loan.LateFeePaid), "Late fees paid", loan.LateFeePaid.ToString("C"))
                         @Fact(nameof(Loan.LateFeeWaived), "Late fees waived", loan.LateFeeWaived.ToString("C"))
                         @Fact(nameof(Loan.DateLastPaid), "Last paid", Iso(loan.DateLastPaid) ?? "never")
-                        @Fact(nameof(Loan.NextPaymentDueDate), "Next payment due", Iso(loan.NextPaymentDueDate))
-                        @Fact(nameof(Loan.PaymentDueDay), "Due day of the month", loan.PaymentDueDay.ToString())
+                        @if (loan.LoanStatus == LoanStatuses.Deferred)
+                        {
+                            @Fact(nameof(Loan.NextPaymentDueDate), "Next payment due", "none: deferred")
+                            @Fact(nameof(Loan.RepaymentTriggerDate), "Repayment starts", Iso(loan.RepaymentTriggerDate) ?? "not set")
+                        }
+                        else
+                        {
+                            @Fact(nameof(Loan.NextPaymentDueDate), "Next payment due", Iso(loan.NextPaymentDueDate))
+                            @Fact(nameof(Loan.PaymentDueDay), "Due day of the month", loan.PaymentDueDay.ToString())
+                        }
                         @Fact(nameof(Loan.PartialPaymentAmount), "Paid toward next month", loan.PartialPaymentAmount.ToString("C"))
                         @Fact(nameof(Loan.DaysPastDue), "Days past due", loan.DaysPastDue.ToString())
                         @Fact(nameof(Loan.AmountPastDue), "Amount past due", loan.AmountPastDue.ToString("C"))

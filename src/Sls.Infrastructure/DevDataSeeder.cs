@@ -48,6 +48,13 @@ public static class DevDataSeeder
                 new PaymentApplicationCode { ApplicationCode = "PRIN", Description = "Extra payment to principal", ApplicationMethod = ApplicationMethods.PrincipalOnly, AdvancesDueDate = false },
                 new PaymentApplicationCode { ApplicationCode = "INT", Description = "Interest only", ApplicationMethod = ApplicationMethods.InterestOnly, AdvancesDueDate = false },
                 new PaymentApplicationCode { ApplicationCode = "FEE", Description = "Late fees only", ApplicationMethod = ApplicationMethods.LateFeeOnly, AdvancesDueDate = false });
+        if (!await db.DefermentTypes.AnyAsync(ct)) // R-81: the starting list; in other environments administrators add them on the Deferment Types page
+            db.DefermentTypes.AddRange(
+                new DefermentType { DefermentTypeCode = "INSCHOOL", Description = "In school" },
+                new DefermentType { DefermentTypeCode = "FORBEAR", Description = "Forbearance", RequiresSpecialPermission = true },
+                new DefermentType { DefermentTypeCode = "MILITARY", Description = "Military service" },
+                new DefermentType { DefermentTypeCode = "MEDICAL", Description = "Medical" },
+                new DefermentType { DefermentTypeCode = "UNEMPLOY", Description = "Unemployment" });
         if (db.ChangeTracker.HasChanges())
         {
             await db.SaveChangesAsync(ct);

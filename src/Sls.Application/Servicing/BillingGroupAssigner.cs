@@ -38,7 +38,7 @@ public class BillingGroupAssigner(IDbContextFactory<SlsDbContext> dbFactory, ISe
     /// <summary>A new group for the loan, taking its borrower, lender, due day, payment method and bank details (so nothing about the loan changes).</summary>
     internal static BillingGroup NewGroupFor(Loan loan, int borrowerId, byte number, string? description = null) => new()
     {
-        PersonId = borrowerId, LenderId = loan.LenderId, GroupNumber = number, PaymentDueDay = loan.PaymentDueDay, PaymentMethod = loan.PaymentMethod,
+        PersonId = borrowerId, LenderId = loan.LenderId, GroupNumber = number, PaymentDueDay = loan.PaymentDueDay.Value, PaymentMethod = loan.PaymentMethod,
         AchRoutingNumber = loan.AchRoutingNumber, AchAccountNumber = loan.AchAccountNumber, Description = description,
     };
 
@@ -68,7 +68,7 @@ public class BillingGroupAssigner(IDbContextFactory<SlsDbContext> dbFactory, ISe
         {
             if ((await BillingGroupService.JoinProblemsAsync(db, group, loan, ct)).Count > 0) continue;
             loan.BillingGroupId = group.BillingGroupId;
-            await BillingGroupService.AlignDueDayAsync(db, group.BillingGroupId, loan.PaymentDueDay, ct);
+            await BillingGroupService.AlignDueDayAsync(db, group.BillingGroupId, loan.PaymentDueDay.Value, ct);
             using (allowances.Allow(Written)) await EntityEditing.SaveAsync(db, ct);
             return group.BillingGroupId;
         }

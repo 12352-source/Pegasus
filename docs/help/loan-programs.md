@@ -94,6 +94,17 @@ is skipped, with the reason recorded. A failed one is tried once more the next n
 If a payment brings the loan back below a step's days late, that step can fire again if the loan falls behind again. Nothing is
 sent while a borrower has an open identity theft claim covering the loan.
 
+## How to set up deferment
+
+Under **Deferment** on the **Details** tab:
+
+1. Tick the types this program allows under **Deferment types this program allows** and click **Save allowed types**. The types come from the
+   **Deferment Types** page (see its guide).
+2. Choose **New loans start in**: one of the allowed types, or **None (straight into repayment)**, then click **Save**.
+3. If loans can arrive without a repayment date, type **Default deferment (months)**: repayment then starts that many months after loading.
+
+Only loans loaded after you save start deferred. A deferred loan has no payment terms and no payment is due until repayment starts.
+
 ## How to delete a program
 
 1. Open the program and click **Delete**, then **Yes, delete**. Its late schedule is deleted with it.

@@ -60,8 +60,8 @@ public class PaymentService(
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var ledger = await LoanLedger.LoadAsync(db, loanId, effectiveDate, ct) ?? throw new ValidationException("This loan isn't on file.");
         var loan = ledger.Loan;
-        if (loan.LoanStatus != LoanStatuses.Active)
-            throw new ValidationException($"This loan is {loan.LoanStatus}. Only active loans take payments; reverse the payoff payment first if it was paid off by mistake.");
+        if (loan.LoanStatus is not (LoanStatuses.Active or LoanStatuses.Deferred))
+            throw new ValidationException($"This loan is {loan.LoanStatus}. Only active or deferred loans take payments; reverse the payoff payment first if it was paid off by mistake.");
         if (effectiveDate < loan.LoanOpenDate) throw new ValidationException("The effective date can't be before the loan opened.");
         db.Entry(loan).Property(l => l.RowVersion).OriginalValue = loanRowVersion;
 
@@ -126,7 +126,7 @@ public class AccrualService(IDbContextFactory<SlsDbContext> dbFactory, TimeProvi
         await using (var db = await dbFactory.CreateDbContextAsync(ct))
         {
             loanIds = await db.Loans.AsNoTracking()
-                .Where(l => l.LoanStatus == LoanStatuses.Active && l.InterestStartDate <= asOf && (l.LastAccrualDate == null || l.LastAccrualDate < asOf))
+                .Where(l => (l.LoanStatus == LoanStatuses.Active || l.LoanStatus == LoanStatuses.Deferred) && l.InterestStartDate <= asOf && (l.LastAccrualDate == null || l.LastAccrualDate < asOf))
                 .OrderBy(l => l.LoanId).Select(l => l.LoanId).ToListAsync(ct);
             if (!dryRun)
             {

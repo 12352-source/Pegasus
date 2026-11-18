@@ -76,7 +76,7 @@ public sealed record LoanAccountView(
     string LoanNumber, string SourceLoanId, string? SourceAccountNumber, string LenderCode, string LoanTypeCode, string LoanStatus,
     DateOnly LoanOpenDate, decimal OriginalPrincipalAmount, DateOnly AsOfDate,
     string RateType, decimal InterestRate, decimal PrincipalBalance, decimal InterestOwed, decimal LateFeesOwed, decimal PayoffAmount, decimal DailyInterest,
-    DateOnly NextPaymentDueDate, decimal ScheduledPaymentAmount, int DaysPastDue, decimal AmountPastDue, DateOnly? DateLastPaid,
+    DateOnly? NextPaymentDueDate, decimal ScheduledPaymentAmount, int DaysPastDue, decimal AmountPastDue, DateOnly? DateLastPaid,
     string PaymentMethod, string? AchRoutingNumber, string? AchAccount, bool InBillingGroup,
     IReadOnlyList<LoanPartyView> People, IReadOnlyList<PaymentView> RecentPayments);
 

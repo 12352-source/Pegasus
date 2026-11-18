@@ -99,7 +99,8 @@ public class LoanLoadService(
 
         var errors = LoanLoadValidator.Check(item, path, reference, today);
         if (errors.Count > 0) return (Rejected(sourceLoanId, errors), null);
-        var terms = PlanTerms(item, path, reference, today);
+        var loadsDeferred = reference.ProgramsByCode[item.LoanTypeCode!.Trim()].LoadsIntoDefermentTypeCode is not null;
+        var terms = loadsDeferred ? IgnoreTerms(item, path) : PlanTerms(item, path, reference, today);
         if (terms.Error is { } termError) return (Rejected(sourceLoanId, [termError]), null);
 
         var sourceAccountNumber = item.SourceAccountNumber?.Trim() is { Length: > 0 } number ? number : null;
@@ -149,7 +150,11 @@ public class LoanLoadService(
     private static LoanLoadItemResult Rejected(string sourceLoanId, List<LoadError> errors) =>
         new(sourceLoanId, LoanLoadStatuses.Rejected, null, null, errors, [], null);
 
-    private sealed record PlannedTerms(PaymentTerm Term, List<LoadError> Warnings, LoadError? Error);
+    private sealed record PlannedTerms(PaymentTerm? Term, List<LoadError> Warnings, LoadError? Error);
+
+    /// <summary>A loan to a program that loads deferred has no payment term (R-76, R-78): any term sent is ignored with a warning.</summary>
+    private static PlannedTerms IgnoreTerms(LoanLoadItem item, string path) => new(null,
+        item.PaymentTerm is null ? [] : [new($"{path}.paymentTerm", "was ignored: this program loads loans deferred, and terms are made when repayment starts")], null);
 
     /// <summary>
     /// The loan's payment term (docs/04-loan-load-api.md, "Payment terms", Q-88): as sent if it pays the loan off;
@@ -223,16 +228,19 @@ public class LoanLoadService(
             found.Add(person);
         }
         var borrower = found[0];
-        // A fresh copy each attempt, so a failed attempt's context leaves nothing on it.
-        var p = terms.Term;
-        var term = new PaymentTerm
-        {
-            ExpectedPaymentAmount = p.ExpectedPaymentAmount, NumberOfPayments = p.NumberOfPayments, EffectiveDate = p.EffectiveDate,
-            FirstPaymentDueDate = p.FirstPaymentDueDate, AnnualPercentageRate = p.AnnualPercentageRate, AmountFinanced = p.AmountFinanced,
-            FinanceCharge = p.FinanceCharge, TotalOfPayments = p.TotalOfPayments, NumberOfPaymentsLeft = p.NumberOfPaymentsLeft,
-            FinalPaymentAmount = p.FinalPaymentAmount, FinalPaymentDueDate = p.FinalPaymentDueDate, DisclosureStatus = p.DisclosureStatus,
-        };
-        var firstDue = term.FirstPaymentDueDate;
+        // A fresh copy each attempt, so a failed attempt's context leaves nothing on it. A program that loads deferred has no term (R-76).
+        PaymentTerm? term = null;
+        if (terms.Term is { } p)
+            term = new PaymentTerm
+            {
+                ExpectedPaymentAmount = p.ExpectedPaymentAmount, NumberOfPayments = p.NumberOfPayments, EffectiveDate = p.EffectiveDate,
+                FirstPaymentDueDate = p.FirstPaymentDueDate, AnnualPercentageRate = p.AnnualPercentageRate, AmountFinanced = p.AmountFinanced,
+                FinanceCharge = p.FinanceCharge, TotalOfPayments = p.TotalOfPayments, NumberOfPaymentsLeft = p.NumberOfPaymentsLeft,
+                FinalPaymentAmount = p.FinalPaymentAmount, FinalPaymentDueDate = p.FinalPaymentDueDate, DisclosureStatus = p.DisclosureStatus,
+            };
+        var deferredType = program.LoadsIntoDefermentTypeCode;
+        var trigger = deferredType is null ? (DateOnly?)null
+            : DefermentRules.RepaymentTriggerDate(item.RepaymentTriggerDate, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), program.DefaultDefermentMonths);
 
         var loan = new Loan
         {
@@ -242,7 +250,7 @@ public class LoanLoadService(
             SourceAccountNumber = sourceAccountNumber,
             LenderId = program.LenderId,
             LoanTypeCode = program.LoanTypeCode,
-            LoanStatus = LoanStatuses.Active,
+            LoanStatus = deferredType is null ? LoanStatuses.Active : LoanStatuses.Deferred,
             LoanStatusDate = item.LoanOpenDate!.Value,
             LoanOpenDate = item.LoanOpenDate.Value,
             OriginalPrincipalAmount = item.OriginalPrincipalAmount!.Value,
@@ -252,8 +260,9 @@ public class LoanLoadService(
             RateType = program.RateType,
             CurrentInterestRate = reference.RateFor(program, item.InterestStartDate.Value)!.Value,
             VariableRateScheduleId = program.RateType == RateTypes.Variable ? program.VariableRateScheduleId : null,
-            NextPaymentDueDate = firstDue,
-            PaymentDueDay = (byte)firstDue.Day,
+            NextPaymentDueDate = term?.FirstPaymentDueDate,
+            PaymentDueDay = term is null ? null : (byte)term.FirstPaymentDueDate.Day,
+            RepaymentTriggerDate = trigger,
             PaymentMethod = PaymentMethods.PaperBill, // borrowers sign up for ACH later, in this system (Q-13)
         };
 
@@ -263,9 +272,18 @@ public class LoanLoadService(
         foreach (var referencePerson in found.Skip(item.Cosigner is null ? 1 : 2))
             loan.Parties.Add(new LoanParty { Person = referencePerson, Role = PartyRoles.Reference, Sequence = sequence++ });
 
-        term.Loan = loan;
         db.Loans.Add(loan);
-        db.PaymentTerms.Add(term);
+        if (term is not null)
+        {
+            term.Loan = loan;
+            db.PaymentTerms.Add(term);
+        }
+        if (deferredType is not null) // the first deferment starts on the interest start date and ends the day before repayment starts (R-76, R-81)
+            db.LoanDeferments.Add(new LoanDeferment
+            {
+                Loan = loan, DefermentTypeCode = deferredType, StartDate = loan.InterestStartDate, ExpectedEndDate = trigger!.Value.AddDays(-1),
+                Status = DefermentStatuses.Open, Note = "Loaded deferred.",
+            });
         // The opening principal, so the cash/non-cash check can explain the new loan's balance (Q-83).
         db.LoanTransactions.Add(new LoanTransaction
         {
@@ -273,9 +291,12 @@ public class LoanLoadService(
         });
         await db.SaveChangesAsync(ct);
 
-        // Loan → current term and term → loan point at each other, so the link is set in a second step.
-        loan.CurrentPaymentTermId = term.PaymentTermId;
-        await db.SaveChangesAsync(ct);
+        // Loan → current term and term → loan point at each other, so the link is set in a second step. (A deferred loan has no term yet.)
+        if (term is not null)
+        {
+            loan.CurrentPaymentTermId = term.PaymentTermId;
+            await db.SaveChangesAsync(ct);
+        }
         await tx.CommitAsync(ct);
 
         // Q-106: every loan joins its borrower's billing group. If that fails the loan is still loaded; the nightly billing job tries again.
@@ -286,7 +307,7 @@ public class LoanLoadService(
         }
 
         return (new LoanLoadItemResult(sourceLoanId, LoanLoadStatuses.Loaded, loan.LoanNumber, borrower.AccountNumber, [],
-            terms.Warnings, new LoadedPaymentTerm(term.ExpectedPaymentAmount, term.NumberOfPayments, term.FirstPaymentDueDate)), loan.LoanId);
+            terms.Warnings, term is null ? null : new LoadedPaymentTerm(term.ExpectedPaymentAmount, term.NumberOfPayments, term.FirstPaymentDueDate)), loan.LoanId);
     }
 
     /// <summary>

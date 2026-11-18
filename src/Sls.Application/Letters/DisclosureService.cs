@@ -272,14 +272,14 @@ public class DisclosureService(
         foreach (var loan in loans)
         {
             var start = TermPlan.StartFor(loan, runDate);
-            var plan = TermPlan.Build(loan.PaymentTerms, loan.NextPaymentDueDate, start, loan.CurrentInterestRate);
+            var plan = TermPlan.Build(loan.PaymentTerms, loan.NextPaymentDueDate.Value, start, loan.CurrentInterestRate);
             if (!plan.Outcome.PaysOff)
                 throw new ValidationException($"Loan {loan.LoanNumber}'s payment terms no longer pay it off ({plan.Outcome.StillOwed:C} would be left). "
                     + "Fix them on the Payment Terms page; saving them makes a new disclosure.");
             var financed = start.Owed;
-            var due = loan.NextPaymentDueDate;
+            var due = loan.NextPaymentDueDate.Value;
             while (due < runDate) due = plan.Schedule.NextDueAfter(due);
-            var figures = BillRules.FiguresFor(plan.Schedule, due, loan.NextPaymentDueDate, loan.PartialPaymentAmount, loan.LateFeeAssessed - loan.LateFeePaid - loan.LateFeeWaived);
+            var figures = BillRules.FiguresFor(plan.Schedule, due, loan.NextPaymentDueDate!.Value, loan.PartialPaymentAmount, loan.LateFeeAssessed - loan.LateFeePaid - loan.LateFeeWaived);
             plans.Add(new LoanPlan(loan, new RepaymentDisclosureLoan
             {
                 LoanId = loan.LoanId, Sequence = ++sequence, InterestRate = loan.CurrentInterestRate, PrincipalBalance = loan.PrincipalBalance,

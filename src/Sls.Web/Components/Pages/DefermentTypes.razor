@@ -1,0 +1,151 @@
+@page "/deferment-types"
+@inherits MaintenancePage
+@using Sls.Application.Reference
+@inject DefermentTypeService Types
+
+<PageTitle>Deferment types · Pegasus</PageTitle>
+
+<div class="page-head"><h1>Deferment types</h1><PageHelp Guide="deferment-types" /></div>
+
+@if (!Loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!CanViewPage)
+{
+    <p class="notice">You don't have access to any deferment type fields. Ask an administrator if you need it.</p>
+}
+else
+{
+    <p class="hint">
+        A deferment is a period when a loan has no payment due, such as in school or forbearance. A loan program says which types it allows
+        and which one its new loans start in (on the Loan Programs page). Interest keeps adding up during every type and is never added to
+        the principal, and no type has a maximum length. A type marked <strong>Needs special permission</strong> can only be granted by
+        staff with <strong>Loan Deferment › Is Restricted Type</strong> set to <strong>U</strong>.
+    </p>
+    <Feedback Error="@Error" Message="@Message" Problems="@Problems" />
+    <section class="panel">
+        <table class="grid">
+            <thead>
+                <tr>
+                    <th scope="col">Code<HelpTip Entity="@nameof(DefermentType)" Field="@nameof(DefermentType.DefermentTypeCode)" /></th>
+                    <th scope="col">Description<HelpTip Entity="@nameof(DefermentType)" Field="@nameof(DefermentType.Description)" /></th>
+                    <th scope="col">Needs special permission<HelpTip Entity="@nameof(DefermentType)" Field="@nameof(DefermentType.RequiresSpecialPermission)" /></th>
+                    <th scope="col" class="num">Days before the end that repayment terms and the disclosure are made<HelpTip Entity="@nameof(DefermentType)" Field="@nameof(DefermentType.PendingTermsDaysBefore)" /></th>
+                    <th scope="col">Active<HelpTip Entity="@nameof(DefermentType)" Field="@nameof(DefermentType.IsActive)" /></th>
+                    <th scope="col"><span class="visually-hidden">Buttons</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var t in _rows)
+                {
+                    var isNew = ReferenceEquals(t, _new);
+                    var a = new EditAccess(Perms, nameof(DefermentType), isNew);
+                    <tr>
+                        <td>
+                            @if (isNew)
+                            {
+                                <input @bind="t.DefermentTypeCode" maxlength="10" class="short" aria-label="Code" />
+                            }
+                            else
+                            {
+                                <strong>@t.DefermentTypeCode</strong>
+                            }
+                        </td>
+                        <td>
+                            @if (a.Visible(nameof(DefermentType.Description)))
+                            {
+                                <input @bind="t.Description" maxlength="100" aria-label="Description" readonly="@(!a.Editable(nameof(DefermentType.Description)))" />
+                            }
+                        </td>
+                        <td>
+                            @if (a.Visible(nameof(DefermentType.RequiresSpecialPermission)))
+                            {
+                                <input type="checkbox" @bind="t.RequiresSpecialPermission" aria-label="Needs special permission" disabled="@(!a.Editable(nameof(DefermentType.RequiresSpecialPermission)))" />
+                            }
+                        </td>
+                        <td class="num">
+                            @if (a.Visible(nameof(DefermentType.PendingTermsDaysBefore)))
+                            {
+                                <input type="number" min="0" max="@DefermentTypeService.MaxPendingTermsDaysBefore" @bind="t.PendingTermsDaysBefore" class="short" aria-label="Days before the end" readonly="@(!a.Editable(nameof(DefermentType.PendingTermsDaysBefore)))" />
+                            }
+                        </td>
+                        <td>
+                            @if (a.Visible(nameof(DefermentType.IsActive)))
+                            {
+                                <input type="checkbox" @bind="t.IsActive" aria-label="Active" disabled="@(!a.Editable(nameof(DefermentType.IsActive)))" />
+                            }
+                        </td>
+                        <td class="nowrap">
+                            @if (a.CanSave)
+                            {
+                                <button type="button" class="small" @onclick="() => SaveAsync(t, isNew)">@(isNew ? "Add" : "Save")</button>
+                            }
+                            @if (isNew)
+                            {
+                                <button type="button" class="small" @onclick="Cancel">Cancel</button>
+                            }
+                            else if (Perms.CanDelete(nameof(DefermentType)))
+                            {
+                                <button type="button" class="small" @onclick="() => DeleteAsync(t)">Delete</button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (_rows.Count == 0)
+        {
+            <p class="hint">No deferment types yet. Add the ones your programs use, for example In school and Forbearance.</p>
+        }
+        @if (_new is null && Perms.CanCreate(nameof(DefermentType)))
+        {
+            <button type="button" @onclick="Add">Add a deferment type</button>
+        }
+    </section>
+}
+
+@code {
+    protected override string PageName => "Deferment Types";
+
+    private List<DefermentType> _rows = [];
+    private DefermentType? _new;
+
+    protected override async Task LoadAsync()
+    {
+        _rows = await Types.ListAsync();
+        _new = null;
+    }
+
+    private void Add()
+    {
+        ClearFeedback();
+        _new = new DefermentType();
+        _rows.Insert(0, _new);
+    }
+
+    private void Cancel()
+    {
+        ClearFeedback();
+        if (_new is not null) _rows.Remove(_new);
+        _new = null;
+    }
+
+    private async Task SaveAsync(DefermentType t, bool isNew)
+    {
+        if (await Run(() => Types.SaveAsync(t, isNew)))
+        {
+            await LoadAsync();
+            Message = $"Deferment type {t.DefermentTypeCode} saved.";
+        }
+    }
+
+    private async Task DeleteAsync(DefermentType t)
+    {
+        if (await Run(() => Types.DeleteAsync(t.DefermentTypeCode, t.RowVersion)))
+        {
+            await LoadAsync();
+            Message = $"Deferment type {t.DefermentTypeCode} deleted.";
+        }
+    }
+}

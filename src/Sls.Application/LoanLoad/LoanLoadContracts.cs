@@ -27,6 +27,11 @@ public sealed class LoanLoadItem
     // loans start on paper billing and borrowers sign up for ACH in this system (Q-13).
     /// <summary>Optional (Q-88): missing terms, or terms that don't pay off, are worked out by the load.</summary>
     public PaymentTermDetails? PaymentTerm { get; set; }
+    /// <summary>
+    /// Optional (R-77, Q-131 a): the day repayment starts. Used only by a program that loads deferred; without it the date is the load date plus
+    /// the program's default number of months. A payment term sent for a deferred loan is ignored with a warning.
+    /// </summary>
+    public DateOnly? RepaymentTriggerDate { get; set; }
     public PersonDetails? Borrower { get; set; }
     public PersonDetails? Cosigner { get; set; }
     public List<PersonDetails>? References { get; set; }

@@ -20,6 +20,7 @@ public static class DependencyInjection
         services.AddScoped<AuditHistoryService>();
         services.AddScoped<LenderService>();
         services.AddScoped<PaymentCodeService>();
+        services.AddScoped<DefermentTypeService>();
         services.AddScoped<LoanProgramService>();
         services.AddSingleton<FieldHelpCache>();
         services.AddScoped<FieldHelpService>();

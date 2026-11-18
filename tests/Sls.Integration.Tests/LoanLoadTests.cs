@@ -158,8 +158,8 @@ public class LoanLoadTests(DatabaseFixture fixture)
                 .Include(l => l.CurrentPaymentTerm).SingleAsync(l => l.SourceLoanId == item.SourceLoanId);
             Assert.Equal(LoanStatuses.Active, loan.LoanStatus);
             Assert.Equal((PaymentMethods.PaperBill, (string?)null, (byte[]?)null), (loan.PaymentMethod, loan.AchRoutingNumber, loan.AchAccountNumber)); // Q-13
-            Assert.Equal(new DateOnly(2026, 12, 1), loan.NextPaymentDueDate); // Nov 1 + 30 days
-            Assert.Equal(1, loan.PaymentDueDay);
+            Assert.Equal((DateOnly?)new DateOnly(2026, 12, 1), loan.NextPaymentDueDate); // Nov 1 + 30 days
+            Assert.Equal((byte?)1, loan.PaymentDueDay);
             // $132.50 × 120 doesn't pay off $12,500 at 5.125%, so the payment was raised (Q-88).
             var term = loan.CurrentPaymentTerm!;
             Assert.Equal((120, new DateOnly(2026, 12, 1), DisclosureStatuses.Pending), (term.NumberOfPayments, term.FirstPaymentDueDate, term.DisclosureStatus));

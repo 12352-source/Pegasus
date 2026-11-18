@@ -145,6 +145,11 @@ public class LoanProgramService(IDbContextFactory<SlsDbContext> dbFactory, IFiel
         }
         if (p.OnTimePaymentPercent is <= 0 or > 100) problems.Add("On-time payment percent must be more than 0 and at most 100.");
 
+        // Deferment (R-76, R-81): a program loads into at most one type, and only one of the types it allows.
+        if (p.DefaultDefermentMonths is < 0 or > 240) problems.Add("Default deferment length must be from 0 to 240 months.");
+        if (p.LoadsIntoDefermentTypeCode is { } loadsInto && !await db.LoanProgramDefermentTypes.AnyAsync(a => a.LoanTypeCode == p.LoanTypeCode && a.DefermentTypeCode == loadsInto, ct))
+            problems.Add($"Loans can only start in a deferment type the program allows. Allow {loadsInto} for this program first, or choose none.");
+
         switch (p.LateFeeType)
         {
             case LateFeeTypes.None:
@@ -186,14 +191,60 @@ public class LoanProgramService(IDbContextFactory<SlsDbContext> dbFactory, IFiel
     public async Task DeleteAsync(string loanTypeCode, byte[] rowVersion, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var program = await db.LoanPrograms.Include(p => p.DelinquencySteps).SingleOrDefaultAsync(p => p.LoanTypeCode == loanTypeCode, ct);
+        var program = await db.LoanPrograms.Include(p => p.DelinquencySteps).Include(p => p.AllowedDefermentTypes).SingleOrDefaultAsync(p => p.LoanTypeCode == loanTypeCode, ct);
         if (program is null) return;
         if (await db.Loans.AnyAsync(l => l.LoanTypeCode == loanTypeCode, ct))
             throw new ValidationException("Loans use this program, so it can't be deleted.");
 
         db.Entry(program).Property(p => p.RowVersion).OriginalValue = rowVersion;
         db.LoanProgramDelinquencySteps.RemoveRange(program.DelinquencySteps);
+        db.LoanProgramDefermentTypes.RemoveRange(program.AllowedDefermentTypes);
         db.LoanPrograms.Remove(program);
+        await EntityEditing.SaveAsync(db, ct);
+    }
+
+    /// <summary>The deferment types that can be chosen (active ones), for the program's allowed list.</summary>
+    public async Task<List<DefermentType>> ListDefermentTypesAsync(CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.DefermentTypes.AsNoTracking().Where(t => t.IsActive).OrderBy(t => t.DefermentTypeCode).ToListAsync(ct);
+    }
+
+    /// <summary>The deferment types the program allows (R-81).</summary>
+    public async Task<List<string>> ListAllowedDefermentTypesAsync(string loanTypeCode, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.LoanProgramDefermentTypes.AsNoTracking().Where(a => a.LoanTypeCode == loanTypeCode)
+            .OrderBy(a => a.DefermentTypeCode).Select(a => a.DefermentTypeCode).ToListAsync(ct);
+    }
+
+    /// <summary>
+    /// Makes the program's allowed deferment types exactly <paramref name="codes"/>. Adding one needs Add new records on the allowed-type
+    /// list; taking one off needs Delete records, and is refused for the type the program's new loans start in.
+    /// </summary>
+    public async Task SetAllowedDefermentTypesAsync(string loanTypeCode, IReadOnlyCollection<string> codes, CancellationToken ct = default)
+    {
+        var set = await permissions.GetForCurrentUserAsync(ct);
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var program = await db.LoanPrograms.AsNoTracking().SingleOrDefaultAsync(p => p.LoanTypeCode == loanTypeCode, ct)
+            ?? throw new ValidationException("This loan program has been deleted.");
+        var wanted = codes.Distinct().ToHashSet();
+        var current = await db.LoanProgramDefermentTypes.Where(a => a.LoanTypeCode == loanTypeCode).ToListAsync(ct);
+
+        var adding = wanted.Except(current.Select(a => a.DefermentTypeCode)).ToList();
+        var removing = current.Where(a => !wanted.Contains(a.DefermentTypeCode)).ToList();
+        if (adding.Count > 0 && !set.CanCreate(nameof(LoanProgramDefermentType)))
+            throw new FieldPermissionException(["add deferment types to a program"]);
+        if (removing.Count > 0 && !set.CanDelete(nameof(LoanProgramDefermentType)))
+            throw new FieldPermissionException(["take deferment types off a program"]);
+        if (removing.Any(a => a.DefermentTypeCode == program.LoadsIntoDefermentTypeCode))
+            throw new ValidationException($"New loans of this program start in {program.LoadsIntoDefermentTypeCode}. Change that to none (or another type) first.");
+        foreach (var code in adding)
+            if (!await db.DefermentTypes.AnyAsync(t => t.DefermentTypeCode == code && t.IsActive, ct))
+                throw new ValidationException($"Deferment type {code} doesn't exist or isn't active.");
+
+        db.LoanProgramDefermentTypes.RemoveRange(removing);
+        db.LoanProgramDefermentTypes.AddRange(adding.Select(code => new LoanProgramDefermentType { LoanTypeCode = loanTypeCode, DefermentTypeCode = code }));
         await EntityEditing.SaveAsync(db, ct);
     }
 

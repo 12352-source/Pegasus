@@ -17,8 +17,8 @@ public static class LateFeeTypes
 
 public static class LoanStatuses
 {
-    public const string Active = "ACTIVE", PaidOff = "PAIDOFF", Closed = "CLOSED";
-    public static readonly string[] All = [Active, PaidOff, Closed];
+    public const string Active = "ACTIVE", PaidOff = "PAIDOFF", Closed = "CLOSED", Deferred = "DEFERRED";
+    public static readonly string[] All = [Active, PaidOff, Closed, Deferred];
 }
 
 public static class PaymentMethods

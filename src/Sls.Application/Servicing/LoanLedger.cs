@@ -180,8 +180,11 @@ internal sealed class LoanLedger
         if (target is { } t) AccrueThrough(t, null);
 
         // The due day and current term are those of the term the due date has reached (Q-88).
-        Loan.PaymentDueDay = (byte)Loan.NextPaymentDueDate.Day;
-        if (_schedule.TermFor(Loan.NextPaymentDueDate) is { } termId) Loan.CurrentPaymentTermId = termId;
+        if (Loan.NextPaymentDueDate is { } nextDue) // a deferred loan has no due date or term (R-76)
+        {
+            Loan.PaymentDueDay = (byte)nextDue.Day;
+            if (_schedule.TermFor(nextDue) is { } termId) Loan.CurrentPaymentTermId = termId;
+        }
     }
 
     /// <summary>
@@ -260,7 +263,7 @@ internal sealed class LoanLedger
         Loan.PrincipalBalance > 0 ? InterestMath.DailyInterest(Loan.PrincipalBalance, RateFor(day), day) : 0m;
 
     /// <summary>The scheduled payment for the loan's next due date: what the due date rules count against (Q-88).</summary>
-    public decimal ScheduledPayment => _schedule.AmountDue(Loan.NextPaymentDueDate);
+    public decimal ScheduledPayment => Loan.NextPaymentDueDate is { } next ? _schedule.AmountDue(next) : 0m;
 
     /// <summary>Takes back the payments and interest days from <paramref name="from"/> on, newest first. Returns the payments to reapply.</summary>
     private List<(Payment Payment, decimal Amount)> Undo(DateOnly from, DateOnly today)
@@ -292,7 +295,7 @@ internal sealed class LoanLedger
             Loan.DateLastPaid = _lastPaidBefore;
             if (Loan.LoanStatus == LoanStatuses.PaidOff)
             {
-                Loan.LoanStatus = LoanStatuses.Active; // set again when reapplied if it's still paid in full (Q-64)
+                Loan.LoanStatus = Loan.NextPaymentDueDate is null ? LoanStatuses.Deferred : LoanStatuses.Active; // set again when reapplied if it's still paid in full (Q-64); a loan with no due date was deferred
                 Loan.LoanStatusDate = today;
                 Loan.LoanClosedDate = null;
             }
@@ -304,16 +307,17 @@ internal sealed class LoanLedger
     {
         var split = PaymentSplit.Apply(amount, Loan.InterestAccrued, Loan.LateFeeAssessed - Loan.LateFeePaid - Loan.LateFeeWaived, Loan.PrincipalBalance, p.ApplicationMethod);
         // Only payments whose code says so move the due date (Q-91).
-        var due = p.AdvancesDueDate
-            ? DueDateRules.Advance(Loan.NextPaymentDueDate, Loan.PartialPaymentAmount, amount, _schedule, _program.OnTimePaymentPercent)
-            : new DueDateRules.Result(Loan.NextPaymentDueDate, Loan.PartialPaymentAmount, 0);
+        var current = Loan.NextPaymentDueDate; // empty on a deferred loan: a payment there never moves a due date (Q-132 a)
+        var due = p.AdvancesDueDate && current is { } now
+            ? DueDateRules.Advance(now, Loan.PartialPaymentAmount, amount, _schedule, _program.OnTimePaymentPercent)
+            : new DueDateRules.Result(current ?? default, Loan.PartialPaymentAmount, 0);
 
         p.InterestAmount = split.Interest;
         p.LateFeeAmount = split.LateFee;
         p.PrincipalAmount = split.Principal;
         p.DueDateBefore = Loan.NextPaymentDueDate;
         p.PartialBefore = Loan.PartialPaymentAmount;
-        p.DueDateAfter = due.NextDueDate;
+        p.DueDateAfter = current is null ? null : due.NextDueDate;
         p.PartialAfter = due.PartialAfter;
         p.MonthsAdvanced = due.MonthsAdvanced;
 
@@ -321,7 +325,7 @@ internal sealed class LoanLedger
         Loan.InterestPaid += split.Interest;
         Loan.LateFeePaid += split.LateFee;
         Loan.PrincipalBalance -= split.Principal;
-        Loan.NextPaymentDueDate = due.NextDueDate;
+        Loan.NextPaymentDueDate = current is null ? null : due.NextDueDate;
         Loan.PartialPaymentAmount = due.PartialAfter;
         Loan.DateLastPaid = Loan.DateLastPaid is { } last && last > p.EffectiveDate ? last : p.EffectiveDate;
 

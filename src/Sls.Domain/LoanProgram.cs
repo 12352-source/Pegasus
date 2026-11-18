@@ -52,11 +52,17 @@ public class LoanProgram : AuditableEntity
     /// <summary>Printed in the repayment disclosure's "Additional loan information / notices" box (Q-89).</summary>
     public string? DisclosureNotices { get; set; }
 
+    /// <summary>The one deferment type loans of this program load into, or empty to load straight into repayment (R-76, 2026-11-18). Must be an allowed type. New loans only.</summary>
+    public string? LoadsIntoDefermentTypeCode { get; set; }
+    /// <summary>For a loan that loads deferred without a repayment date: how many months after loading repayment starts (Q-131 a).</summary>
+    public int? DefaultDefermentMonths { get; set; }
+
     public bool ReportToCreditBureaus { get; set; }
     public string? Metro2PortfolioType { get; set; }
     public string? Metro2AccountType { get; set; }
 
     public List<LoanProgramDelinquencyStep> DelinquencySteps { get; set; } = [];
+    public List<LoanProgramDefermentType> AllowedDefermentTypes { get; set; } = [];
 }
 
 /// <summary>One line of a program's late schedule: at N days late, take an action.</summary>

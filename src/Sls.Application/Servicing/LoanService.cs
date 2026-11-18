@@ -13,7 +13,7 @@ public sealed record LoanSearch(string? LoanNumber, string? SourceLoanId, string
 
 public sealed record LoanSummary(
     int LoanId, string LoanNumber, string SourceLoanId, string LoanTypeCode, string LoanStatus,
-    string? BorrowerName, string? BorrowerAccountNumber, decimal PrincipalBalance, DateOnly NextPaymentDueDate, int DaysPastDue);
+    string? BorrowerName, string? BorrowerAccountNumber, decimal PrincipalBalance, DateOnly? NextPaymentDueDate, int DaysPastDue);
 
 /// <param name="IdentityTheft">The person's identity theft status when it covers this loan (Q-78), else null.</param>
 public sealed record LoanPartyView(int LoanPartyId, int PersonId, string AccountNumber, string Name, string Role, byte Sequence, string? IdentityTheft);
@@ -95,6 +95,8 @@ public class LoanService(
         var program = await db.LoanPrograms.AsNoTracking().SingleAsync(p => p.LoanTypeCode == loan.LoanTypeCode, ct);
         var problems = new List<string>();
         if (!LoanStatuses.All.Contains(loan.LoanStatus)) problems.Add("Choose a loan status.");
+        else if (loan.LoanStatus != statusBefore && (loan.LoanStatus == LoanStatuses.Deferred || statusBefore == LoanStatuses.Deferred))
+            problems.Add("A loan is deferred, and returns to repayment, through a deferment, not by changing the status.");
         if (loan.CurrentInterestRate is < 0 or >= 100) problems.Add("Interest rate must be from 0 to less than 100%.");
         else if (loan.CurrentInterestRate == 0 && !program.ZeroRateAllowed) problems.Add("This loan's program doesn't allow a 0% rate.");
         if (loan.RateType == RateTypes.Variable)

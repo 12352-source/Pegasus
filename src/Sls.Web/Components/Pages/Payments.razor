@@ -47,7 +47,7 @@ else
                 <tbody>
                     @foreach (var l in g.Loans.Where(l => l.LoanStatus == LoanStatuses.Active))
                     {
-                        <tr><td><a href="payments/@l.LoanId">@l.LoanNumber</a></td><td>@l.NextPaymentDueDate.ToString("yyyy-MM-dd")</td><td class="num">@l.Weight.ToString("C")</td><td class="num">@l.Share.ToString("P2")</td></tr>
+                        <tr><td><a href="payments/@l.LoanId">@l.LoanNumber</a></td><td>@(l.NextPaymentDueDate?.ToString("yyyy-MM-dd") ?? "—")</td><td class="num">@l.Weight.ToString("C")</td><td class="num">@l.Share.ToString("P2")</td></tr>
                     }
                 </tbody>
             </table>
@@ -137,7 +137,7 @@ else
                 <dt>Principal balance</dt><dd>@loan.PrincipalBalance.ToString("C")</dd>
                 <dt>Interest accrued</dt><dd>@Amounts.AccruedInterest(loan.InterestAccrued) <span class="hint">through @(loan.LastAccrualDate?.ToString("yyyy-MM-dd") ?? "— (not started)")</span></dd>
                 <dt>Late fees owed</dt><dd>@((loan.LateFeeAssessed - loan.LateFeePaid - loan.LateFeeWaived).ToString("C"))</dd>
-                <dt>Next payment due</dt><dd>@loan.NextPaymentDueDate.ToString("yyyy-MM-dd") <span class="hint">@(loan.PartialPaymentAmount > 0 ? $"({loan.PartialPaymentAmount:C} paid toward it)" : "")</span></dd>
+                <dt>Next payment due</dt><dd>@(loan.NextPaymentDueDate?.ToString("yyyy-MM-dd") ?? "none: deferred") <span class="hint">@(loan.PartialPaymentAmount > 0 ? $"({loan.PartialPaymentAmount:C} paid toward it)" : "")</span></dd>
             </dl>
 
             @if (Perms.CanCreate(nameof(Payment)) && loan.LoanStatus == LoanStatuses.Active)

@@ -111,7 +111,7 @@ Good to know:
 
 ## How to see the rest of a loan
 
-- **Balances:** original amount, principal, unpaid interest, late fees charged, paid and waived, last paid date, next payment due, due day,
+- **Balances:** original amount, principal, unpaid interest, late fees charged, paid and waived, last paid date, next payment due, due day (a **deferred** loan shows *none: deferred* and the **Repayment starts** date instead; see the **Deferment Types** guide),
   **Paid toward next month**, days and amount past due, and the scheduled payment. View only.
 - **People:** the borrower, cosigner and references, with their roles and account numbers. Click a name to open
   the person on the People page. An identity theft claim shows next to the name.

@@ -8,7 +8,7 @@ namespace Sls.Application.Servicing;
 
 /// <param name="Replaced">Terms a later term replaced (Q-88): kept for the record, no longer used.</param>
 public sealed record LoanTerms(int LoanId, string LoanNumber, int? CurrentPaymentTermId, byte[] LoanRowVersion,
-    decimal MinimumPayment, int MaximumTermMonths, DateOnly NextPaymentDueDate, IReadOnlyList<PaymentTerm> Terms, IReadOnlySet<int> Replaced);
+    decimal MinimumPayment, int MaximumTermMonths, DateOnly? NextPaymentDueDate, IReadOnlyList<PaymentTerm> Terms, IReadOnlySet<int> Replaced);
 
 /// <summary>What the payoff check found (Q-88). Saving is refused when there are problems.</summary>
 public sealed record TermCheck(IReadOnlyList<string> Problems, string? Warning, TermSummary? Summary)
@@ -122,6 +122,8 @@ public class PaymentTermService(
     }
 
     /// <summary>A reduced step may be under the program's minimum payment only for staff granted Payment Term › Is Reduced Payment (R-97, Q-147).</summary>
+    private static DateOnly DueOrThrow(DateOnly? due) => due ?? throw new ValidationException("This loan is deferred, so it has no payment terms until repayment starts.");
+
     private static bool CanGoBelowMinimum(PermissionSet set) => set.CanUpdate(nameof(PaymentTerm), nameof(PaymentTerm.IsReducedPayment));
 
     /// <summary>Runs a reduced-payment plan (R-97) without saving anything: the steps as typed plus the rest Pegasus works out.</summary>
@@ -221,7 +223,7 @@ public class PaymentTermService(
         // A step the plan adds is newer than anything on the loan, and later steps are newer than earlier ones.
         IEnumerable<TermStep> All(IEnumerable<(int FakeId, PaymentTerm Term)> added) => others.Select(TermPlan.Step)
             .Concat(added.Select(a => new TermStep(long.MaxValue - 1000 - a.FakeId, a.FakeId, a.Term.ExpectedPaymentAmount, a.Term.NumberOfPayments, a.Term.FirstPaymentDueDate)));
-        TermPlan Play(IEnumerable<(int FakeId, PaymentTerm Term)> added) => TermPlan.Build(All(added), loan.NextPaymentDueDate, start, loan.CurrentInterestRate);
+        TermPlan Play(IEnumerable<(int FakeId, PaymentTerm Term)> added) => TermPlan.Build(All(added), DueOrThrow(loan.NextPaymentDueDate), start, loan.CurrentInterestRate);
 
         var plan = Play(terms);
         PlanRest? rest = null;
@@ -281,7 +283,7 @@ public class PaymentTermService(
     }
 
     private TermPlan Plan(PaymentTerm term, Loan loan, List<PaymentTerm> others) =>
-        TermPlan.Build([.. others, term], loan.NextPaymentDueDate, TermPlan.StartFor(loan, business.Today), loan.CurrentInterestRate);
+        TermPlan.Build([.. others, term], DueOrThrow(loan.NextPaymentDueDate), TermPlan.StartFor(loan, business.Today), loan.CurrentInterestRate);
 
     private static List<string> PlanProblems(TermPlan plan, PaymentTerm term, LoanProgram program)
     {

@@ -206,6 +206,45 @@ else
                             </FieldBox>
                         </div>
 
+                        <h3>Deferment</h3>
+                        <div class="form fields">
+                            <FieldBox Field="@nameof(LoanProgram.LoadsIntoDefermentTypeCode)" Label="New loans start in" Hint="One of the allowed types below, or none to go straight into repayment. Applies to loans loaded from now on">
+                                <select @bind="_program.LoadsIntoDefermentTypeCode" disabled="@context">
+                                    <option value="">None (straight into repayment)</option>
+                                    @foreach (var t in _deferTypes.Where(t => _allowed.Contains(t.DefermentTypeCode) || t.DefermentTypeCode == _program.LoadsIntoDefermentTypeCode))
+                                    {
+                                        <option value="@t.DefermentTypeCode">@t.DefermentTypeCode — @t.Description</option>
+                                    }
+                                </select>
+                            </FieldBox>
+                            <FieldBox Field="@nameof(LoanProgram.DefaultDefermentMonths)" Label="Default deferment (months)" Hint="Used when a loan starts deferred and the sender gives no repayment date: repayment starts this many months after loading">
+                                <input type="number" step="1" min="0" max="240" @bind="_program.DefaultDefermentMonths" readonly="@context" class="short" />
+                            </FieldBox>
+                        </div>
+                        @if (!_access.IsNew)
+                        {
+                            <fieldset class="checks">
+                                <legend>Deferment types this program allows<HelpTip Entity="@nameof(LoanProgramDefermentType)" Field="@nameof(LoanProgramDefermentType.DefermentTypeCode)" /></legend>
+                                @foreach (var t in _deferTypes)
+                                {
+                                    var code = t.DefermentTypeCode;
+                                    <label>
+                                        <input type="checkbox" checked="@_allowed.Contains(code)" disabled="@(!_canEditAllowed)"
+                                               @onchange="e => ToggleAllowed(code, (bool)e.Value!)" />
+                                        @(code) — @t.Description
+                                    </label>
+                                }
+                                @if (_deferTypes.Count == 0)
+                                {
+                                    <p class="hint">No deferment types yet. Add them on the Deferment Types page.</p>
+                                }
+                                @if (_canEditAllowed && _deferTypes.Count > 0)
+                                {
+                                    <button type="button" class="small" @onclick="SaveAllowedAsync">Save allowed types</button>
+                                }
+                            </fieldset>
+                        }
+
                         <h3>Late fee</h3>
                         <div class="form fields">
                             <FieldBox Field="@nameof(LoanProgram.LateFeeType)" Label="Late fee type" Required="true">
@@ -499,8 +538,34 @@ else
             return;
         }
         Show(isNew: false);
+        await LoadAllowedAsync();
         await LoadRateTodayAsync();
     }
+
+    private List<DefermentType> _deferTypes = [];
+    private readonly HashSet<string> _allowed = [];
+    private bool _canEditAllowed;
+
+    private async Task LoadAllowedAsync()
+    {
+        _deferTypes = await Programs.ListDefermentTypesAsync();
+        _allowed.Clear();
+        if (_program is not null && !_access.IsNew)
+            foreach (var code in await Programs.ListAllowedDefermentTypesAsync(_program.LoanTypeCode)) _allowed.Add(code);
+        _canEditAllowed = !_access.IsNew && (Perms.CanCreate(nameof(LoanProgramDefermentType)) || Perms.CanDelete(nameof(LoanProgramDefermentType)));
+    }
+
+    private void ToggleAllowed(string code, bool on)
+    {
+        if (on) _allowed.Add(code); else _allowed.Remove(code);
+    }
+
+    private Task SaveAllowedAsync() => Run(async () =>
+    {
+        await Programs.SetAllowedDefermentTypesAsync(_program!.LoanTypeCode, _allowed.ToList());
+        await LoadAllowedAsync();
+        Message = "Allowed deferment types saved.";
+    });
 
     private void Show(bool isNew)
     {

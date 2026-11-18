@@ -49,6 +49,10 @@ public class LoanProgramConfiguration : IEntityTypeConfiguration<LoanProgram>
         b.Property(p => p.DisclosureRepaymentTerms).HasMaxLength(1000);
         b.Property(p => p.DisclosureNotices).HasMaxLength(2000);
 
+        b.Property(p => p.LoadsIntoDefermentTypeCode).Code(10);
+        b.HasOne<DefermentType>().WithMany().HasForeignKey(p => p.LoadsIntoDefermentTypeCode);
+        b.Check("DefaultDefermentMonths", "[DefaultDefermentMonths] IS NULL OR [DefaultDefermentMonths] BETWEEN 0 AND 240");
+
         b.Property(p => p.Metro2PortfolioType).Code(1, fixedLength: true);
         b.Property(p => p.Metro2AccountType).Code(2, fixedLength: true);
         b.Check("Metro2Fields", "[ReportToCreditBureaus] = 0 OR ([Metro2PortfolioType] IS NOT NULL AND [Metro2AccountType] IS NOT NULL)");
