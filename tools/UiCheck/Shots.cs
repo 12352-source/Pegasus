@@ -65,22 +65,6 @@ static class Shots
             ("permission-templates", async () => { await Open("permission-templates"); await ClickFirstRow(); }),
             ("settings", () => Open("settings")),
             ("api-clients", () => Open("api-clients")),
-        };
-        foreach (var (slug, show) in shots.Where(s => only is null || s.Slug == only))
-        {
-            try
-            {
-                await show();
-                await page.EvaluateAsync("() => document.activeElement?.blur()");
-                await page.Mouse.MoveAsync(1270, 890);
-                await page.WaitForTimeoutAsync(300);
-                await page.ScreenshotAsync(new() { Path = Path.Combine(imageDir, slug + ".png") });
-                Console.WriteLine($"OK   {slug}");
-            }
-            catch (Exception ex) { Console.WriteLine($"FAIL {slug}: {ex.Message.Split('\n')[0]}"); }
-        }
-    }
-}
             ("call-queue", () => Open("call-queue")),
             ("delinquency-actions", async () =>
             {
@@ -109,3 +93,19 @@ static class Shots
                 await Fill("From address", "servicing@example.com");
                 await Fill("From name", "Scholarship Loan Servicing");
             }),
+        };
+        foreach (var (slug, show) in shots.Where(s => only is null ? !s.Slug.StartsWith("check-") : s.Slug == only))
+        {
+            try
+            {
+                await show();
+                await page.EvaluateAsync("() => document.activeElement?.blur()");
+                await page.Mouse.MoveAsync(1270, 890);
+                await page.WaitForTimeoutAsync(300);
+                await page.ScreenshotAsync(new() { Path = Path.Combine(imageDir, slug + ".png") });
+                Console.WriteLine($"OK   {slug}");
+            }
+            catch (Exception ex) { Console.WriteLine($"FAIL {slug}: {ex.Message.Split('\n')[0]}"); }
+        }
+    }
+}

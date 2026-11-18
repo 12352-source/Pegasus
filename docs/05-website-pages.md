@@ -78,6 +78,12 @@ tab panel); required fields are announced as "required", not just shown with *; 
 Automated tools find only part of the problems, so before go-live: test with a screen reader (NVDA or
 JAWS), at 200% zoom, and with Windows high-contrast mode. Re-run the scan after page changes.
 
+**Accessibility check, repeatable (2026-11-18; R-99).** The scan is now a command, `UiCheck a11y`, that finds every page from the `@page` lines in
+`src/Sls.Web` (so a new page is covered automatically) and scans each page, each of its tabs, and the state after each "Add a ..." button, with
+axe-core 4.10.2 against WCAG 2.1 A and AA. It first proves it can fail (axe must flag a known-bad page) and exits with 1 on any violation. First run: 45
+pages, 68 scans, **no violations**; 8 items axe can't decide, to check by hand (text-area contrast, empty-table headers, the help video's captions, which are
+burned into the picture). Run it before every release and after any page change.
+
 **Help bubbles (Q-67).** Every input field shows a **?** next to its label, explaining what it is, what's
 allowed and what it's checked against. It shows on hover, and while the field has keyboard focus; screen
 readers read it with the label. The text comes from the FieldHelp table, loaded by

@@ -198,6 +198,7 @@ payment terms, payments, fees, delinquency, credit reporting and the people tied
 |------|-------------|
 | Data protection | SSN, driver license, bank account numbers and the mail server password are encrypted at rest, shown masked by default (for example `***-**-1234`) and never written to logs. |
 | Audit | Every insert, update and delete is written to an audit table: who, when, table, field, old value, new value. |
+| Accessibility | ✅ **Must (users, 2026-11-18; R-99).** Every page, tab and form state meets **WCAG 2.1 level A and AA**: usable with the keyboard alone, with a visible focus, labelled controls, enough colour contrast, tabs and dialogs that work with a screen reader, and captions on video. A page or change isn't done until it passes the accessibility check (`UiCheck a11y`, README), which scans every page and tab with axe-core and must report no violations before a release. What automated tools can't judge (reading order, link wording, screen-reader use at 200% zoom and in high-contrast mode) is checked by hand before go-live. |
 | Retention | Credit-report snapshots: at least 24 months on every loan. Overall retention period to be decided (Q-19). |
 | Accuracy | Money is stored as `decimal(19,2)` and rates as `decimal(9,6)`. Interest is kept in dollars and cents too: each day's interest is rounded to the cent, half up (Q-29). Never floating point. |
 | Dates | Business dates use `date`. System timestamps use UTC `datetime2`. |

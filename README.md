@@ -173,6 +173,23 @@ disclosure (the sample is `docs/samples/LoanConversionToRepayTemplate.pdf`), and
 **Billing** tab. Loans' terms are marked sent once disclosed, so running it twice makes nothing new. Exit code 1
 means some couldn't be made; the report says why, and they're tried again the next run.
 
+### Accessibility check (must pass before every release)
+
+Every page must meet WCAG 2.1 A and AA (docs/01, R-99). `tools/UiCheck` has a command that checks it with axe-core in headless Chrome: it finds every page from the
+`@page` lines in `src/Sls.Web`, and scans each page, each of its tabs, and the state after each "Add a ..." button. It first checks it can fail (axe must flag
+a known-bad page), then prints `NO VIOLATIONS` and exits with 0, or lists what failed and exits with 1. It also lists items axe can't decide, to look at by hand.
+Set it up the same way as the picture steps below (a second copy of the site on port 5299 against a throwaway LocalDB database):
+
+```powershell
+$env:DOTNET_ENVIRONMENT = "Development"
+dotnet run --project tools/UiCheck -- setup                      # once: the throwaway database, sample data, your login granted every field
+dotnet build src/Sls.Web -o $env:TEMP\sls-web-check              # then start that copy on :5299 (see "How-to guides" below)
+dotnet run --project tools/UiCheck -- a11y                       # every page, tab and added row; add a word (a11y loans) to scan only matching pages
+```
+
+The full report is written to `%TEMP%\sls-uicheck\accessibility.md`. Axe finds only part of the problems: before go-live also test with a screen reader
+(NVDA or JAWS), at 200% zoom and in Windows high-contrast mode (docs/05, "Look and feel").
+
 ### How-to guides (Help)
 
 The staff guides are Markdown files in `docs/help`, one per page, with pictures in `docs/help/images`

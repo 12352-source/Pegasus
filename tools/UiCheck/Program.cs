@@ -16,6 +16,7 @@ using Sls.Infrastructure;
 //   bill    run the billing job for the sample loans
 //   letters upload the repayment disclosure template, pick it for the lender, run the letter job, ask for one on the Loans page
 //   eod     run today's end of day (Cash / Non-Cash report) and add a sample permission template
+//   a11y    the accessibility check: axe-core (WCAG 2.1 A and AA) on every page, every tab and every added row; add a page name (a11y loans) to scan only matching pages; exit code 1 if anything fails
 //   shots   capture one picture per guide into docs/help/images
 //   video   record a narrated, captioned walk-through of one page (video lenders), or every page that has a script (video all), into docs/help/videos
 // The website must be running on http://localhost:5299 against the same database for ui, letters and shots.
@@ -131,7 +132,7 @@ switch (args[0])
         await using var sp = Services();
         await using var scope = sp.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<SlsDbContext>();
-        var due = await db.Loans.Where(l => l.SourceLoanId == "SMK-A").Select(l => l.NextPaymentDueDate).SingleAsync();
+        var due = await db.Loans.Where(l => l.SourceLoanId == "SMK-A").Select(l => l.NextPaymentDueDate!.Value).SingleAsync();
         var summary = await scope.ServiceProvider.GetRequiredService<BillingService>().RunAsync(due.AddDays(-21), dryRun: false);
         Console.WriteLine($"billed {summary.BilledDate}: {summary.Made.Count} made; problems: {string.Join(" | ", summary.Problems)}");
         foreach (var m in summary.Made)
@@ -180,6 +181,13 @@ switch (args[0])
     case "video": // video lenders: a captioned "what you can do on this screen" recording
         await Video.RunAsync(BaseUrl, outDir, Environment.GetEnvironmentVariable("SMOKE_VIDEOS") ?? Path.Combine(repo, "docs", "help", "videos"), args.Length > 1 ? args[1] : "lenders");
         break;
+    case "a11y": // the accessibility check: axe-core on every page, tab and added row (README, "Accessibility check"); exit code 1 if anything fails
+    {
+        await using var sp = Services();
+        await Accessibility.PrepareAsync(sp);
+        Environment.ExitCode = await Accessibility.RunAsync(repo, BaseUrl, outDir, sp, args.Length > 1 ? args[1] : null);
+        break;
+    }
     case "remake":
     {
         await using var sp = Services();
