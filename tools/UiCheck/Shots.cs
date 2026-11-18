@@ -81,3 +81,13 @@ static class Shots
         }
     }
 }
+            ("email-server", async () =>
+            {
+                // Sample values typed in, never saved.
+                await Open("email-server");
+                async Task Fill(string label, string value) { await page.Locator($"label:has-text('{label}') input").First.FillAsync(value); await page.Keyboard.PressAsync("Tab"); }
+                await Fill("Server address", "smtp.example.com");
+                await Fill("Login", "pegasus-mailer");
+                await Fill("From address", "servicing@example.com");
+                await Fill("From name", "Scholarship Loan Servicing");
+            }),

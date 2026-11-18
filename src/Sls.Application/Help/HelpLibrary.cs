@@ -50,6 +50,7 @@ public sealed class HelpLibrary(IFileProvider files)
         new("settings", "Settings", "Administration"),
         new("api-clients", "API Clients", "Administration"),
     ];
+        new("email-server", "Email Server Settings", "Administration"),
 
     /// <summary>Where the website serves the pictures from (wwwroot/help/images).</summary>
     public const string ImageUrlPrefix = "help/images/";

@@ -1,0 +1,114 @@
+@page "/email-server"
+@attribute [Authorize(Policy = SlsPolicies.Admin)]
+@using Sls.Application.Mail
+@inject EmailServerService Mail
+
+<PageTitle>Email server settings · Pegasus</PageTitle>
+
+<div class="page-head"><h1>Email server settings</h1><PageHelp Guide="email-server" /></div>
+<Feedback Error="@_error" Message="@_message" />
+
+@if (_loaded)
+{
+    <section class="panel">
+        <p class="hint">
+            The one mail server Pegasus sends its emails through, for every lender. Late-payment emails and change notices use it.
+            The password can be typed but is never shown again, and is never written to a log.
+        </p>
+        <div class="form">
+            <label><span>Server address <span aria-hidden="true">*</span></span><input @bind="_host" maxlength="255" placeholder="e.g. smtp.example.com" /></label>
+            <label><span>Port <span aria-hidden="true">*</span></span><input type="number" @bind="_port" min="1" max="65535" class="short" /></label>
+            <label class="check"><input type="checkbox" @bind="_useTls" /> Use a secure connection (TLS)</label>
+            <label><span>Login</span><input @bind="_username" maxlength="255" autocomplete="off" /></label>
+            <label>
+                <span>Password</span>
+                <input type="password" @bind="_newPassword" maxlength="200" autocomplete="new-password"
+                       placeholder="@(_hasStoredPassword ? "A password is saved. Type to replace it." : "No password saved")" />
+            </label>
+            @if (_hasStoredPassword)
+            {
+                <label class="check"><input type="checkbox" @bind="_clearPassword" /> Remove the saved password</label>
+            }
+            <label>
+                <span>Password name in the password vault</span>
+                <input @bind="_secretName" maxlength="200" placeholder="e.g. SMTP_PASSWORD" />
+                <span class="field-hint">Used in test and production, where the password is kept in the vault and not in the database. A password saved above wins.</span>
+            </label>
+            <label><span>From address <span aria-hidden="true">*</span></span><input @bind="_from" maxlength="254" placeholder="e.g. servicing@example.com" /></label>
+            <label><span>From name</span><input @bind="_fromName" maxlength="100" placeholder="e.g. Scholarship Loan Servicing" /></label>
+            <label><span>Reply-to address</span><input @bind="_replyTo" maxlength="254" /></label>
+            <label class="check"><input type="checkbox" @bind="_isActive" /> Sending is on</label>
+        </div>
+        <div class="toolbar">
+            <button type="button" class="primary" @onclick="SaveAsync">Save</button>
+        </div>
+    </section>
+
+    <section class="panel">
+        <h2>Send a test email</h2>
+        <p class="hint">Saves nothing. Sends one message using the settings already saved above, so click Save first if you changed them.</p>
+        <form class="toolbar" @onsubmit="TestAsync" @onsubmit:preventDefault>
+            <label><span>Send to</span><input @bind="_testTo" maxlength="254" placeholder="your email address" /></label>
+            <button type="submit">Send test email</button>
+        </form>
+    </section>
+}
+
+@code {
+    private bool _loaded;
+    private string _host = "", _from = "", _testTo = "";
+    private string? _username, _newPassword, _secretName, _fromName, _replyTo;
+    private int _port = 587;
+    private bool _useTls = true, _isActive = true, _hasStoredPassword, _clearPassword;
+    private byte[]? _rowVersion;
+    private string? _error, _message;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        if (await Mail.GetAsync() is { } v)
+        {
+            (_host, _port, _useTls, _username, _secretName, _hasStoredPassword) = (v.SmtpHost, v.SmtpPort, v.UseTls, v.Username, v.PasswordSecretName, v.HasStoredPassword);
+            (_from, _fromName, _replyTo, _isActive, _rowVersion) = (v.FromAddress, v.FromDisplayName, v.ReplyToAddress, v.IsActive, v.RowVersion);
+        }
+        _newPassword = null;
+        _clearPassword = false;
+        _loaded = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        _error = _message = null;
+        try
+        {
+            await Mail.SaveAsync(new EmailServerEdit(_host, _port, _useTls, _username, _secretName, _from, _fromName, _replyTo, _isActive,
+                _newPassword, _clearPassword, _rowVersion));
+            await LoadAsync();
+            _message = "Email server settings saved.";
+        }
+        catch (Exception ex) when (ex is Sls.Application.Editing.ValidationException or FieldPermissionException)
+        {
+            _error = ex.Message;
+        }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException)
+        {
+            _error = "Someone else changed these settings. Reload the page and try again.";
+        }
+    }
+
+    private async Task TestAsync()
+    {
+        _error = _message = null;
+        try
+        {
+            var result = await Mail.SendTestAsync(_testTo);
+            if (result.Sent) _message = $"A test email was sent to {_testTo.Trim()}.";
+            else _error = result.Problem;
+        }
+        catch (FieldPermissionException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+}
