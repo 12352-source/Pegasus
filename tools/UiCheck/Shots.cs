@@ -28,6 +28,14 @@ static class Shots
             await page.WaitForTimeoutAsync(1500);
         }
 
+        async Task Activity(string kind)
+        {
+            await Open("reports/activity/" + kind);
+            await page.Locator("input[type=date]").FillAsync(DateTime.Today.ToString("yyyy-MM-dd"));
+            await page.Keyboard.PressAsync("Tab");
+            await ShowReport();
+        }
+
         var shots = new (string Slug, Func<Task> Show)[]
         {
             ("getting-started", () => Open("")),
@@ -61,6 +69,19 @@ static class Shots
             ("cash-non-cash", async () => { await Open("reports/cash-non-cash"); await ShowReport(); }),
             ("bills-made", async () => { await Open("reports/bills-made"); await ShowReport(); }),
             ("disclosures-made", async () => { await Open("reports/disclosures-made"); await ShowReport(); }),
+            ("delinquent-loans", () => Open("reports/delinquent-loans")),
+            ("user-activity", async () =>
+            {
+                await Open("reports/activity/demographic");
+                await page.Locator("input[type=date]").FillAsync(DateTime.Today.ToString("yyyy-MM-dd")); // the sample changes were made today
+                await page.Keyboard.PressAsync("Tab");
+                await ShowReport();
+            }),
+            // Not guide pictures: only taken when asked for by name (shots check-financial), to look at the other activity reports.
+            ("check-financial", () => Activity("financial")),
+            ("check-other", () => Activity("other")),
+            ("check-control", () => Activity("control")),
+            ("check-security", () => Activity("security")),
             ("users", async () => { await Open("users"); await ClickFirstRow(); }),
             ("permission-templates", async () => { await Open("permission-templates"); await ClickFirstRow(); }),
             ("settings", () => Open("settings")),

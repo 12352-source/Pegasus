@@ -204,6 +204,9 @@ public static partial class FieldCatalog
 
     public static bool Contains(FieldKey key) => ByKey.ContainsKey(key);
 
+    /// <summary>A loan balance or due date field that only payments and jobs change (Q-59). The user activity reports leave these to the financial report.</summary>
+    public static bool IsJobMaintained(string entity, string field) => JobMaintained.Contains(new FieldKey(entity, field));
+
     public static CatalogEntity? Find(string entity) => Entities.FirstOrDefault(e => e.Entity == entity);
 
     private static CatalogEntity Build((Type Type, string Page, Kind Kind) definition)

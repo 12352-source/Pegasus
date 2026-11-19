@@ -20,6 +20,19 @@ public class CashNonCashRuleTests
     }
 
     [Theory]
+    [InlineData("2026-11-05", "00:00", "2026-11-05 00:00", "2026-11-06 00:00")] // a midnight cutoff ends the day at the next midnight
+    [InlineData("2026-11-05", "17:00", "2026-11-04 17:00", "2026-11-05 17:00")]
+    [InlineData("2026-11-05", "06:30", "2026-11-04 06:30", "2026-11-05 06:30")]
+    public void A_business_day_runs_from_the_previous_cutoff_to_its_own(string day, string cutoff, string start, string end)
+    {
+        var window = CashNonCashRules.DayWindow(DateOnly.Parse(day), TimeOnly.Parse(cutoff));
+        Assert.Equal((DateTime.Parse(start), DateTime.Parse(end)), window);
+        // It is the exact inverse of LastEndedDay: the moment the day ends is the end of that day, and a tick later is the next one.
+        Assert.Equal(DateOnly.Parse(day), CashNonCashRules.LastEndedDay(window.EndLocal, TimeOnly.Parse(cutoff)).Day);
+        Assert.Equal(DateOnly.Parse(day).AddDays(-1), CashNonCashRules.LastEndedDay(window.StartLocal, TimeOnly.Parse(cutoff)).Day);
+    }
+
+    [Theory]
     [InlineData(10, 10, true, null)]
     [InlineData(0, 0, false, null)]
     [InlineData(0, 0, true, null)]                                   // a payment and its reversal on the same day

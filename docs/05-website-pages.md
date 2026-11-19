@@ -38,6 +38,8 @@ There is one page per table, as requested. Each page has the same layout:
 | SCRA Checks (R-58 – R-60) | Check number | Make a request file for DMDC, download it, load the return, see each check's military matches and problems, PDF and CSV. See [02](02-data-model.md#scra-check-with-the-department-of-defense--q-105-r-58--r-60) |
 | Reports › Bills Made (R-56) | Billed date, lender (or all) | The bills made that day: summary by lender and type, each bill with its loans, PDF and CSV downloads. See [09-reports.md](09-reports.md) |
 | Reports › Disclosures Made (R-61) | Disclosure date, lender (or all) | The Loan Repayment Disclosures made that day: summary by lender and reason, each disclosure with its loans and Truth in Lending figures, staff requests still waiting, PDF and CSV downloads. See [09-reports.md](09-reports.md) |
+| Reports › User activity (R-62 – R-66) | Business day, sort (user or borrower; user or kind of record for control and security) | Five menu entries, one page: **Financial updates**, **Demographic updates**, **Other updates**, **Control record updates**, **Security changes** (admins only). Summary by user, then each change with old and new values; PDF and CSV downloads. See [09-reports.md](09-reports.md) |
+| Reports › Delinquent loans (R-67) | Lender, loan type, days late, sort | Past-due loans, most late first: aging summary, then borrower, loan type, payment info and last delinquency contact; PDF and CSV downloads. See [09-reports.md](09-reports.md) |
 | Users *(admin only)* | AD login, name | Permission grid: rows = fields grouped by page, columns = N / I / U. "Apply template" button |
 
 ## Navigation

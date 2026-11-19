@@ -213,6 +213,7 @@ dotnet run -- bill                                    # a bill for the sample lo
 dotnet run -- letters                                 # disclosure template, lender and program setup, letter run, a request
 dotnet run -- eod                                     # today's end of day (Cash / Non-Cash report) and a sample permission template
 dotnet run -- scra                                    # a SCRA check with a made-up DMDC return (SCRA Checks page)
+dotnet run -- activity                                # sample staff changes (as two made-up staff) and two past-due loans: User Activity and Delinquent Loans pictures
 dotnet run -- shots                                   # all pictures; or: dotnet run -- shots payments
 dotnet run -- terms 1280                              # check the payment terms row fits, and a reversed payment, at a screen width
 ```

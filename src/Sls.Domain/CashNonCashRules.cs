@@ -16,6 +16,17 @@ public static class CashNonCashRules
     }
 
     /// <summary>
+    /// The span a business day covers, in the business time zone: it starts at the previous day's cutoff and ends
+    /// at its own. The inverse of <see cref="LastEndedDay"/>: a midnight cutoff ends the day at midnight after it,
+    /// any other cutoff ends it that same calendar day. Something at exactly the end belongs to this day.
+    /// </summary>
+    public static (DateTime StartLocal, DateTime EndLocal) DayWindow(DateOnly day, TimeOnly cutoff)
+    {
+        var end = cutoff == TimeOnly.MinValue ? day.AddDays(1).ToDateTime(TimeOnly.MinValue) : day.ToDateTime(cutoff);
+        return (end.AddDays(-1), end);
+    }
+
+    /// <summary>
     /// Null when the day's transactions explain the balance change exactly; otherwise the advice type.
     /// <paramref name="anyTransaction"/> is whether any of the day's rows changed this balance at all.
     /// </summary>

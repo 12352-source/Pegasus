@@ -16,6 +16,7 @@ using Sls.Infrastructure;
 //   bill    run the billing job for the sample loans
 //   letters upload the repayment disclosure template, pick it for the lender, run the letter job, ask for one on the Loans page
 //   eod     run today's end of day (Cash / Non-Cash report) and add a sample permission template
+//   activity  sample staff changes and past-due loans, for the User Activity and Delinquent Loans pictures
 //   a11y    the accessibility check: axe-core (WCAG 2.1 A and AA) on every page, every tab and every added row; add a page name (a11y loans) to scan only matching pages; exit code 1 if anything fails
 //   shots   capture one picture per guide into docs/help/images
 //   video   record a narrated, captioned walk-through of one page (video lenders), or every page that has a script (video all), into docs/help/videos
@@ -31,10 +32,11 @@ var sample = Path.Combine(repo, "docs", "samples", "InstallmentBillTemplate.pdf"
 var login = $@"{Environment.UserDomainName}\{Environment.UserName}";
 const string BaseUrl = "http://localhost:5299/";
 
-ServiceProvider Services()
+ServiceProvider Services(ICurrentUser? user = null)
 {
     var services = new ServiceCollection();
     services.AddLogging();
+    if (user is not null) services.AddSingleton(user); // before AddSlsInfrastructure, which only adds its SYSTEM user when none is registered
     services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
     {
         ["Security:SsnHmacKey"] = Convert.ToBase64String(new byte[32]),
@@ -125,6 +127,77 @@ switch (args[0])
                 Console.WriteLine("permission template View only (sample) added");
             }
         }
+        break;
+    }
+    case "activity": // sample staff changes (email, payment term, a payment) and two past-due loans, for the User Activity and Delinquent Loans pictures
+    {
+        var step = new StepUser();
+        await using var sp = Services(step);
+        async Task<int> AddStaff(string adLogin, string name, params (string Entity, string Field, string Access)[] grants)
+        {
+            await using var scope = sp.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<SlsDbContext>();
+            if (await db.AppUsers.SingleOrDefaultAsync(u => u.AdLogin == adLogin) is { } existing) return existing.UserId;
+            var user = new AppUser { AdLogin = adLogin, DisplayName = name };
+            user.FieldPermissions.AddRange(grants.Select(g => new UserFieldPermission { EntityName = g.Entity, FieldName = g.Field, Access = g.Access }));
+            db.AppUsers.Add(user);
+            await db.SaveChangesAsync();
+            return user.UserId;
+        }
+        var sam = await AddStaff(@"SAMPLE\sam", "Sam Servicer", (nameof(Person), nameof(Person.Email), AccessLevels.Update), (nameof(PaymentTerm), nameof(PaymentTerm.ExpectedPaymentAmount), AccessLevels.Update));
+        var pat = await AddStaff(@"SAMPLE\pat", "Pat Payments", (nameof(Payment), FieldCatalog.CreateField, AccessLevels.Update));
+
+        int loanA, loanB;
+        await using (var scope = sp.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SlsDbContext>();
+            loanA = await db.Loans.Where(l => l.SourceLoanId == "SMK-A").Select(l => l.LoanId).SingleAsync();
+            loanB = await db.Loans.Where(l => l.SourceLoanId == "SMK-B").Select(l => l.LoanId).SingleAsync();
+        }
+
+        step.UserId = sam;
+        await using (var scope = sp.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SlsDbContext>();
+            var person = await db.LoanParties.Where(p => p.LoanId == loanA && p.Role == PartyRoles.Borrower).Select(p => p.Person).SingleAsync();
+            person.Email = "new.address@example.org";
+            var term = await db.PaymentTerms.Where(t => t.LoanId == loanB).OrderByDescending(t => t.PaymentTermId).FirstAsync();
+            term.ExpectedPaymentAmount += 10m;
+            await db.SaveChangesAsync();
+        }
+
+        step.UserId = pat;
+        await using (var scope = sp.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SlsDbContext>();
+            var rowVersion = await db.Loans.Where(l => l.LoanId == loanA).Select(l => l.RowVersion).SingleAsync();
+            var business = scope.ServiceProvider.GetRequiredService<Sls.Application.Servicing.BusinessClock>();
+            await scope.ServiceProvider.GetRequiredService<Sls.Application.Servicing.PaymentService>().PostAsync(loanA, rowVersion, 150m, business.Today, PaymentSources.Check);
+        }
+
+        // Past due, as the Phase 7 job will leave them: one 47 days late and called, one 12 days late and not yet contacted.
+        step.UserId = AppUser.SystemUserId;
+        await using (var scope = sp.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SlsDbContext>();
+            var today = scope.ServiceProvider.GetRequiredService<Sls.Application.Servicing.BusinessClock>().Today;
+            foreach (var (id, days, amount) in new[] { (loanA, 47, 300m), (loanB, 12, 125m) })
+            {
+                var loan = await db.Loans.SingleAsync(l => l.LoanId == id);
+                (loan.DaysPastDue, loan.AmountPastDue, loan.DateOfFirstDelinquency) = (days, amount, today.AddDays(-days));
+            }
+            var typeCode = await db.Loans.Where(l => l.LoanId == loanA).Select(l => l.LoanTypeCode).SingleAsync();
+            var callStep = new LoanProgramDelinquencyStep { LoanTypeCode = typeCode, DaysLate = 30, ActionCode = DelinquencyActionCodes.Call };
+            db.Add(callStep);
+            await db.SaveChangesAsync();
+            db.LoanDelinquencyActions.Add(new LoanDelinquencyAction
+            {
+                LoanId = loanA, DelinquencyStepId = callStep.DelinquencyStepId, ActionCode = DelinquencyActionCodes.Call, DelinquencyDueDate = today.AddDays(-47),
+                DaysLateWhenTriggered = 30, TriggeredDate = today.AddDays(-17), Status = DelinquencyActionStatuses.Done, CompletedDate = today.AddDays(-15), Outcome = "LEFT_MSG",
+            });
+            await db.SaveChangesAsync();
+        }
+        Console.WriteLine("activity: Sam Servicer changed an email and a payment term, Pat Payments posted a payment; two loans are past due");
         break;
     }
     case "bill":

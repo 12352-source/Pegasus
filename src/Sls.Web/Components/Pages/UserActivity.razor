@@ -1,0 +1,268 @@
+@page "/reports/activity/{KindSlug}"
+@using Sls.Application.Reporting
+@using Sls.Application.Servicing
+@inject UserActivityReportService Reports
+@inject BusinessClock Business
+@inject IJSRuntime JS
+
+<PageTitle>@_title · Pegasus</PageTitle>
+
+<div class="page-head"><h1>@_title</h1><PageHelp Guide="@UserActivityReportService.HelpGuide" /></div>
+
+@if (!_loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (_kind is null)
+{
+    <p class="notice">There is no such report.</p>
+}
+else if (!_canView)
+{
+    <p class="notice">You don't have access to the @_title.ToLowerInvariant() report. Ask an administrator if you need it.</p>
+}
+else
+{
+    <Feedback Error="@_error" />
+    <section class="panel">
+        <form class="toolbar" @onsubmit="ShowAsync" @onsubmit:preventDefault>
+            <label>Business day <input type="date" @bind="_day" /></label>
+            <label>Sort
+                <select @bind="_sort">
+                    @foreach (var sort in UserActivityReportService.SortsFor(_kind.Value))
+                    {
+                        <option value="@sort">@UserActivityReportService.SortName(sort)</option>
+                    }
+                </select>
+            </label>
+            <button type="submit" class="primary">Show report</button>
+        </form>
+        <p class="hint">@Describe(_kind.Value) Changes by the nightly jobs and loan loads aren't included.</p>
+    </section>
+
+    @if (_report is { } r)
+    {
+        <section class="panel wide">
+            <h2>@_title @r.Day.ToString("yyyy-MM-dd") <span class="hint">· @r.FromLocal.ToString("yyyy-MM-dd HH:mm") to @r.ToLocal.ToString("yyyy-MM-dd HH:mm") @Business.ZoneId</span></h2>
+            @if (r.InProgress)
+            {
+                <p class="notice">This business day isn't over yet, so this is the day so far.</p>
+            }
+            <div class="toolbar">
+                <button type="button" @onclick="PdfAsync">Download PDF</button>
+                <button type="button" @onclick="CsvAsync" disabled="@(r.Total == 0)">Download CSV</button>
+            </div>
+
+            @if (r.Total == 0)
+            {
+                <p class="notice">Nothing was changed on this day.</p>
+            }
+            else
+            {
+                <h3>Summary by user</h3>
+                <table class="grid">
+                    <thead>
+                        <tr>
+                            <th scope="col">User</th><th scope="col" class="num">@(r.Kind == ActivityReportKind.Financial ? "Transactions" : "Changes")</th>
+                            @if (r.Kind is not (ActivityReportKind.Control or ActivityReportKind.Security))
+                            {
+                                <th scope="col" class="num">Borrowers</th>
+                            }
+                            @if (r.Kind == ActivityReportKind.Financial)
+                            {
+                                <th scope="col" class="num">Principal</th><th scope="col" class="num">Interest</th><th scope="col" class="num">Late fees</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var u in r.Users) { @Line(u, false) }
+                        @Line(r.Totals, true)
+                    </tbody>
+                </table>
+
+                @if (r.Total > MaxOnScreen)
+                {
+                    <p class="notice">Showing the first @MaxOnScreen of @r.Total. The PDF and CSV have all of them.</p>
+                }
+                <h3>@(r.Kind == ActivityReportKind.Financial ? "Transactions" : "Changes") <span class="hint">· @UserActivityReportService.SortName(r.Sort).ToLowerInvariant()</span></h3>
+                @if (r.Kind == ActivityReportKind.Financial)
+                {
+                    <table class="grid">
+                        <thead>
+                            <tr>
+                                <th scope="col">Time</th><th scope="col">User</th><th scope="col">Borrower</th><th scope="col">Loan</th><th scope="col">Type</th>
+                                <th scope="col">Effective</th><th scope="col" class="num">Principal</th><th scope="col" class="num">Interest</th><th scope="col" class="num">Late fees</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @{ string? last = null; }
+                            @foreach (var m in r.Money.Take(MaxOnScreen))
+                            {
+                                var group = r.Sort == ActivitySort.Borrower ? $"{m.AccountNumber} {m.BorrowerName}" : m.UserName;
+                                if (group != last)
+                                {
+                                    last = group;
+                                    <tr class="total"><th scope="rowgroup" colspan="9">@group</th></tr>
+                                }
+                                <tr>
+                                    <td class="nowrap">@m.WhenLocal.ToString("HH:mm:ss")</td>
+                                    <td>@m.UserName</td>
+                                    <td>@m.BorrowerName <span class="hint">@m.AccountNumber</span></td>
+                                    <td><a href="loans/@m.LoanId">@m.LoanNumber</a></td>
+                                    <td>@UserActivityReportService.TypeName(m.TransactionType)@(m.Source is { } s && s != "" ? $" ({UserActivityReportService.SourceName(s)})" : "")</td>
+                                    <td class="nowrap">@m.EffectiveDate.ToString("yyyy-MM-dd")</td>
+                                    <td class="num">@UserActivityReportService.Money(m.Principal)</td>
+                                    <td class="num">@UserActivityReportService.Money(m.Interest)</td>
+                                    <td class="num">@UserActivityReportService.Money(m.LateFees)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+                else
+                {
+                    <table class="grid">
+                        <thead>
+                            <tr>
+                                <th scope="col">Time</th><th scope="col">User</th><th scope="col">Borrower</th><th scope="col">Record</th>
+                                <th scope="col">Action</th><th scope="col">What changed</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @{ string? lastGroup = null; }
+                            @foreach (var c in r.Changes.Take(MaxOnScreen))
+                            {
+                                var group = r.Sort switch
+                                {
+                                    ActivitySort.Borrower => c.AccountNumber is null ? "No borrower" : $"{c.BorrowerName} · {c.AccountNumber}",
+                                    ActivitySort.Record => c.Kind,
+                                    _ => c.UserName,
+                                };
+                                if (group != lastGroup)
+                                {
+                                    lastGroup = group;
+                                    <tr class="total"><th scope="rowgroup" colspan="6">@group</th></tr>
+                                }
+                                <tr>
+                                    <td class="nowrap">@c.WhenLocal.ToString("HH:mm:ss")</td>
+                                    <td>@c.UserName</td>
+                                    <td>
+                                        @if (c.AccountNumber is not null)
+                                        {
+                                            @c.BorrowerName <span class="hint">@c.AccountNumber</span>
+                                        }
+                                        @if (c.LoanNumber is not null)
+                                        {
+                                            <div><a href="loans/@c.LoanId">Loan @c.LoanNumber</a></div>
+                                        }
+                                    </td>
+                                    <td>@c.Kind <span class="hint">@c.Subject</span></td>
+                                    <td>@UserActivityReportService.ActionName(c.Action)</td>
+                                    <td>
+                                        @if (c.Action == Sls.Domain.AuditActions.Update && c.Fields.Count <= 6)
+                                        {
+                                            @foreach (var f in c.Fields)
+                                            {
+                                                <div>@f.Field: <span class="hint">@Show(f.OldValue)</span> → @Show(f.NewValue)</div>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <details>
+                                                <summary>@c.Fields.Count field@(c.Fields.Count == 1 ? "" : "s")</summary>
+                                                @foreach (var f in c.Fields)
+                                                {
+                                                    <div>@f.Field: @(c.Action == Sls.Domain.AuditActions.Update ? $"{Show(f.OldValue)} → {Show(f.NewValue)}" : Show(f.NewValue ?? f.OldValue))</div>
+                                                }
+                                            </details>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            }
+        </section>
+    }
+}
+
+@code {
+    private const int MaxOnScreen = 300;
+
+    [Parameter] public string KindSlug { get; set; } = "";
+
+    private bool _loaded, _canView;
+    private string? _error;
+    private ActivityReportKind? _kind;
+    private string _title = "Reports";
+    private DateOnly? _day;
+    private ActivitySort _sort = ActivitySort.User;
+    private UserActivityReport? _report;
+    private string? _shownSlug;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_shownSlug == KindSlug) return;
+        _shownSlug = KindSlug;
+        _report = null;
+        _error = null;
+        _kind = UserActivityReportService.KindFromSlug(KindSlug);
+        _title = _kind is { } k ? UserActivityReportService.Title(k) : "Reports";
+        _sort = ActivitySort.User;
+        _canView = _kind is { } kind && await Reports.CanViewAsync(kind);
+        if (_canView) _day = await Reports.LatestDayAsync();
+        _loaded = true;
+    }
+
+    private static string Describe(ActivityReportKind kind) => kind switch
+    {
+        ActivityReportKind.Financial => "Every change staff or an API key made to a loan's principal, interest or late fees: payments, reversals, recalculations and waived fees.",
+        ActivityReportKind.Demographic => "Changes to a person, their email, addresses and phones. Notes aren't included.",
+        ActivityReportKind.Other => "Everything else changed on loans and their paperwork, such as payment terms. Notes aren't included.",
+        ActivityReportKind.Control => "Lenders, loan programs and late schedules, variable rates, settings, the email server, templates, bill messages, payment codes and billing groups.",
+        _ => "Users, field permissions, permission templates and API keys.",
+    };
+
+    private async Task ShowAsync()
+    {
+        _error = null;
+        _report = null;
+        if (_day is not { } day)
+        {
+            _error = "Choose a business day.";
+            return;
+        }
+        _report = await Reports.GetAsync(_kind!.Value, day, _sort);
+    }
+
+    private Task PdfAsync() => SaveAsync(".pdf", "application/pdf", UserActivityPdf.Build(_report!, Business.ZoneId, Business.Now));
+
+    private Task CsvAsync() => SaveAsync(".csv", "text/csv", UserActivityReportService.Csv(_report!));
+
+    private async Task SaveAsync(string extension, string contentType, byte[] content)
+    {
+        var r = _report!;
+        var fileName = $"{UserActivityReportService.Slug(r.Kind)}-updates-{r.Day:yyyy-MM-dd}{extension}";
+        using var stream = new DotNetStreamReference(new MemoryStream(content));
+        await JS.InvokeVoidAsync("slsDownload", fileName, contentType, stream);
+    }
+
+    private static string Show(string? value) => string.IsNullOrEmpty(value) ? "(empty)" : value;
+
+    private RenderFragment Line(ActivityUserLine u, bool total) =>
+        @<tr class="@(total ? "total" : null)">
+            <th scope="row">@u.UserName</th>
+            <td class="num">@u.Changes</td>
+            @if (_report!.Kind is not (ActivityReportKind.Control or ActivityReportKind.Security))
+            {
+                <td class="num">@u.Borrowers</td>
+            }
+            @if (_report.Kind == ActivityReportKind.Financial)
+            {
+                <td class="num">@UserActivityReportService.Money(u.Principal)</td>
+                <td class="num">@UserActivityReportService.Money(u.Interest)</td>
+                <td class="num">@UserActivityReportService.Money(u.LateFees)</td>
+            }
+        </tr>;
+}

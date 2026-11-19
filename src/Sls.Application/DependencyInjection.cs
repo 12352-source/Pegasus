@@ -55,6 +55,8 @@ public static class DependencyInjection
         services.AddScoped<Reporting.CashNonCashReportService>();
         services.AddScoped<Reporting.BillsMadeReportService>();
         services.AddScoped<Reporting.DisclosuresMadeReportService>();
+        services.AddScoped<Reporting.UserActivityReportService>();
+        services.AddScoped<Reporting.DelinquentLoansReportService>();
         services.AddScoped<Scra.ScraCheckService>();
         services.AddScoped<Mail.EmailServerService>();
         services.AddScoped<Mail.EmailTemplateService>();

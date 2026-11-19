@@ -1,0 +1,190 @@
+@page "/reports/delinquent-loans"
+@using Sls.Application.Reporting
+@using Sls.Application.Servicing
+@inject DelinquentLoansReportService Reports
+@inject BusinessClock Business
+@inject IJSRuntime JS
+
+<PageTitle>Delinquent loans · Pegasus</PageTitle>
+
+<div class="page-head"><h1>Delinquent loans</h1><PageHelp Guide="delinquent-loans" /></div>
+
+@if (!_loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!_canView)
+{
+    <p class="notice">You don't have access to the delinquent loans report. Ask an administrator if you need it.</p>
+}
+else
+{
+    <Feedback Error="@_error" />
+    <section class="panel">
+        <form class="toolbar" @onsubmit="ShowAsync" @onsubmit:preventDefault>
+            <label>Lender
+                <select @bind="_lender">
+                    <option value="">All lenders</option>
+                    @foreach (var lender in _lenders)
+                    {
+                        <option value="@lender.LenderId">@lender.LenderCode — @lender.LenderName</option>
+                    }
+                </select>
+            </label>
+            <label>Loan type
+                <select @bind="_loanType">
+                    <option value="">All loan types</option>
+                    @foreach (var type in _types.Where(t => _lender == "" || t.LenderId.ToString() == _lender))
+                    {
+                        <option value="@type.LoanTypeCode">@type.LoanTypeCode — @type.LoanProgramName</option>
+                    }
+                </select>
+            </label>
+            <label>Days late, at least <input type="number" min="1" max="9999" @bind="_minDays" style="width:5rem" /></label>
+            <label>Sort
+                <select @bind="_order">
+                    <option value="most">Most late first</option>
+                    <option value="least">Least late first</option>
+                </select>
+            </label>
+            <button type="submit" class="primary">Show report</button>
+        </form>
+        <p class="hint">Active loans that are past due now, by the days past due the nightly delinquency job keeps. It shows today's picture, not a past day.</p>
+    </section>
+
+    @if (_report is { } r)
+    {
+        <section class="panel wide">
+            <h2>Delinquent loans <span class="hint">· @r.AsOfLocal.ToString("yyyy-MM-dd HH:mm") @Business.ZoneId · @r.Loans.Count loan@(r.Loans.Count == 1 ? "" : "s")</span></h2>
+            <div class="toolbar">
+                <button type="button" @onclick="PdfAsync">Download PDF</button>
+                <button type="button" @onclick="CsvAsync" disabled="@(r.Loans.Count == 0)">Download CSV</button>
+            </div>
+
+            @if (r.Loans.Count == 0)
+            {
+                <p class="notice">No loans are past due.</p>
+            }
+            else
+            {
+                <h3>Aging summary <span class="hint">· loans and amount past due</span></h3>
+                <table class="grid">
+                    <thead>
+                        <tr>
+                            <th scope="col">Lender</th>
+                            @foreach (var name in DelinquentLoansReportService.BucketNames) { <th scope="col" class="num">@name</th> }
+                            <th scope="col" class="num">Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var line in r.Aging) { @Aging(line, false) }
+                        @Aging(r.AgingTotal, true)
+                    </tbody>
+                </table>
+
+                @if (r.Loans.Count > MaxOnScreen)
+                {
+                    <p class="notice">Showing the first @MaxOnScreen of @r.Loans.Count. The PDF and CSV have all of them.</p>
+                }
+                <h3>Loans</h3>
+                <table class="grid">
+                    <thead>
+                        <tr>
+                            <th scope="col" class="num">Days</th><th scope="col">Borrower</th><th scope="col">Loan</th><th scope="col">Loan type</th>
+                            <th scope="col" class="num">Past due</th><th scope="col" class="num">Late fees</th><th scope="col" class="num">Principal</th>
+                            <th scope="col" class="num">Payment</th><th scope="col">Next due</th><th scope="col">Method</th><th scope="col">Last paid</th><th scope="col">Last contact</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var l in r.Loans.Take(MaxOnScreen))
+                        {
+                            <tr>
+                                <td class="num">@l.DaysPastDue</td>
+                                <td>@l.BorrowerName <span class="hint">@l.AccountNumber</span></td>
+                                <td><a href="loans/@l.LoanId">@l.LoanNumber</a> <span class="hint">@l.LenderCode</span></td>
+                                <td>@l.LoanTypeCode <span class="hint">@l.LoanTypeName</span></td>
+                                <td class="num">@Money(l.AmountPastDue)</td>
+                                <td class="num">@Money(l.LateFeesOwed)</td>
+                                <td class="num">@Money(l.PrincipalBalance)</td>
+                                <td class="num">@(l.ScheduledPayment is { } s ? Money(s) : "")</td>
+                                <td class="nowrap">@l.NextPaymentDueDate.ToString("yyyy-MM-dd")</td>
+                                <td>@DelinquentLoansReportService.MethodName(l.PaymentMethod)</td>
+                                <td class="nowrap">@(l.DateLastPaid is { } p ? p.ToString("yyyy-MM-dd") : "")</td>
+                                <td>@DelinquentLoansReportService.ContactText(l)
+                                    @if (l.PendingActions > 0)
+                                    {
+                                        <span class="hint">· @l.PendingActions waiting</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </section>
+    }
+}
+
+@code {
+    private const int MaxOnScreen = 200;
+
+    private bool _loaded, _canView;
+    private string? _error;
+    private List<LenderChoice> _lenders = [];
+    private List<LoanTypeChoice> _types = [];
+    private string _lender = "", _loanType = "";
+    private int _minDays = 1;
+    private string _order = "most";
+    private DelinquentLoansReport? _report;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canView = await Reports.CanViewAsync();
+        if (_canView)
+        {
+            _lenders = await Reports.LendersAsync();
+            _types = await Reports.LoanTypesAsync();
+            _report = await Reports.GetAsync(null, null, 1);
+        }
+        _loaded = true;
+    }
+
+    private async Task ShowAsync()
+    {
+        _error = null;
+        _report = null;
+        if (_minDays < 1)
+        {
+            _error = "Days late must be 1 or more.";
+            return;
+        }
+        // A loan type that belongs to another lender can't match the lender chosen.
+        var type = _types.FirstOrDefault(t => t.LoanTypeCode == _loanType);
+        if (type is not null && _lender != "" && type.LenderId.ToString() != _lender) _loanType = "";
+        _report = await Reports.GetAsync(int.TryParse(_lender, out var id) ? id : null, _loanType == "" ? null : _loanType, _minDays, _order == "most");
+    }
+
+    private Task PdfAsync() => SaveAsync(".pdf", "application/pdf", DelinquentLoansPdf.Build(_report!, Business.ZoneId, Business.Now));
+
+    private Task CsvAsync() => SaveAsync(".csv", "text/csv", DelinquentLoansReportService.Csv(_report!));
+
+    private async Task SaveAsync(string extension, string contentType, byte[] content)
+    {
+        using var stream = new DotNetStreamReference(new MemoryStream(content));
+        await JS.InvokeVoidAsync("slsDownload", $"delinquent-loans-{_report!.AsOfLocal:yyyy-MM-dd}{extension}", contentType, stream);
+    }
+
+    private static RenderFragment Aging(AgingLine line, bool total) =>
+        @<tr class="@(total ? "total" : null)">
+            <th scope="row">@(total ? "Total" : $"{line.LenderCode} — {line.LenderName}")</th>
+            @foreach (var b in line.Buckets)
+            {
+                <td class="num">@Bucket(b)</td>
+            }
+            <td class="num">@Bucket(line.Total)</td>
+        </tr>;
+
+    private static string Bucket(AgingBucket b) => b.Loans == 0 ? "–" : $"{b.Loans} · {Money(b.AmountPastDue)}";
+
+    private static string Money(decimal value) => value.ToString("#,##0.00");
+}

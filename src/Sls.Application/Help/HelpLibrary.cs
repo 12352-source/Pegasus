@@ -50,11 +50,13 @@ public sealed class HelpLibrary(IFileProvider files)
         new("cash-non-cash", "Cash / Non-Cash Report", "Reports"),
         new("bills-made", "Bills Made Report", "Reports"),
         new("disclosures-made", "Disclosures Made Report", "Reports"),
+        new("delinquent-loans", "Delinquent Loans Report", "Reports"),
+        new("user-activity", "User Activity Reports", "Reports"),
         new("users", "Users", "Administration"),
         new("permission-templates", "Permission Templates", "Administration"),
         new("settings", "Settings", "Administration"),
-        new("api-clients", "API Clients", "Administration"),
         new("email-server", "Email Server Settings", "Administration"),
+        new("api-clients", "API Clients", "Administration"),
     ];
 
     /// <summary>Where the website serves the pictures from (wwwroot/help/images).</summary>

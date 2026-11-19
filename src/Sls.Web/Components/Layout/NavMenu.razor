@@ -1,3 +1,4 @@
+@using Sls.Application.Reporting
 @implements IDisposable
 @inject IFieldPermissionService Permissions
 @inject NavigationManager Navigation
@@ -57,7 +58,14 @@
             ("Cash / non-cash", Page(FieldCatalog.CashNonCashPage), "reports/cash-non-cash"),
             ("Bills made", Page(FieldCatalog.BillingStatementsPage), "reports/bills-made"),
             ("Disclosures made", Page(FieldCatalog.RepaymentDisclosuresPage), "reports/disclosures-made"),
-            ("Deferred loans", Page("Loans"), "reports/deferred-loans"),
+            ("Delinquent loans", Page("Delinquency Actions"), "reports/delinquent-loans"),
+            ("Deferred loans", p => p.CanView(nameof(LoanDeferment), nameof(LoanDeferment.ExpectedEndDate)), "reports/deferred-loans"),
+            // R-62 – R-66: each is shown to whoever can see the page it covers (docs/09-reports.md); the security one only to administrators.
+            Activity(ActivityReportKind.Financial),
+            Activity(ActivityReportKind.Demographic),
+            Activity(ActivityReportKind.Other),
+            Activity(ActivityReportKind.Control),
+            Activity(ActivityReportKind.Security),
         ]),
         new("Controls",
         [
@@ -80,6 +88,9 @@
         ("Email server", "email-server"),
         ("API clients", "api-clients"),
     ];
+
+    private static (string Title, Func<PermissionSet, bool> Visible, string Href) Activity(ActivityReportKind kind) =>
+        (UserActivityReportService.Title(kind), p => UserActivityReportService.CanView(p, kind), "reports/activity/" + UserActivityReportService.Slug(kind));
 
     private RenderFragment GroupView(string name, List<(string Title, string Href)> items) => builder =>
     {

@@ -174,6 +174,126 @@ own. Disclosures the run **couldn't** make (for example a lender without a discl
 the letters job when it runs, but aren't saved, so they aren't on this report; their loans stay waiting and the
 next run tries again.
 
+## Daily user activity reports ✅ (asked for 2026-11-12, R-62 – R-66)
+
+Five reports that answer "what did people change on this day?", each for one **business day** (the same day and
+cutoff as cash/non-cash, see above; choosing today shows the day so far). They are built from the audit log
+(see 02, "AuditLog") and, for money, from the transaction journal, so they can't disagree with the record.
+
+**Who is listed.** Staff who signed in to the website, and each **API key** (shown as `API: <key name>`). Changes
+made by the SYSTEM user (the nightly interest, late fee and letter jobs, and loan loads) are **left out**: the
+cash/non-cash report covers those. Revealing a masked value (SSN and so on) isn't an update, so it isn't listed.
+
+**Layout (all five).**
+1. **Sort:** by **user** (default: each person's changes in time order) or by **borrower** (each borrower's
+   changes together, then time). The *Control* and *Security* reports sort by user or by **kind of record**
+   instead, because most of their changes aren't about a borrower.
+2. **Summary:** for each user, the number of changes, and (for the loan and person reports) the number of
+   borrowers touched. A grand total.
+3. **Detail:** one entry per changed record: the time (business time zone), the user, the borrower (account number
+   and name) and loan number where there is one, what kind of record, whether it was **added**, **changed** or
+   **deleted**, and each field's old and new value. Several fields changed in the same save appear together.
+4. Downloads: **PDF** of the whole report, and **CSV** with one row per changed field (one per journal row for
+   the financial report).
+
+Values the audit log keeps as `***` (SSN, driver license, bank account numbers, the mail password, the API key's
+fingerprint) stay `***` here. Nothing masked is shown.
+
+### 1. Financial updates
+
+Every change a **person or an API key** made to a loan's **principal, interest or late fee balance**, from the
+transaction journal (`LoanTransaction`, see 02): payments posted, payments reversed, the recalculations a
+backdated payment or reversal causes, late fees waived and (later) balance adjustments. A loan's balances can't
+be edited directly (Q-59), so this is the complete list.
+
+Each line: time, user, borrower, loan number, transaction type, source (ACH, check, other) for payments,
+**effective date** (a backdated payment shows the earlier date), and the change to principal, interest and late
+fees. Totals for each user and for the day. Interest the nightly job accrued and late fees it charged are SYSTEM
+changes, so they're not here.
+
+Permission: whoever can see the **Payments** page.
+
+### 2. Demographic updates
+
+Changes to a **person**: name, date of birth, email, driver license state, identity theft claim fields, and their
+**addresses** and **phones**. Adds, changes and deletes. An email change shows the old and new address. Changes the
+API makes to a borrower's email, address or phone (Q-101) are here under the key's name. Person **notes** are not
+included.
+
+Permission: whoever can see the **People** page.
+
+### 3. Other updates
+
+Everything a user or API key changed on a **loan or its paperwork** that isn't money, a demographic or a control
+record: payment terms (added, changed or removed, including the payment amount and due dates), loan status, the
+borrower and cosigner on a loan, a loan's ACH choice and bank routing number, a loan's billing group, call outcomes,
+marking bills, letters and disclosures printed or mailed, marking cash/non-cash advices reviewed, SCRA checks. The
+payment and balance fields the system itself keeps (for example a loan's principal balance and next payment due
+date, changed by payments) aren't repeated here: the financial report has them.
+
+**Left out:** person notes, and the **Notes** text on a delinquency action (a note is only commentary). Everything
+on the other four reports.
+
+Permission: whoever can see the **Loans** page.
+
+### 4. Control record updates
+
+The setup data that other work depends on, added, changed or deleted: **lenders**, **loan programs** and their late
+schedule steps, **variable rate** schedules and entries, **system settings**, the **email server** settings, **bill
+and letter templates**, **bill messages**, **payment codes** and **billing groups**. The records are named (for
+example "Loan program SCH1 › Late fee value") so the report reads without looking anything up.
+
+Permission: an **administrator**, or anyone who can see at least one of the setup pages. Each person sees only the
+kinds of record whose own page they can see (Lenders, Loan Programs, Variable Rates, Payment Codes, Bill Messages,
+Correspondence Templates, Billing Groups); **system settings** and the **email server** are shown to administrators
+only, as they are on the website.
+
+### 5. Security changes
+
+Changes to **who can do what**: users added, switched off, made administrator; each change to a user's **field
+permissions** (who, which page and field, old access → new access, including a whole **template applied**); permission
+**templates** and their fields; and **API keys**: added, switched on or off, the four access switches, the agency
+code. A key's secret is never stored, so it never appears (its fingerprint is shown as `***`); the report shows the
+key's name and first characters.
+
+Permission: **administrators only**, like the Users page.
+
+### Assumed, confirm (2026-11-12)
+
+- These reports use the permission of the page they cover (as Bills made does) rather than a permission of their
+  own. Anyone who can see People can therefore see which staff changed which person. Say if you'd rather have a
+  separate permission for each.
+- A business day for the audit-based reports is the cash/non-cash day (cutoff in `BusinessDayCutoff`).
+- Deletes are included on every report, flagged as deleted.
+
+## Delinquent loans ✅ (asked for 2026-11-12, R-67)
+
+Every loan that is **past due today**, most late first. It reads each loan's `DaysPastDue`, kept by the nightly
+delinquency job (Phase 7), so it stays empty until that job runs. A loan the job treats as current (for example
+under the program's minimum past due amount, Q-111) isn't on it. It is today's picture: it can't be run for a past
+day.
+
+1. **Filters:** lender (or all), loan type, and **at least N days late** (default 1). Active loans only.
+2. **Sort:** by **days past due**, most late first (default) or least late first; ties by amount past due, then
+   borrower. The screen lists the first 200 loans; the PDF and CSV list every one.
+3. **Aging summary:** for each lender, the number of loans, amount past due and principal in each bucket:
+   1–29, 30–59, 60–89, 90–119 and 120+ days. Then a total.
+4. **Loans:** for each, the **borrower** (name and account number), **loan number**, lender, **loan type**
+   (code and name), **days past due**, **date of first delinquency**, **amount past due**, late fees owed
+   (assessed − paid), **principal balance**, **payment info** (scheduled payment, next payment due date, payment
+   method, date last paid), and the **last delinquency contact**.
+5. **Last delinquency contact:** the most recent late-schedule action on the loan staff or the system **completed**
+   (status `DONE`; see 02, "LoanDelinquencyAction"): its date, what it was (call, email, letter) and its
+   outcome (for example `CONTACTED`, `LEFT_MSG`, `SENT`). A late fee isn't a contact. "None yet" if there isn't one.
+   It also shows how many actions are still waiting (`PENDING`).
+6. Downloads: **PDF** and **CSV** with one row per loan.
+
+Permission: whoever can see the **Delinquency Actions** page. Names and account numbers are shown; nothing masked
+is on it.
+
+*Assumed, confirm (2026-11-12):* "last delinquency contact" means any completed call, email or letter, whether or
+not the borrower was reached. *Date of first delinquency* is whatever the loan holds; how it is set is still Q-114.
+
 ## ACH debits extracted (planned: built with the ACH file, Q-72, Q-75)
 
 The ACH debit file isn't built yet. When it is, it gets a report for each day's files, one per lender:
@@ -198,5 +318,4 @@ All are queries over the journal and snapshots, so they come cheaply once cash/n
 - Reversals and ACH returns register, with return codes
 - Interest accrual summary: by lender and program, daily and month to date
 - Portfolio trial balance as of any business day, by lender
-- Delinquency aging: 30 / 60 / 90 / 120+ days
 - Loan load summary, from the batch log
