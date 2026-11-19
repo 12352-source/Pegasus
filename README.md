@@ -422,6 +422,20 @@ and creates four Task Scheduler tasks under **Pegasus**, run as SYSTEM:
 - Running a job from your PC as well is safe: interest is never charged twice and each business day is
   checked once.
 
+**The same jobs against the Dev database.** `publish-jobs.ps1` makes one zip for both. On helmsdev02, as an administrator, from the
+unzipped folder:
+
+```powershell
+.\install-jobs.ps1 -Target Dev                                           # the UAT jobs are left alone
+Start-ScheduledTask -TaskPath '\Pegasus Dev\' -TaskName 'Interest accrual'   # run one now
+```
+
+It installs a second set: programs, logs and print folders in `C:\Services\SlsDevJobs`, the same six tasks (same times) under **Pegasus Dev** in
+Task Scheduler, and read/write for SYSTEM on `ScholarshipLoanServicing_Dev` only (`dev-jobs-login.sql`). The jobs get the Dev connection string
+and print folders from environment variables that `run-job.ps1 -Target Dev` sets, so the programs are identical to the UAT ones. The two sets share
+no files, tasks or database; reinstall Dev as often as you like. After a Dev migration that changes a job, publish and install again.
+The Dev database has no mail server set up (Email Server page), so the late and repayment emails are only reported, not sent, until you add one.
+
 **Sharing from your own PC instead** needs a firewall rule, which only an administrator of your PC can add.
 If one is added (TCP 7238, domain network), `dotnet run --project src/Sls.Web --launch-profile https-network`
 shares it at `https://rmt-540829l:7238` while it's running.
@@ -463,7 +477,7 @@ the same `Security:SsnHmacKey`, so the same certificate and secrets work for bot
 
 | | Database | Used by | Changes when |
 |---|---|---|---|
-| **Dev** | `ScholarshipLoanServicing_Dev` | your PC: `dotnet run`, `dotnet ef`, the API, CommonLineLoader (default) | any time |
+| **Dev** | `ScholarshipLoanServicing_Dev` | your PC: `dotnet run`, `dotnet ef`, the API, CommonLineLoader (default); the `SlsDevSite` service and the `Pegasus Dev` scheduled jobs on helmsdev02 | any time |
 | **UAT** | `ScholarshipLoanServicing` | the `SlsTestSite` service and scheduled jobs (`Test` settings) | when you promote a release |
 
 **Develop** against Dev as before: `dotnet ef database update` and every command above use it, because the

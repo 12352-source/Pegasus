@@ -18,7 +18,7 @@ foreach ($job in 'Accrual', 'Delinquency', 'Deferment', 'EndOfDay', 'Billing', '
     & dotnet publish (Join-Path $repo "src\Jobs\Sls.Jobs.$job") -c Release -r win-x64 --self-contained -o (Join-Path $out $job)
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish of $job failed." }
 }
-Copy-Item (Join-Path $PSScriptRoot 'install-jobs.ps1'), (Join-Path $PSScriptRoot 'run-job.ps1'), (Join-Path $PSScriptRoot 'jobs-login.sql') $out
+Copy-Item (Join-Path $PSScriptRoot 'install-jobs.ps1'), (Join-Path $PSScriptRoot 'run-job.ps1'), (Join-Path $PSScriptRoot 'jobs-login.sql'), (Join-Path $PSScriptRoot 'dev-jobs-login.sql') $out
 $commit = (& git -C $repo log -1 --format='%h %s' 2>$null)
 $changes = if (& git -C $repo status --porcelain 2>$null) { ' (plus changes not yet committed)' } else { '' }
 "Built $(Get-Date -Format 'yyyy-MM-dd HH:mm') from commit $commit$changes" | Set-Content (Join-Path $out 'build-info.txt')

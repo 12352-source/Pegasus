@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
     Run on helmsdev02, as an administrator, from the unzipped sls-jobs folder: installs or updates the scheduled
-    jobs (README, "Scheduled jobs on helmsdev02").
+    jobs (README, "Scheduled jobs on helmsdev02"). `-Target Dev` installs a separate set against the Dev database instead (README, "Dev and UAT databases").
 
 .DESCRIPTION
     What it does (safe to run again; each run replaces the programs and the schedule):
@@ -12,20 +12,32 @@
           Monthly bills           every night at 01:00: makes the bills due today (Q-97) into C:\Services\SlsJobs\print\bills
           Repayment disclosures   every night at 01:30: makes the waiting disclosures (Q-89) into C:\Services\SlsJobs\print\letters
           End of day         every 15 minutes: checks a business day once it has ended (cash/non-cash)
-    The jobs use the local database (appsettings.Test.json). To run one now, use Task Scheduler's Run, or:
+    The jobs use the UAT database (appsettings.Test.json). To run one now, use Task Scheduler's Run, or:
         Start-ScheduledTask -TaskPath \Pegasus\ -TaskName 'Interest accrual'
+
+    With -Target Dev the same programs are installed a second time against the DEV database: files in C:\Services\SlsDevJobs
+    (print folders and logs under it), tasks under \Pegasus Dev\, database access from dev-jobs-login.sql
+    (ScholarshipLoanServicing_Dev). The two sets share no files, tasks or database, so Dev can be reinstalled freely:
+        .\install-jobs.ps1 -Target Dev
+        Start-ScheduledTask -TaskPath '\Pegasus Dev\' -TaskName 'Interest accrual'
 #>
 #Requires -RunAsAdministrator
+param(
+    # Test = the UAT jobs (C:\Services\SlsJobs, \Pegasus\). Dev = a second set against the Dev database (C:\Services\SlsDevJobs, \Pegasus Dev\).
+    [ValidateSet('Test', 'Dev')][string]$Target = 'Test'
+)
 $ErrorActionPreference = 'Stop'
-$installPath = 'C:\Services\SlsJobs'
-$taskPath = '\Pegasus\'
+$isDev = $Target -eq 'Dev'
+$installPath = if ($isDev) { 'C:\Services\SlsDevJobs' } else { 'C:\Services\SlsJobs' }
+$taskPath = if ($isDev) { '\Pegasus Dev\' } else { '\Pegasus\' }
+$loginScript = if ($isDev) { 'dev-jobs-login.sql' } else { 'jobs-login.sql' }
 if (-not (Test-Path (Join-Path $PSScriptRoot 'Accrual\Sls.Jobs.Accrual.exe'))) { throw 'Run this from the unzipped sls-jobs folder (no Accrual\Sls.Jobs.Accrual.exe next to it).' }
 $buildInfo = Join-Path $PSScriptRoot 'build-info.txt'
 Write-Host "Installing from $PSScriptRoot"
 Write-Host "  $(if (Test-Path $buildInfo) { Get-Content $buildInfo } else { 'a package with no build label' })"
 
 # 1. Copy the programs, keeping the logs. A job that's running right now is waited for.
-foreach ($name in 'Interest accrual', 'End of day', 'Monthly bills', 'Repayment disclosures') {
+foreach ($name in 'Interest accrual', 'Delinquency', 'Deferments', 'End of day', 'Monthly bills', 'Repayment disclosures') {
     $task = Get-ScheduledTask -TaskPath $taskPath -TaskName $name -ErrorAction SilentlyContinue
     if ($task) {
         $task | Disable-ScheduledTask | Out-Null
@@ -42,17 +54,17 @@ Write-Host "Copied the jobs to $installPath."
 
 # 2. Database access for SYSTEM.
 if (Get-Command sqlcmd -ErrorAction SilentlyContinue) {
-    & sqlcmd -S localhost -E -I -b -i (Join-Path $PSScriptRoot 'jobs-login.sql') | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'Setting up database access failed. Run jobs-login.sql in SQL Server Management Studio as a SQL administrator, then run this again.' }
-    Write-Host 'Gave SYSTEM read/write on the database.'
+    & sqlcmd -S localhost -E -I -b -i (Join-Path $PSScriptRoot $loginScript) | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Setting up database access failed. Run $loginScript in SQL Server Management Studio as a SQL administrator, then run this again." }
+    Write-Host "Gave SYSTEM read/write on the $Target database."
 } else {
-    Write-Warning "sqlcmd isn't installed here. Run jobs-login.sql in SQL Server Management Studio once, as a SQL administrator."
+    Write-Warning "sqlcmd isn't installed here. Run $loginScript in SQL Server Management Studio once, as a SQL administrator."
 }
 
 # 3. The schedule.
 function Register-Job([string]$name, [string]$job, $trigger, [string]$description) {
     $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
-        -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$installPath\run-job.ps1`" -Job $job" -WorkingDirectory $installPath
+        -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$installPath\run-job.ps1`" -Job $job -Target $Target" -WorkingDirectory $installPath
     $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 2) -StartWhenAvailable
     $principal = New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\SYSTEM' -LogonType ServiceAccount -RunLevel Highest
     Register-ScheduledTask -TaskPath $taskPath -TaskName $name -Action $action -Trigger $trigger -Settings $settings `
@@ -70,10 +82,10 @@ Register-Job 'Deferments' 'Deferment' (New-ScheduledTaskTrigger -Daily -At '00:5
     'Pegasus: for deferred loans, makes the pending repayment terms ahead of the end of the deferment and starts repayment the day after it ends, after the interest run and before the repayment disclosures. Safe to run again.'
 
 Register-Job 'Monthly bills' 'Billing' (New-ScheduledTaskTrigger -Daily -At '01:00') `
-    'Pegasus: makes the monthly bills due today, after the interest run, into C:\Services\SlsJobs\print\bills. Safe to run again.'
+    "Pegasus ($Target): makes the monthly bills due today, after the interest run, into $installPath\print\bills. Safe to run again."
 
 Register-Job 'Repayment disclosures' 'Letters' (New-ScheduledTaskTrigger -Daily -At '01:30') `
-    'Pegasus: makes the Loan Repayment Disclosures waiting (new loans, changed terms, staff requests), after the interest run, into C:\Services\SlsJobs\print\letters. Safe to run again.'
+    "Pegasus ($Target): makes the Loan Repayment Disclosures waiting (new loans, changed terms, staff requests), after the interest run, into $installPath\print\letters. Safe to run again."
 
 # Every 15 minutes, all day: a daily trigger that repeats (works on Windows Server 2016's PowerShell 5.1).
 $every15 = New-ScheduledTaskTrigger -Daily -At '00:05'
