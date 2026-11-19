@@ -81,11 +81,14 @@ public static class BillTypes
     public static readonly string[] All = [Ach, Paper];
 }
 
-/// <summary>A monthly bill's place in printing (Q-97). HELD: kept but not put in the print folder (no usable address).</summary>
+/// <summary>
+/// A monthly bill's place in printing (Q-97). HELD: kept but not put in the print folder (no usable address). CANCELLED: the loan was deferred
+/// for that due date (Q-135 d), so the bill (and its ACH debit) is void; kept for the record.
+/// </summary>
 public static class BillPrintStatuses
 {
-    public const string Ready = "READY", Printed = "PRINTED", Mailed = "MAILED", Held = "HELD", Replaced = "REPLACED";
-    public static readonly string[] All = [Ready, Printed, Mailed, Held, Replaced];
+    public const string Ready = "READY", Printed = "PRINTED", Mailed = "MAILED", Held = "HELD", Replaced = "REPLACED", Cancelled = "CANCELLED";
+    public static readonly string[] All = [Ready, Printed, Mailed, Held, Replaced, Cancelled];
 }
 
 /// <summary>Field permission levels: N none, I inquiry (view only), U update.</summary>

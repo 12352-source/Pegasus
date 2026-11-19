@@ -144,8 +144,8 @@ public class BillingService(
             throw new ValidationException("Choose ready, printed or mailed.");
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var bill = await db.BillingStatements.SingleOrDefaultAsync(b => b.BillingStatementId == statementId, ct) ?? throw new ValidationException("This bill isn't on file.");
-        if (bill.PrintStatus is BillPrintStatuses.Held or BillPrintStatuses.Replaced)
-            throw new ValidationException($"This bill is {bill.PrintStatus.ToLowerInvariant()}. {(bill.PrintStatus == BillPrintStatuses.Held ? "Fix the borrower's address, then re-make it." : "Use the bill that replaced it.")}");
+        if (bill.PrintStatus is BillPrintStatuses.Held or BillPrintStatuses.Replaced or BillPrintStatuses.Cancelled)
+            throw new ValidationException($"This bill is {bill.PrintStatus.ToLowerInvariant()}. {(bill.PrintStatus == BillPrintStatuses.Held ? "Fix the borrower's address, then re-make it." : bill.PrintStatus == BillPrintStatuses.Cancelled ? "The loan was deferred for this due date." : "Use the bill that replaced it.")}");
         db.Entry(bill).Property(b => b.RowVersion).OriginalValue = rowVersion;
         bill.PrintStatus = status;
         await EntityEditing.SaveAsync(db, ct); // the guard checks Update on the print status
@@ -164,6 +164,7 @@ public class BillingService(
         var old = await db.BillingStatements.Include(b => b.Loans).SingleOrDefaultAsync(b => b.BillingStatementId == statementId, ct)
             ?? throw new ValidationException("This bill isn't on file.");
         if (old.PrintStatus == BillPrintStatuses.Replaced) throw new ValidationException("This bill has already been replaced. Re-make the newer one.");
+        if (old.PrintStatus == BillPrintStatuses.Cancelled) throw new ValidationException("This bill was cancelled because the loan was deferred for this due date.");
         db.Entry(old).Property(b => b.RowVersion).OriginalValue = rowVersion;
 
         // Loans paid off since are still billed again here: the new bill shows them with nothing due.
@@ -218,7 +219,7 @@ public class BillingService(
 
         // The period: the day after this borrower's previous bill for these loans, else the first loan's open date.
         var previous = await db.BillingStatementLoans.AsNoTracking()
-            .Where(r => loanIds.Contains(r.LoanId) && r.BillingStatement.PrintStatus != BillPrintStatuses.Replaced && r.BillingStatement.BilledDate < billedDate)
+            .Where(r => loanIds.Contains(r.LoanId) && r.BillingStatement.PrintStatus != BillPrintStatuses.Replaced && r.BillingStatement.PrintStatus != BillPrintStatuses.Cancelled && r.BillingStatement.BilledDate < billedDate)
             .MaxAsync(r => (DateOnly?)r.BillingStatement.BilledDate, ct);
         bill.PeriodStartDate = previous?.AddDays(1) ?? loans.Min(l => l.LoanOpenDate);
         var payments = await db.Payments.AsNoTracking()

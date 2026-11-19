@@ -29,7 +29,31 @@ public class LateFeeWaiverService(IDbContextFactory<SlsDbContext> dbFactory, IFi
 {
     public const int MaxReasonLength = 200;
 
-    private static readonly FieldKey[] WaiverChanges =
+    /// <summary>
+    /// Waives everything still owed in late fees on a loan (what a deferment granted on a past-due loan can ask for, Q-135 b). Adds the waivers and the journal
+    /// rows to <paramref name="db"/> without saving, so the caller's save is one transaction. Newest fees first (payments went to the oldest). Returns the amount waived.
+    /// The caller checks the permission and allows <see cref="WaiverChanges"/>.
+    /// </summary>
+    internal static decimal WaiveAll(SlsDbContext db, Loan loan, IEnumerable<LoanLateFee> fees, DateOnly today, string reason)
+    {
+        var text = reason.Length > MaxReasonLength ? reason[..MaxReasonLength] : reason;
+        var left = loan.LateFeeAssessed - loan.LateFeePaid - loan.LateFeeWaived;
+        var total = 0m;
+        foreach (var fee in fees.OrderByDescending(f => f.InstallmentDueDate).ThenByDescending(f => f.LoanLateFeeId))
+        {
+            var amount = Math.Min(fee.FeeAmount - fee.WaivedAmount, left);
+            if (amount <= 0) continue;
+            db.LoanLateFeeWaivers.Add(new LoanLateFeeWaiver { LoanLateFeeId = fee.LoanLateFeeId, Amount = amount, Reason = text, WaivedDate = today });
+            fee.WaivedAmount += amount;
+            loan.LateFeeWaived += amount;
+            db.LoanTransactions.Add(Journal(loan.LoanId, -amount, today, fee, $"Waived: {text}"));
+            left -= amount;
+            total += amount;
+        }
+        return total;
+    }
+
+    internal static readonly FieldKey[] WaiverChanges =
     [
         new(nameof(Loan), nameof(Loan.LateFeeWaived)),
         new(nameof(LoanLateFee), nameof(LoanLateFee.WaivedAmount)),

@@ -63,7 +63,7 @@ else
                 <tbody>
                     @foreach (var b in _rows)
                     {
-                        <tr class="@(b.PrintStatus == BillPrintStatuses.Replaced ? "reversed" : null)">
+                        <tr class="@(b.PrintStatus is BillPrintStatuses.Replaced or BillPrintStatuses.Cancelled ? "reversed" : null)">
                             <td>@b.BillingStatementId
                                 @if (b.BillingGroupId is { } groupId)
                                 {
@@ -92,7 +92,7 @@ else
                                     <button type="button" class="small" @onclick="() => MarkAsync(b, b.PrintStatus == BillPrintStatuses.Ready ? BillPrintStatuses.Printed : BillPrintStatuses.Mailed)">
                                         Mark @(b.PrintStatus == BillPrintStatuses.Ready ? "printed" : "mailed")</button>
                                 }
-                                @if (b.PrintStatus != BillPrintStatuses.Replaced && Perms.CanCreate(nameof(BillingStatement)))
+                                @if (b.PrintStatus is not (BillPrintStatuses.Replaced or BillPrintStatuses.Cancelled) && Perms.CanCreate(nameof(BillingStatement)))
                                 {
                                     @if (_confirmRemake == b.BillingStatementId)
                                     {

@@ -17,7 +17,7 @@ namespace Sls.Integration.Tests;
 /// The loan: $10,000 at 5% from 2026-09-15, first payment due 2026-10-15, two payments made, so it is paid through 2026-11-15 and next due 2026-12-15.
 /// </summary>
 [Collection(DatabaseCollection.Name)]
-public class DefermentServiceTests(DatabaseFixture fixture)
+public partial class DefermentServiceTests(DatabaseFixture fixture)
 {
     private const int System = AppUser.SystemUserId;
     private static string NewCode() => Guid.NewGuid().ToString("N")[..10].ToUpperInvariant();
@@ -39,7 +39,7 @@ public class DefermentServiceTests(DatabaseFixture fixture)
 
     private sealed record Setup(string LenderCode, string ProgramCode, string TypeCode, string RestrictedCode, string? EmailTemplate);
 
-    private async Task<Setup> NewProgramAsync(bool loadsDeferred = false, bool withEmail = false)
+    private async Task<Setup> NewProgramAsync(bool loadsDeferred = false, bool withEmail = false, bool billing = false)
     {
         var s = new Setup(NewCode(), NewCode(), NewCode(), NewCode(), withEmail ? "RN" + NewCode()[..8] : null);
         var disclosure = "RD" + NewCode()[..8];
@@ -48,6 +48,9 @@ public class DefermentServiceTests(DatabaseFixture fixture)
         if (s.EmailTemplate is not null)
                 await fixture.AsUser(System, async (sp, _) => { await sp.GetRequiredService<EmailTemplateService>().SaveAsync(s.EmailTemplate, "Repayment notice", "Repayment starts soon, {FirstName}",
                 "Dear {FirstName}, your loan {LoanNumber} (account {AccountNumber}, {RoleCode}) starts repayment. First payment {ScheduledPayment} due {NextPaymentDueDate}.", null); return 0; });
+        var billTemplate = "BILL" + NewCode()[..8];
+        if (billing)
+            await fixture.AsUser(System, async (sp, _) => await sp.GetRequiredService<BillTemplateService>().UploadAsync(billTemplate, "Test bill", "bill.pdf", BillingTests.SampleTemplate()));
         await fixture.AsUser(System, async db =>
         {
             var lender = new Lender
@@ -55,6 +58,9 @@ public class DefermentServiceTests(DatabaseFixture fixture)
                 LenderCode = s.LenderCode, LenderName = "Texas Scholarship Board", BorrowerCallCenterPhone = "+15125550100", Website = "https://www.example.org",
                 AddressLine1 = "1200 Congress Ave", City = "Austin", StateProvince = "TX", PostalCode = "78701",
             };
+            if (billing)
+                (lender.BillTemplateCode, lender.PaymentAddressLine1, lender.PaymentCity, lender.PaymentStateProvince, lender.PaymentPostalCode, lender.BillReferenceCode) =
+                    (billTemplate, "PO Box 12345", "Austin", "TX", "78711", "LOCKBOX 1");
             db.AddRange(lender,
                 new DefermentType { DefermentTypeCode = s.TypeCode, Description = "In school", PendingTermsDaysBefore = 30 },
                 new DefermentType { DefermentTypeCode = s.RestrictedCode, Description = "Forbearance", PendingTermsDaysBefore = 30, RequiresSpecialPermission = true });
@@ -66,6 +72,7 @@ public class DefermentServiceTests(DatabaseFixture fixture)
                 LateFeeType = LateFeeTypes.Fixed, LateFeeValue = 5m, OnTimePaymentPercent = 90m, DisclosureTemplateCode = disclosure,
                 RepaymentNoticeEmailTemplateCode = s.EmailTemplate, LoadsIntoDefermentTypeCode = loadsDeferred ? s.TypeCode : null,
                 AllowedDefermentTypes = [new() { DefermentTypeCode = s.TypeCode }, new() { DefermentTypeCode = s.RestrictedCode }],
+                DelinquencySteps = [new LoanProgramDelinquencyStep { DaysLate = 30, ActionCode = DelinquencyActionCodes.LateFee }],
             });
             await db.SaveChangesAsync();
         });
@@ -120,12 +127,16 @@ public class DefermentServiceTests(DatabaseFixture fixture)
     private Task<List<PaymentTerm>> TermsAsync(int loanId) =>
         fixture.AsUser(System, (_, db) => db.PaymentTerms.AsNoTracking().Where(t => t.LoanId == loanId).OrderBy(t => t.PaymentTermId).ToListAsync());
 
-    private Task<int> StaffAsync(bool restricted = true, bool canMove = true, bool canDeleteTerms = true) => fixture.AsUser(System, async (_, db) =>
+    private Task<int> StaffAsync(bool restricted = true, bool canMove = true, bool canDeleteTerms = true, bool pastDue = true, bool backDate = true, bool waive = true) => fixture.AsUser(System, async (_, db) =>
     {
         var user = new AppUser { AdLogin = $"defer-{Guid.NewGuid():N}@example.test", DisplayName = "Deferment test" };
         user.FieldPermissions.AddRange(FieldCatalog.Find(nameof(LoanDeferment))!.Fields
-            .Where(f => (restricted || f.Field != nameof(LoanDeferment.IsRestrictedType)) && (canMove || f.Field != nameof(LoanDeferment.ExpectedEndDate)))
+            .Where(f => (restricted || f.Field != nameof(LoanDeferment.IsRestrictedType)) && (canMove || f.Field != nameof(LoanDeferment.ExpectedEndDate))
+                && (pastDue || f.Field != nameof(LoanDeferment.IsGrantedWhilePastDue)) && (backDate || f.Field != nameof(LoanDeferment.IsBackDated)))
             .Select(f => new UserFieldPermission { EntityName = f.Entity, FieldName = f.Field, Access = f.MaxAccess }));
+        if (waive)
+            user.FieldPermissions.AddRange(FieldCatalog.Find(nameof(LoanLateFeeWaiver))!.Fields.Where(f => f.Field is FieldCatalog.CreateField)
+                .Select(f => new UserFieldPermission { EntityName = f.Entity, FieldName = f.Field, Access = f.MaxAccess }));
         if (canDeleteTerms)
             user.FieldPermissions.AddRange(FieldCatalog.Find(nameof(PaymentTerm))!.Fields.Where(f => f.Field is FieldCatalog.DeleteField)
                 .Select(f => new UserFieldPermission { EntityName = f.Entity, FieldName = f.Field, Access = f.MaxAccess }));
@@ -208,8 +219,8 @@ public class DefermentServiceTests(DatabaseFixture fixture)
         await Assert.ThrowsAsync<ValidationException>(() => GrantAsync(staff, loanId, s.TypeCode, Today.AddDays(-1)));       // can't end before today
         await Assert.ThrowsAsync<ValidationException>(() => GrantAsync(staff, loanId, "NOSUCH", D(3, 1)));                    // unknown type
         await fixture.AsUser(System, async db => { (await db.Loans.SingleAsync(l => l.LoanId == loanId)).AmountPastDue = 5m; await db.SaveChangesAsync(); });
-        var late = await Assert.ThrowsAsync<ValidationException>(() => GrantAsync(staff, loanId, s.TypeCode, D(3, 1)));
-        Assert.Contains("past due", late.Message);
+        var noPastDue = await StaffAsync(pastDue: false); // a loan that is behind needs its own permission (Q-135 b)
+        await Assert.ThrowsAsync<FieldPermissionException>(() => GrantAsync(noPastDue, loanId, s.TypeCode, D(3, 1)));
         await fixture.AsUser(System, async db => { (await db.Loans.SingleAsync(l => l.LoanId == loanId)).AmountPastDue = 0m; await db.SaveChangesAsync(); });
 
         // Nothing has fallen due on a loan whose first payment is still ahead.

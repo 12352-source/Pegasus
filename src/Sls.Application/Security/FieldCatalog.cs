@@ -101,6 +101,8 @@ public static partial class FieldCatalog
         new(nameof(LoanScraBenefit), nameof(LoanScraBenefit.IsCancelled)),        // cancelling one entered by mistake
         new(nameof(LoanScraBenefit), nameof(LoanScraBenefit.CancelReason)),
         new(nameof(LoanDeferment), nameof(LoanDeferment.IsRestrictedType)),       // granting a restricted type such as forbearance (R-81, 2026-11-18)
+        new(nameof(LoanDeferment), nameof(LoanDeferment.IsGrantedWhilePastDue)),  // deferring a loan that is behind (Q-135 b, 2026-11-19)
+        new(nameof(LoanDeferment), nameof(LoanDeferment.IsBackDated)),            // a start date before today (Q-135)
         new(nameof(LoanDeferment), nameof(LoanDeferment.ExpectedEndDate)),        // moving or ending a deferment early (Q-133)
         new(nameof(LoanDeferment), nameof(LoanDeferment.EndDate)),
         new(nameof(LoanDeferment), nameof(LoanDeferment.Status)),

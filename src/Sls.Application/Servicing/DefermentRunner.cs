@@ -91,6 +91,7 @@ public class DefermentRunner(IDbContextFactory<SlsDbContext> dbFactory, BillingG
                     loan.CurrentPaymentTermId = term.PaymentTermId;
                     loan.NextPaymentDueDate = term.FirstPaymentDueDate;
                     loan.PaymentDueDay = (byte)term.FirstPaymentDueDate.Day;
+                    loan.PartialPaymentAmount = 0m; // repayment starts clean (Q-135 c)
                     deferment.Status = DefermentStatuses.Ended;
                     deferment.EndDate = deferment.ExpectedEndDate;
                     await db.SaveChangesAsync(ct);

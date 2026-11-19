@@ -610,7 +610,7 @@ namespace Sls.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_BillingStatement_BillType", "[BillType] IN ('A', 'P')");
 
-                            t.HasCheckConstraint("CK_BillingStatement_PrintStatus", "[PrintStatus] IN ('READY', 'PRINTED', 'MAILED', 'HELD', 'REPLACED')");
+                            t.HasCheckConstraint("CK_BillingStatement_PrintStatus", "[PrintStatus] IN ('READY', 'PRINTED', 'MAILED', 'HELD', 'REPLACED', 'CANCELLED')");
 
                             t.HasCheckConstraint("CK_BillingStatement_TotalDue", "[TotalDue] = [AmountPastDue] + [CurrentDue] + [LateFeesDue]");
                         });
@@ -2210,8 +2210,18 @@ namespace Sls.Infrastructure.Migrations
                     b.Property<DateOnly>("ExpectedEndDate")
                         .HasColumnType("date");
 
+                    b.Property<bool>("IsBackDated")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsGrantedWhilePastDue")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("IsRestrictedType")
                         .HasColumnType("bit");
+
+                    b.Property<decimal>("LateFeesWaived")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
 
                     b.Property<int>("LoanId")
                         .HasColumnType("int");

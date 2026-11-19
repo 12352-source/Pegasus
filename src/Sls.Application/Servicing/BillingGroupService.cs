@@ -77,7 +77,7 @@ public class BillingGroupService(
         SlsDbContext db, int groupId, IReadOnlyDictionary<int, decimal> scheduled, DateOnly day, CancellationToken ct)
     {
         var billed = await db.BillingStatements.AsNoTracking()
-            .Where(b => b.BillingGroupId == groupId && b.BilledDate <= day && b.PrintStatus != BillPrintStatuses.Replaced)
+            .Where(b => b.BillingGroupId == groupId && b.BilledDate <= day && b.PrintStatus != BillPrintStatuses.Replaced && b.PrintStatus != BillPrintStatuses.Cancelled)
             .OrderByDescending(b => b.BilledDate).ThenByDescending(b => b.BillingStatementId)
             .Select(b => b.Loans.Select(l => new { l.LoanId, l.TotalDue }).ToList()).FirstOrDefaultAsync(ct);
         return GroupSplit.Weights(scheduled.Keys, (billed ?? []).ToDictionary(l => l.LoanId, l => l.TotalDue), scheduled);

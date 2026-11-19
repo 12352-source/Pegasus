@@ -111,7 +111,7 @@ Good to know:
 
 ## How to defer a loan
 
-A deferment is a period with no payment due. Staff given **Loan Deferment › Add new records** can defer a loan that is in repayment. The loan's program must allow
+A deferment is a period with no payment due. Staff given **Loan Deferment › Add new records** can defer a loan that is in repayment (including one that is behind, see below). The loan's program must allow
 the type (see the **Deferment Types** guide), and a type marked *needs special permission* (forbearance, for example) also needs **Loan Deferment › Is Restricted Type**
 set to **U**.
 
@@ -128,7 +128,17 @@ What happens:
   and starts repayment the day after the last day. See the **Deferred Loans Report** guide.
 
 Good to know:
-- A loan that is **past due** can't be deferred: bring it current first. A loan whose first payment hasn't fallen due yet can't be deferred either.
+- A loan whose first payment hasn't fallen due yet can't be deferred.
+- **A loan that is behind (past due):** you can defer it, whatever the type, if you have **Loan Deferment › Is Granted While Past Due** set to **U**; without it the loan is refused.
+  Deferring clears the missed installments, so the loan is **not behind or delinquent** when repayment starts. A payment that came due and was missed still counts toward the
+  program's maximum number of payments. A note on the form tells you the loan is behind.
+- **Late fees:** if the loan owes late fees, the form shows **Waive the late fees already charged** with the amount. It is **unticked**, so the fees stay owed. Tick it to waive them
+  all (you also need **Loan Late Fee Waiver › Add new records** set to **U**, the same permission as the Late Fees tab). The waiver appears there with the reason *Deferment … granted*.
+- **Back-dating:** with **Loan Deferment › Is Back Dated** set to **U** you also see **First day of the deferment**. Leave it empty for today, or pick an earlier day (not before the loan
+  opened or the day after a previous deferment ended). Installments that would have come due from that day on are treated as never due, and only payments due before it count toward the
+  program's maximum.
+- **Bills and ACH:** bills made for the deferred months are **cancelled** automatically (the message tells you how many). A bill that also carries other loans is left: ask billing staff to
+  re-make it. If the borrower is on ACH it **stays on file but isn't debited** while the loan is deferred; it carries on when repayment starts. The partial-payment amount starts at $0.00 again.
 - To change when repayment starts, in the deferment's row pick the **new last day**, type the **reason** and click **Move or end it** (needs **Loan Deferment › Expected End
   Date** set to **U**). Terms already made for the old date are removed (needs **Payment Term › Delete records**) and made again for the new date, with a new disclosure.
 - **If you deferred the wrong loan, or made a mistake:** in the deferment's row type the **reason** and click **Undo this deferment** (needs **Loan Deferment › Status** set to

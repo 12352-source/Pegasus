@@ -13,6 +13,12 @@ public sealed record DefermentLine(
     public DateOnly RepaymentStarts => DefermentRules.RepaymentStarts(ExpectedEndDate);
 }
 
+/// <summary>What the Deferment tab shows before a loan is deferred: is it past due, and the late fees owed now (Q-135 b).</summary>
+public sealed record GrantPreview(bool IsPastDue, decimal LateFeesOwed);
+
+/// <summary>What granting a deferment did (Q-135): fees waived, bills cancelled, and bills left because they also carry other loans.</summary>
+public sealed record GrantResult(int LoanDefermentId, decimal LateFeesWaived, int BillsCancelled, int BillsLeft, bool WasPastDue, bool WasBackDated);
+
 /// <summary>A deferment type staff can pick for a loan: active, and allowed by its program.</summary>
 public sealed record DefermentChoice(string Code, string Description, bool NeedsSpecialPermission);
 
@@ -31,9 +37,17 @@ public class DefermentService(IDbContextFactory<SlsDbContext> dbFactory, IFieldP
         {
             nameof(Loan.LoanStatus), nameof(Loan.LoanStatusDate), nameof(Loan.NextPaymentDueDate), nameof(Loan.PaymentDueDay),
             nameof(Loan.CurrentPaymentTermId), nameof(Loan.PartialPaymentAmount), nameof(Loan.RepaymentTriggerDate),
+            nameof(Loan.DaysPastDue), nameof(Loan.AmountPastDue), nameof(Loan.DateOfFirstDelinquency),
         }.Select(f => new FieldKey(nameof(Loan), f)),
         new FieldKey(nameof(PaymentTerm), nameof(PaymentTerm.NumberOfPayments)),
         new FieldKey(nameof(LoanDeferment), nameof(LoanDeferment.Note)), // the system adds a line when a deferment is moved or undone
+    ];
+
+    /// <summary>What deferring a loan changes on bills: a cancelled bill's status and reason, and its rows' due date (Q-135 d).</summary>
+    private static readonly FieldKey[] BillChanges =
+    [
+        new(nameof(BillingStatement), nameof(BillingStatement.PrintStatus)), new(nameof(BillingStatement), nameof(BillingStatement.HeldReason)),
+        new(nameof(BillingStatementLoan), nameof(BillingStatementLoan.DueDate)),
     ];
 
     public async Task<List<DefermentLine>> ListAsync(int loanId, CancellationToken ct = default)
@@ -62,7 +76,28 @@ public class DefermentService(IDbContextFactory<SlsDbContext> dbFactory, IFieldP
     /// kept as history, cut back to the payments already due, and their payments count toward the program's maximum; the nightly run makes new terms
     /// for when repayment resumes. Needs Add new records on Loan Deferment, and Is Restricted Type = U for a type that needs special permission.
     /// </summary>
-    public async Task<int> GrantAsync(int loanId, byte[]? loanRowVersion, string typeCode, DateOnly expectedEndDate, string? note, CancellationToken ct = default)
+    public async Task<int> GrantAsync(int loanId, byte[]? loanRowVersion, string typeCode, DateOnly expectedEndDate, string? note, DateOnly? startDate = null,
+        bool waiveLateFees = false, CancellationToken ct = default) =>
+        (await GrantWithSummaryAsync(loanId, loanRowVersion, typeCode, expectedEndDate, note, startDate, waiveLateFees, ct)).LoanDefermentId;
+
+    /// <summary>What the Deferment tab tells the person before they defer: is the loan behind, and what late fees are owed (Q-135 b).</summary>
+    public async Task<GrantPreview> PreviewAsync(int loanId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var loan = await db.Loans.AsNoTracking().Where(l => l.LoanId == loanId)
+            .Select(l => new { l.DaysPastDue, l.AmountPastDue, Fees = l.LateFeeAssessed - l.LateFeePaid - l.LateFeeWaived }).SingleOrDefaultAsync(ct);
+        return loan is null ? new GrantPreview(false, 0m) : new GrantPreview(loan.DaysPastDue > 0 || loan.AmountPastDue > 0, Math.Max(0m, loan.Fees));
+    }
+
+    /// <summary>
+    /// <see cref="GrantAsync"/> and a summary of what else it did. <paramref name="startDate"/> (default today) may be earlier than today only with
+    /// <c>Loan Deferment › Is Back Dated</c> = U (Q-135): no earlier than the loan's open date or the day after a previous deferment's last day, and installments that
+    /// would have come due from the start date on are treated as never due. A loan that is past due can be deferred only with <c>Is Granted While Past Due</c> = U (Q-135 b):
+    /// it comes out of the deferment with no missed installments and no delinquency counted (the late fees stay owed unless <paramref name="waiveLateFees"/>, which also needs
+    /// Add new records on Loan Late Fee Waiver). Bills and ACH debits for the deferred due dates are cancelled; the borrower's ACH stays on file and simply isn't debited.
+    /// </summary>
+    public async Task<GrantResult> GrantWithSummaryAsync(int loanId, byte[]? loanRowVersion, string typeCode, DateOnly expectedEndDate, string? note,
+        DateOnly? startDate = null, bool waiveLateFees = false, CancellationToken ct = default)
     {
         var set = await permissions.GetForCurrentUserAsync(ct);
         if (!set.CanCreate(nameof(LoanDeferment))) throw new FieldPermissionException(["add Loan Deferment records"]);
@@ -70,7 +105,27 @@ public class DefermentService(IDbContextFactory<SlsDbContext> dbFactory, IFieldP
         var loan = await db.Loans.Include(l => l.PaymentTerms).SingleOrDefaultAsync(l => l.LoanId == loanId, ct) ?? throw new ValidationException("That loan isn't on file.");
         if (loanRowVersion is not null) db.Entry(loan).Property(l => l.RowVersion).OriginalValue = loanRowVersion;
 
+        var today = business.Today;
+        var start = startDate ?? today;
+        var backDated = start < today;
+        var pastDue = loan.LoanStatus == LoanStatuses.Active && (loan.DaysPastDue > 0 || loan.AmountPastDue > 0);
+        if (backDated && !set.CanUpdate(nameof(LoanDeferment), nameof(LoanDeferment.IsBackDated)))
+            throw new FieldPermissionException(["back-date a deferment (Loan Deferment › Is Back Dated)"]);
+        if (pastDue && !set.CanUpdate(nameof(LoanDeferment), nameof(LoanDeferment.IsGrantedWhilePastDue)))
+            throw new FieldPermissionException(["defer a loan that is past due (Loan Deferment › Is Granted While Past Due)"]);
+        if (waiveLateFees && !set.CanCreate(nameof(LoanLateFeeWaiver)))
+            throw new FieldPermissionException(["waive late fees (Loan Late Fee Waiver › Add new records)"]);
+
         var problems = new List<string>();
+        if (start > today) problems.Add("The deferment can't start after today.");
+        if (backDated)
+        {
+            var previousEnd = await db.LoanDeferments.AsNoTracking().Where(d => d.LoanId == loanId && d.Status != DefermentStatuses.Cancelled)
+                .Select(d => (DateOnly?)(d.EndDate ?? d.ExpectedEndDate)).MaxAsync(ct);
+            var earliest = previousEnd is { } pe && DefermentRules.RepaymentStarts(pe) > loan.LoanOpenDate ? DefermentRules.RepaymentStarts(pe) : loan.LoanOpenDate;
+            if (start < earliest)
+                problems.Add($"The deferment can't start before {earliest:yyyy-MM-dd}, " + (earliest == loan.LoanOpenDate ? "the day the loan opened." : "the day after the last deferment ended."));
+        }
         if (loan.LoanStatus == LoanStatuses.Deferred) problems.Add("This loan is already deferred. Move or end that deferment instead.");
         else if (loan.LoanStatus != LoanStatuses.Active) problems.Add($"This loan is {loan.LoanStatus}. Only an active loan can be deferred.");
 
@@ -81,23 +136,22 @@ public class DefermentService(IDbContextFactory<SlsDbContext> dbFactory, IFieldP
         else if (type.RequiresSpecialPermission && !set.CanUpdate(nameof(LoanDeferment), nameof(LoanDeferment.IsRestrictedType)))
             throw new FieldPermissionException([$"grant a {type.Description} deferment (Loan Deferment › Is Restricted Type)"]);
 
-        var today = business.Today;
         if (expectedEndDate < today) problems.Add("The deferment can't end before today.");
+        if (expectedEndDate < start) problems.Add("The deferment can't end before it starts.");
         if (note?.Trim().Length > MaxNoteLength) problems.Add($"The note can be at most {MaxNoteLength} characters.");
-        // Open points of Q-135: a loan past due, or with queued bills, ACH debits or partial payments, is handled by staff first.
-        if (loan.LoanStatus == LoanStatuses.Active && (loan.DaysPastDue > 0 || loan.AmountPastDue > 0))
-            problems.Add("This loan is past due. Bring it current before deferring it.");
         EntityEditing.ThrowIfAny(problems);
 
-        // Terms stay as history, cut back to the payments already due (those before the next due date), so the deferred months aren't scheduled
-        // payments and don't count toward the program's maximum (2026-11-18). A term with nothing due yet can't be cut back to nothing.
+        // Terms stay as history, cut back to the payments that came due before the deferment, so the deferred months aren't scheduled payments and
+        // don't count toward the program's maximum (2026-11-18). A payment that came due and was missed still counts (Q-135, 2026-11-19). Back-dated: only
+        // payments due before the start date count. A term with nothing due yet can't be cut back to nothing.
         var nextDue = loan.NextPaymentDueDate!.Value;
+        var cutoff = backDated ? start : pastDue ? today.AddDays(1) : nextDue; // payments due before this day came due
         // What the loan looks like now, so undoing the deferment can put it back exactly.
         var prior = (nextDue, loan.PartialPaymentAmount, loan.CurrentPaymentTermId, Counts: string.Join(';', loan.PaymentTerms.Select(t => $"{t.PaymentTermId}={t.NumberOfPayments}")));
         var schedule = RepaymentSchedule.Build(loan.PaymentTerms.Select(TermPlan.Step));
         foreach (var term in loan.PaymentTerms.Where(t => !schedule.Replaced.Contains(t.PaymentTermId)))
         {
-            var kept = schedule.Payments.Count(p => p.TermId == term.PaymentTermId && p.DueDate < nextDue);
+            var kept = schedule.Payments.Count(p => p.TermId == term.PaymentTermId && p.DueDate < cutoff);
             if (kept == 0)
                 throw new ValidationException($"The payment term starting {term.FirstPaymentDueDate:yyyy-MM-dd} has no payments due yet, so the loan can't be deferred until it does "
                     + "(or change that term on the Payment Terms page first).");
@@ -111,17 +165,58 @@ public class DefermentService(IDbContextFactory<SlsDbContext> dbFactory, IFieldP
         loan.CurrentPaymentTermId = null;
         loan.PartialPaymentAmount = 0m; // only a counter toward the due date; money is never held
         loan.RepaymentTriggerDate = DefermentRules.RepaymentStarts(expectedEndDate);
+        // A deferred loan is not behind (Q-135 b): the missed installments and the delinquency are cleared, and repayment starts clean.
+        var owedPastDue = loan.AmountPastDue;
+        loan.DaysPastDue = 0;
+        loan.AmountPastDue = 0m;
+        loan.DateOfFirstDelinquency = null;
         var deferment = new LoanDeferment
         {
-            LoanId = loan.LoanId, DefermentTypeCode = typeCode, StartDate = today, ExpectedEndDate = expectedEndDate, Status = DefermentStatuses.Open,
-            IsRestrictedType = type!.RequiresSpecialPermission, Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
+            LoanId = loan.LoanId, DefermentTypeCode = typeCode, StartDate = start, ExpectedEndDate = expectedEndDate, Status = DefermentStatuses.Open,
+            IsRestrictedType = type!.RequiresSpecialPermission, IsGrantedWhilePastDue = pastDue, IsBackDated = backDated,
+            Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
             PriorNextPaymentDueDate = prior.nextDue, PriorPartialPaymentAmount = prior.PartialPaymentAmount, PriorCurrentPaymentTermId = prior.CurrentPaymentTermId,
             PriorTermCounts = prior.Counts.Length <= 500 ? prior.Counts : null,
         };
+        var lines = new List<string>();
+        if (backDated) lines.Add($"Back-dated to {start:yyyy-MM-dd} on {today:yyyy-MM-dd}.");
+        if (pastDue) lines.Add($"The loan was past due ({owedPastDue:C} before it was cleared) on {today:yyyy-MM-dd}.");
+
+        var waived = 0m;
+        if (waiveLateFees)
+        {
+            var fees = await db.LoanLateFees.Where(f => f.LoanId == loanId).ToListAsync(ct);
+            waived = LateFeeWaiverService.WaiveAll(db, loan, fees, today, $"Deferment ({typeCode}) granted {today:yyyy-MM-dd}");
+            deferment.LateFeesWaived = waived;
+            lines.Add($"Late fees waived: {waived:C}.");
+        }
+
+        // Bills and ACH debits for the deferred due dates are cancelled (Q-135 d). A bill that also carries other loans can't be cancelled for one of them: it is left and reported.
+        var cancelled = 0;
+        var left = 0;
+        var bills = await db.BillingStatements.Include(b => b.Loans)
+            .Where(b => b.DueDate >= start && b.PrintStatus != BillPrintStatuses.Replaced && b.PrintStatus != BillPrintStatuses.Cancelled && b.Loans.Any(l => l.LoanId == loanId))
+            .ToListAsync(ct);
+        foreach (var bill in bills)
+        {
+            if (bill.Loans.Any(l => l.LoanId != loanId)) { left++; continue; }
+            bill.PrintStatus = BillPrintStatuses.Cancelled;
+            bill.HeldReason = $"Cancelled: the loan was deferred on {today:yyyy-MM-dd}.";
+            foreach (var row in bill.Loans) row.DueDate = null; // so the loan can be billed for that due date again if it falls due later
+            cancelled++;
+        }
+        if (cancelled > 0) lines.Add($"{cancelled} bill(s) cancelled.");
+        if (lines.Count > 0)
+        {
+            var text = string.Join(' ', lines);
+            deferment.Note = string.IsNullOrEmpty(deferment.Note) ? text : $"{deferment.Note}\n{text}";
+            if (deferment.Note.Length > 2000) deferment.Note = deferment.Note[^2000..];
+        }
+
         db.LoanDeferments.Add(deferment);
-        using (allowances.Allow(LoanChanges))
+        using (allowances.Allow([.. LoanChanges, .. LateFeeWaiverService.WaiverChanges, .. BillChanges]))
             await EntityEditing.SaveAsync(db, ct);
-        return deferment.LoanDefermentId;
+        return new GrantResult(deferment.LoanDefermentId, waived, cancelled, left, pastDue, backDated);
     }
 
     /// <summary>

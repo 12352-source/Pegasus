@@ -39,6 +39,7 @@ public class LoanDefermentConfiguration : IEntityTypeConfiguration<LoanDeferment
         b.CheckIn(nameof(LoanDeferment.Status), DefermentStatuses.All);
         b.Property(d => d.Note).HasMaxLength(2000);
         b.Property(d => d.PriorPartialPaymentAmount).Money();
+        b.Property(d => d.LateFeesWaived).Money();
         b.Property(d => d.PriorTermCounts).HasMaxLength(500);
         b.Check("DefermentDates", "[ExpectedEndDate] >= [StartDate] AND ([EndDate] IS NULL OR [EndDate] >= [StartDate])");
         b.HasIndex(d => d.LoanId);

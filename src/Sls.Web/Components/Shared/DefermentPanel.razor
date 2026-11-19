@@ -94,7 +94,26 @@ else
                         }
                     </select>
                 </label>
+                @if (_canBackDate)
+                {
+                    <label><span>First day of the deferment</span><input type="date" @bind="_start" max="@Business.Today.ToString("yyyy-MM-dd")" /><span class="field-hint">Leave empty for today. An earlier date counts the time in repayment up to it, and installments from it on are treated as never due</span></label>
+                }
                 <label><span>Last day of the deferment <span aria-hidden="true">*</span></span><input type="date" @bind="_end" /><span class="field-hint">Repayment starts the next day</span></label>
+                @if (_preview is { IsPastDue: true })
+                {
+                    @if (_canPastDue)
+                    {
+                        <p class="notice" role="note">This loan is behind. Deferring it clears the missed installments, so it won't be delinquent when repayment starts. Late fees already charged stay owed unless you waive them.</p>
+                    }
+                    else
+                    {
+                        <p class="notice" role="note">This loan is behind. You need the permission to defer a loan that is past due (Loan Deferment › Is Granted While Past Due) to defer it.</p>
+                    }
+                }
+                @if (_preview is { LateFeesOwed: > 0 } fees && _canWaive)
+                {
+                    <label class="check"><input type="checkbox" @bind="_waive" /><span>Waive the late fees already charged (@fees.LateFeesOwed.ToString("C2"))</span></label>
+                }
                 <label><span>Note</span><input @bind="_note" maxlength="@DefermentService.MaxNoteLength" class="long" placeholder="e.g. Back in school, enrollment letter received" /></label>
                 <button type="button" class="primary" @onclick="GrantAsync">Defer the loan</button>
             </div>
@@ -121,9 +140,10 @@ else
     private List<DefermentLine>? _lines;
     private List<DefermentChoice> _choices = [];
     private readonly Dictionary<int, Change> _changes = [];
-    private bool _allowed, _canAdd, _canMove, _canRestricted, _canUndo;
+    private bool _allowed, _canAdd, _canMove, _canRestricted, _canUndo, _canBackDate, _canPastDue, _canWaive, _waive;
+    private GrantPreview? _preview;
     private string _type = "";
-    private DateOnly? _end;
+    private DateOnly? _start, _end;
     private string? _note, _error, _message;
     private int _loadedFor;
 
@@ -142,9 +162,13 @@ else
         _canMove = set.CanUpdate(nameof(LoanDeferment), nameof(LoanDeferment.ExpectedEndDate));
         _canRestricted = set.CanUpdate(nameof(LoanDeferment), nameof(LoanDeferment.IsRestrictedType));
         _canUndo = set.CanUpdate(nameof(LoanDeferment), nameof(LoanDeferment.Status));
+        _canBackDate = set.CanUpdate(nameof(LoanDeferment), nameof(LoanDeferment.IsBackDated));
+        _canPastDue = set.CanUpdate(nameof(LoanDeferment), nameof(LoanDeferment.IsGrantedWhilePastDue));
+        _canWaive = set.CanCreate(nameof(LoanLateFeeWaiver));
         if (!_allowed) return;
         _lines = await Deferments.ListAsync(LoanId);
         _choices = _canAdd ? await Deferments.ChoicesAsync(LoanId) : [];
+        _preview = _canAdd ? await Deferments.PreviewAsync(LoanId) : null;
     }
 
     private Change ChangeFor(int id, DateOnly current)
@@ -157,9 +181,14 @@ else
     {
         if (string.IsNullOrEmpty(_type)) throw new ValidationException("Choose the deferment type.");
         if (_end is not { } end) throw new ValidationException("Enter the last day of the deferment.");
-        await Deferments.GrantAsync(LoanId, null, _type, end, _note);
-        _message = $"The loan is deferred. Repayment starts {DefermentRules.RepaymentStarts(end):yyyy-MM-dd}; the nightly run makes the new terms and the disclosure before then.";
-        (_type, _end, _note) = ("", null, null);
+        var result = await Deferments.GrantWithSummaryAsync(LoanId, null, _type, end, _note, _canBackDate ? _start : null, _waive && _canWaive);
+        _message = $"The loan is deferred. Repayment starts {DefermentRules.RepaymentStarts(end):yyyy-MM-dd}; the nightly run makes the new terms and the disclosure before then."
+            + (result.WasPastDue ? " The missed installments were cleared." : "")
+            + (result.LateFeesWaived > 0 ? $" Late fees waived: {result.LateFeesWaived:C2}." : "")
+            + (result.BillsCancelled > 0 ? $" {result.BillsCancelled} bill(s) for the deferred months were cancelled." : "")
+            + (result.BillsLeft > 0 ? $" {result.BillsLeft} bill(s) that also carry other loans were left; ask billing staff to re-make them." : "")
+            + " The borrower's ACH, if any, stays on file but isn't debited until repayment starts.";
+        (_type, _start, _end, _note, _waive) = ("", null, null, null, false);
     });
 
     private Task MoveAsync(DefermentLine line, Change change) => RunAsync(async () =>

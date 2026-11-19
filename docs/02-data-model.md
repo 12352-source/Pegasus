@@ -551,7 +551,12 @@ reading; the nightly job turns a pending term current on the trigger date.
 **Built 2026-11-18 (slice 2a):** the nightly deferment job (`DefermentRunner`, `Sls.Jobs.Deferment`, 00:50) makes the pending terms the type's days before the end, with the search in `RepaymentTermSearch` (bisection over the number of payments, never more than 500 tries); marks them for the repayment disclosure (the letter run makes it for a deferred loan too, from the terms and what is owed projected to the start of repayment); and the day after the deferment ends makes the loan `ACTIVE` with its due date, ends the deferment, and puts the loan in its billing group. If the search can't settle (or a loan's terms were never reviewed) the term is made with no disclosure status and the loan stays `DEFERRED`; the **Deferred Loans report** lists it as *Terms need review*. Staff edit a deferred loan's pending terms on the Payment Terms page; saving one queues a new disclosure. A *needs review* loan staying deferred past its start date is my reading of "staff review first" and is to confirm.
 
 **Built 2026-11-18 (slice 2b):** `DefermentService` and the **Deferment** tab on the Loans page.
-- **Putting a loan in repayment into deferment** (R-80): an `ACTIVE` loan, not past due, with at least one payment already due, a type its program allows (a type that needs special permission also needs `Loan Deferment › Is Restricted Type` = U), and a last day of today or later. The loan becomes `DEFERRED` (due date, due day and current term emptied, partial-payment counter zeroed, `RepaymentTriggerDate` = last day + 1) and a `LoanDeferment` opens, starting today. The loan's terms are **kept as history, with their payment counts cut back to the payments already due** (those before the next due date), so the deferred months are not scheduled payments (this is how "suspended" is done, with no new status). A past-due loan is refused (Q-135 open: queued bills and ACH debits are handled by staff first).
+- **Putting a loan in repayment into deferment** (R-80, Q-135): an `ACTIVE` loan with at least one payment already due, a type its program allows (a type that needs special permission also needs `Loan Deferment › Is Restricted Type` = U), and a last day of today or later. The loan becomes `DEFERRED` (due date, due day and current term emptied, partial-payment counter zeroed, `RepaymentTriggerDate` = last day + 1) and a `LoanDeferment` opens, starting today. The loan's terms are **kept as history, with their payment counts cut back to the payments that came due before the deferment**, so the deferred months are not scheduled payments (this is how "suspended" is done, with no new status). **A payment that came due and was missed still counts** toward the program's maximum (Q-135).
+  - **A loan that is past due** (`DaysPastDue` or `AmountPastDue` above 0) can be deferred for any type, but only with `Loan Deferment › Is Granted While Past Due` = U (recorded on the deferment). The loan comes out of the deferment **not behind**: `DaysPastDue`, `AmountPastDue` and `DateOfFirstDelinquency` are cleared when it is deferred, so the delinquency clock starts fresh with the new due date. Late fees already charged **stay owed** unless the person ticks **Waive the late fees already charged**, which waives all of them (needs Add new records on `Loan Late Fee Waiver`, Q-34) and records the amount in `LoanDeferment.LateFeesWaived`; the waivers and journal rows are written in the same transaction.
+  - **Back-dating:** a **first day** before today needs `Loan Deferment › Is Back Dated` = U. It can't be before the loan's open date or the day after a previous deferment's last day, and can't be in the future. Only payments due **before** the first day count toward the maximum; payments the borrower made later stay applied.
+  - **Bills and ACH debits:** every bill for a due date on or after the first day, and not already replaced or cancelled, is marked `CANCELLED` (with the reason in `HeldReason`, and the rows' due date cleared so the loan can be billed for that date again later). A bill that also carries other loans is left and reported to the person, who asks billing staff to re-make it. The borrower's **ACH stays on file** and is simply not debited: a deferred loan is not billed (Q-132), so nothing is queued. Staff can still remove ACH by hand.
+  - **Partial payments:** the counter is $0.00 when the loan is deferred and again when repayment starts (the nightly run sets it).
+  - Undoing a deferment granted on a past-due loan is refused, because its old due date has passed (Move or end it instead).
 - **Pending terms** are the terms first due on or after the deferment began; older terms are history (`PendingTerms`). When repayment resumes the program's maximum payments less the history's payments is what the search may use (120 − 2 = 118), and the schedule's gap over the deferment is not a problem (`TermPlan.Deferments`).
 - **Moving or ending a deferment** (Q-133): the new last day with a reason, `Loan Deferment › Expected End Date` = U. Pending terms made for the old date are **deleted** (needs `Payment Term › Delete records`) and the nightly run makes them again, with a new disclosure. The reason is added to the deferment's note.
 - **Repayment notice email** (Q-131): `LoanProgram.RepaymentNoticeEmailTemplateCode` (an email template, set on Loan Programs). The deferment run emails the borrower when it makes the pending terms with a disclosure queued; the merge fields are the late-notice ones, with `NextPaymentDueDate` and `ScheduledPayment` from the pending term. No template, no address or a failed send never stops the terms being made, and the email isn't sent again if staff later edit the terms.
@@ -559,7 +564,7 @@ reading; the nightly job turns a pending term current on the trigger date.
 
 - **Undoing a deferment** (the "oops I messed up" button, users 2026-11-18): `DefermentService.CancelAsync`, `Loan Deferment › Status` = U. Allowed only while the deferment is open and only for a loan that was in repayment (granting one saves what it looked like: `PriorNextPaymentDueDate`, `PriorPartialPaymentAmount`, `PriorCurrentPaymentTermId`, `PriorTermCounts`). It puts the loan back as it was: `ACTIVE`, the old due date and current term, the terms' payment counts, `RepaymentTriggerDate` cleared; pending terms made meanwhile are deleted (`Payment Term › Delete records`). The deferment is kept, `CANCELLED`, with the reason in its note. Refused if the due date it would go back to has already passed (the loan would be late), and for a loan loaded deferred (move or end it instead). Migration `DefermentUndo` (Dev only).
 
-**Not built yet:** a deferment's effect on bills and ACH debits already queued (Q-135); credit reporting (Phase 8, Q-132 c).
+**Not built yet:** credit reporting (Phase 8, Q-132 c).
 
 ### Deferments after repayment has begun, and deferment types (R-80 – R-82, 2026-11-17)
 
@@ -599,12 +604,15 @@ more: the list is Q-134). While deferred, **interest keeps accruing** (the night
 | `EndDate` | date | | The day it actually ended (empty while open) |
 | `SuspendedPaymentTermId` | int FK | | The payment term in force when a loan **in repayment** was deferred (empty for a loan loaded deferred). The term is kept, not deleted or moved |
 | `Status` | varchar(10) | ✔ | `OPEN`, `ENDED`, `CANCELLED` (entered by mistake: kept, with a reason in `Note`) |
+| `IsGrantedWhilePastDue` | bit | ✔ | ✅ (2026-11-19, Q-135) The loan was behind when granted. Granting such a deferment takes `Is Granted While Past Due` = U. Default 0 |
+| `IsBackDated` | bit | ✔ | ✅ (2026-11-19, Q-135) `StartDate` is before the day it was granted. Takes `Is Back Dated` = U. Default 0 |
+| `LateFeesWaived` | decimal(19,2) | ✔ | ✅ (2026-11-19, Q-135) Late fees waived at grant because the person asked. Default 0 |
 | `Note` | nvarchar(500) | | Why, in the staff's words |
 
 At most one `OPEN` deferment per loan (a filtered unique index, so use `sqlcmd -I`). `Loan.RepaymentTriggerDate`
 (R-77) is the open deferment's `ExpectedEndDate`, kept on the loan so jobs can find it quickly.
 
-**What happens to the repayment record when a loan in repayment is deferred (proposed, to confirm: Q-135).**
+**What happens to the repayment record when a loan in repayment is deferred (answered: Q-135).**
 The payment terms are **kept where they are, not archived to another table**: terms are never deleted (a
 replaced term already stays on the loan, shown as *Replaced*, section "Payment schedule and payoff check"), and
 moving rows out would break the reports, disclosures and audit history that read them. Instead:
@@ -614,8 +622,7 @@ moving rows out would break the reports, disclosures and audit history that read
 3. When the deferment ends, **new terms are generated** (Q-131) as a new term with its own repayment disclosure.
    The suspended term stays as history. The "no more than 2 months between steps" rule (Q-88) does **not** count
    the deferred months as a gap.
-Open points for Q-135: a loan that is **past due** the day it is deferred, a **partial payment** on the loan, and
-payments already queued (an ACH debit, a printed bill).
+Answered 2026-11-19 (Q-135): a loan that is **past due** can be deferred with its own permission and comes out not behind; late fees stay owed unless the person waives them; a **partial payment** counter restarts at $0.00; queued bills are cancelled and the borrower's ACH is paused (see "Putting a loan in repayment into deferment" above). The 2-month rule (Q-88) applies only to terms within repayment: it lets staff change a term, for example the due day, without a long hole, and a gap that holds a deferment is not checked by it.
 
 ### LoanEvent: the loan's timeline (R-83 – R-85, 2026-11-17)
 
@@ -918,7 +925,7 @@ a correction is a new bill (below).
 | `BillMessageId` | int FK | | The message printed, if any |
 | `TemplateCode`, `TemplateVersion` | | ✔ | The bill template used |
 | `PdfContent` | varbinary(max) | ✔ | The filled, flattened PDF, exactly as mailed |
-| `PrintStatus` | varchar(10) | ✔ | `READY` (in the print folder), `PRINTED`, `MAILED`, `HELD` (not put in the folder, see below) or `REPLACED` (re-made) |
+| `PrintStatus` | varchar(10) | ✔ | `READY` (in the print folder), `PRINTED`, `MAILED`, `HELD` (not put in the folder, see below), `REPLACED` (re-made) or `CANCELLED` (the loan was deferred for that due date, Q-135; kept for the record) |
 | `HeldReason` | nvarchar(200) | | Why it's `HELD`: no address, returned mail, or the print folder couldn't be written |
 | `ReplacesBillingStatementId` | int FK | | Set on a bill re-made by staff; the old one is marked `REPLACED` |
 

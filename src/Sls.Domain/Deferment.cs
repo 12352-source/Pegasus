@@ -49,6 +49,15 @@ public class LoanDeferment : AuditableEntity
     public string Status { get; set; } = DefermentStatuses.Open;
     /// <summary>Copied from the type when the deferment is granted: it needed the restricted-type permission.</summary>
     public bool IsRestrictedType { get; set; }
+    /// <summary>
+    /// The loan was behind (past due) when the deferment was granted (Q-135 b, 2026-11-19). Granting such a deferment takes <c>Is Granted While Past Due</c> = U.
+    /// The loan comes out of the deferment with no missed installments and no delinquency counted.
+    /// </summary>
+    public bool IsGrantedWhilePastDue { get; set; }
+    /// <summary>The start date is before the day it was granted (Q-135). Granting such a deferment takes <c>Is Back Dated</c> = U.</summary>
+    public bool IsBackDated { get; set; }
+    /// <summary>Late fees waived when the deferment was granted, because the person asked for it (Q-135 b). 0 = none.</summary>
+    public decimal LateFeesWaived { get; set; }
     public string? Note { get; set; }
 
     // What the loan looked like before it was deferred, so "undo" can put it back exactly (a loan that was in repayment; empty for one loaded deferred).
