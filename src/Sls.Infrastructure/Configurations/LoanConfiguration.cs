@@ -41,6 +41,12 @@ public class LoanConfiguration : IEntityTypeConfiguration<Loan>
         b.Property(l => l.InterestPaid).Money();
         b.Property(l => l.LateFeeAssessed).Money();
         b.Property(l => l.LateFeeWaived).Money();
+        b.Property(l => l.ReturnedFeeAssessed).Money();
+        b.Property(l => l.ReturnedFeePaid).Money();
+        b.Property(l => l.ReturnedFeeWaived).Money();
+        b.Property(l => l.SkipTraceFeeAssessed).Money();
+        b.Property(l => l.SkipTraceFeePaid).Money();
+        b.Property(l => l.SkipTraceFeeWaived).Money();
         b.Property(l => l.LateFeePaid).Money();
 
         b.Check("PaymentDueDay", "[PaymentDueDay] BETWEEN 1 AND 28");
@@ -186,6 +192,25 @@ public class LoanLateFeeConfiguration : IEntityTypeConfiguration<LoanLateFee>
         b.Check("WaivedAmount", "[WaivedAmount] >= 0 AND [WaivedAmount] <= [FeeAmount]");
         // One fee per missed installment, ever (Q-113).
         b.HasIndex(f => new { f.LoanId, f.InstallmentDueDate }).IsUnique();
+    }
+}
+
+public class LoanFeeConfiguration : IEntityTypeConfiguration<LoanFee>
+{
+    public void Configure(EntityTypeBuilder<LoanFee> b)
+    {
+        b.HasKey(f => f.LoanFeeId);
+        b.HasOne(f => f.Loan).WithMany().HasForeignKey(f => f.LoanId);
+        b.HasOne<Payment>().WithMany().HasForeignKey(f => f.PaymentId).OnDelete(DeleteBehavior.NoAction);
+        b.Property(f => f.FeeTypeCode).Code(10);
+        b.CheckIn(nameof(LoanFee.FeeTypeCode), LoanFeeTypes.All);
+        b.Property(f => f.Amount).Money();
+        b.Property(f => f.WaivedAmount).Money();
+        b.Property(f => f.Reason).HasMaxLength(500);
+        b.Check("LoanFeeAmount", "[Amount] > 0 AND [WaivedAmount] >= 0 AND [WaivedAmount] <= [Amount]");
+        b.HasIndex(f => f.LoanId);
+        // One returned payment fee for each returned payment, ever (Q-137c).
+        b.HasIndex(f => f.PaymentId).IsUnique().HasFilter("[PaymentId] IS NOT NULL");
     }
 }
 

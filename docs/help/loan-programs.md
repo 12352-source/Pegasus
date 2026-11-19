@@ -72,6 +72,18 @@ charged twice. For a percent fee, the oldest missed payment's fee is worked out 
 payment the borrower made; each later missed payment is worked out on the full scheduled payment. No fee is charged while
 the borrower has an open identity theft claim covering the loan.
 
+## How to set the returned payment and skip tracing fees
+
+These two fees are **off** for every program until you turn them on, because Compliance hasn't yet said whether they may be charged. Each is separate from the late fee: it has its own balance and does **not** count toward the late fee's lifetime maximum.
+
+1. Under **Returned payment and skip tracing fees**, tick **Charge a returned payment fee** and/or **Charge a skip tracing fee**.
+2. Type the amount in dollars, for example 25. It is a fixed amount.
+3. Optionally type a **maximum**. The fee is never more than it, and the maximum can't be less than the fee.
+4. Click **Save**.
+
+Unticking a box stops that fee being charged for the program. Fees already charged stay on the loans.
+
+
 ## How to set up the late schedule
 
 1. Open the program (it must be saved first) and click the **Late schedule** tab.

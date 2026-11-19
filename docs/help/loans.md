@@ -83,6 +83,25 @@ Good to know:
   to **U**. The fee is owed again. A waiver can be undone once.
 - Waivers appear in the **Financial updates** report and on the loan's **Balances** tab as **Late fees waived**.
 
+## How to charge a skip tracing fee
+
+A skip tracing fee is for the work of finding a borrower the lender can't reach (mail comes back, the phone is disconnected, nobody answers emails). Staff given **Loan Fee › Add new records** can charge it, and only if the loan's program has the fee turned on (Loan Programs page).
+
+1. Open the loan and click its **Delinquency** tab. Under **Returned payment and skip tracing fees**, type what you found in the box, for example *"Mail returned from both addresses"*. A note is required.
+2. Click **Charge skip tracing fee**. The button shows the amount.
+3. The fee appears in the list below and on the loan's **Timeline**, and **Skip tracing fees owed** on the **Balances** tab goes up.
+
+- The fee can be charged again for a later effort, each time with its own note.
+- **It can't be charged** when the borrower is under an SCRA benefit, when the borrower has an open identity theft claim covering the loan, or when the loan is paid off. The panel says which.
+- Returned payment fees appear in the same list once payments can be reversed as returned (coming next).
+
+## How to waive a returned payment or skip tracing fee
+
+Staff given **Loan Fee › Waived Amount** set to Update can waive some or all of a fee.
+
+1. In the same list, type the amount and the reason in the fee's row and click **Waive**.
+2. You can't waive more than is left of that fee. A waived amount is never charged again, and in this version a waiver can't be undone.
+
 ## How to record an SCRA benefit
 
 When a servicemember **asks** for the protection of the Servicemembers Civil Relief Act (written notice and a copy of their orders), record it

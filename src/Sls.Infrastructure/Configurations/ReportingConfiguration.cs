@@ -19,6 +19,9 @@ public class LoanTransactionConfiguration : IEntityTypeConfiguration<LoanTransac
         b.Property(t => t.PrincipalChange).Money();
         b.Property(t => t.InterestChange).HasPrecision(19, 2);
         b.Property(t => t.LateFeeChange).Money();
+        b.Property(t => t.ReturnedFeeChange).Money();
+        b.Property(t => t.SkipTraceFeeChange).Money();
+        b.HasOne(t => t.LoanFee).WithMany().HasForeignKey(t => t.LoanFeeId);
         b.Property(t => t.Note).HasMaxLength(200);
         b.HasIndex(t => t.LoanId);
     }

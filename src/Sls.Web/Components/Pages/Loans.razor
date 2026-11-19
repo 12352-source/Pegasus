@@ -190,6 +190,8 @@ else
                         @Fact(nameof(Loan.LateFeeAssessed), "Late fees charged", loan.LateFeeAssessed.ToString("C"))
                         @Fact(nameof(Loan.LateFeePaid), "Late fees paid", loan.LateFeePaid.ToString("C"))
                         @Fact(nameof(Loan.LateFeeWaived), "Late fees waived", loan.LateFeeWaived.ToString("C"))
+                        @Fact(nameof(Loan.ReturnedFeeAssessed), "Returned payment fees owed", (loan.ReturnedFeeAssessed - loan.ReturnedFeePaid - loan.ReturnedFeeWaived).ToString("C"))
+                        @Fact(nameof(Loan.SkipTraceFeeAssessed), "Skip tracing fees owed", (loan.SkipTraceFeeAssessed - loan.SkipTraceFeePaid - loan.SkipTraceFeeWaived).ToString("C"))
                         @Fact(nameof(Loan.DateLastPaid), "Last paid", Iso(loan.DateLastPaid) ?? "never")
                         @if (loan.LoanStatus == LoanStatuses.Deferred)
                         {

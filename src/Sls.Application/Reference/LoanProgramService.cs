@@ -173,6 +173,13 @@ public class LoanProgramService(IDbContextFactory<SlsDbContext> dbFactory, IFiel
         if (p.LateFeeMaximum < p.LateFeeMinimum) problems.Add("Late fee maximum can't be less than the minimum.");
         if (p.LateFeeLifetimeMaximum < 0) problems.Add("Late fee lifetime maximum can't be negative.");
         if (p.LateFeeLifetimeMaximum < p.LateFeeMaximum) problems.Add("Late fee lifetime maximum can't be less than the maximum fee.");
+        // Returned payment and skip tracing fees (Q-137, Q-139): off by default; an amount is needed when on, and a maximum can't be below it.
+        if (p.ReturnedPaymentFeeAmount < 0 || p.SkipTraceFeeAmount < 0) problems.Add("Returned payment and skip tracing fee amounts can't be negative.");
+        if (p.ReturnedPaymentFeeEnabled && p.ReturnedPaymentFeeAmount <= 0) problems.Add("Enter the returned payment fee in dollars, or untick it.");
+        if (p.SkipTraceFeeEnabled && p.SkipTraceFeeAmount <= 0) problems.Add("Enter the skip tracing fee in dollars, or untick it.");
+        if (p.ReturnedPaymentFeeMaximum < 0 || p.SkipTraceFeeMaximum < 0) problems.Add("Returned payment and skip tracing fee maximums can't be negative.");
+        if (p.ReturnedPaymentFeeMaximum < p.ReturnedPaymentFeeAmount) problems.Add("The returned payment fee maximum can't be less than the fee.");
+        if (p.SkipTraceFeeMaximum < p.SkipTraceFeeAmount) problems.Add("The skip tracing fee maximum can't be less than the fee.");
         if (p.MinimumPastDueAmount < 0) problems.Add("Minimum past due amount can't be negative.");
         else if (decimal.Round(p.MinimumPastDueAmount, 2) != p.MinimumPastDueAmount) problems.Add("Minimum past due amount can have at most 2 decimal places.");
 

@@ -18,6 +18,7 @@ else
     <DelinquencyActionsTable Rows="_rows" Empty="The late schedule hasn't done anything for this loan." />
     <ScraBenefitPanel LoanId="LoanId" Changed="ScraChangedAsync" />
     <LateFeesPanel @key="_feesVersion" LoanId="LoanId" Changed="Changed" />
+    <LoanFeesPanel LoanId="LoanId" Changed="Changed" />
 }
 
 @code {

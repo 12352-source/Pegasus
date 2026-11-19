@@ -1,0 +1,161 @@
+@using Sls.Application.Editing
+@using Sls.Application.Servicing
+@using Sls.Domain
+@inject LoanFeeService Fees
+@inject IFieldPermissionService Permissions
+
+@* A loan's returned payment and skip tracing fees, with the waivers on them (docs/02-data-model.md, "LoanFee", R-86 – R-88, Q-137 – Q-139). The Delinquency tab of the Loans page. *@
+
+<h3>Returned payment and skip tracing fees</h3>
+<Feedback Error="@_error" Message="@_message" />
+@if (_summary is null)
+{
+    <p class="hint">Loading…</p>
+}
+else
+{
+    <p class="hint">
+        Owed now: returned payment fees <strong>@_summary.ReturnedBalance.ToString("C")</strong>, skip tracing fees <strong>@_summary.SkipTraceBalance.ToString("C")</strong>.
+        These are separate from late fees.
+    </p>
+    @if (_canCharge)
+    {
+        @if (_summary.SkipTraceRefusal is { } refusal)
+        {
+            <p class="hint">A skip tracing fee can't be charged now: @refusal</p>
+        }
+        else
+        {
+            <div class="row-actions">
+                <label for="@NoteId">What was found when looking for the borrower</label>
+                <input id="@NoteId" @bind="_note" maxlength="@LoanFeeService.MaxReasonLength" placeholder="Returned mail, disconnected phone, no reply…" />
+                <button type="button" class="small primary" @onclick="ChargeAsync">Charge skip tracing fee (@_summary.SkipTraceAmount.ToString("C"))</button>
+            </div>
+        }
+    }
+    @if (_summary.Fees.Count == 0)
+    {
+        <p class="hint">No returned payment or skip tracing fees have been charged on this loan.</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+        <table class="grid">
+            <thead>
+                <tr>
+                    <th scope="col">Date</th>
+                    <th scope="col">Fee</th>
+                    <th scope="col" class="num">Amount</th>
+                    <th scope="col" class="num">Waived</th>
+                    <th scope="col">Note</th>
+                    <th scope="col">Charged by</th>
+                    <th scope="col">Waive</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var fee in _summary.Fees)
+                {
+                    <tr>
+                        <td>@fee.EffectiveDate.ToString("yyyy-MM-dd")</td>
+                        <td>@fee.Label</td>
+                        <td class="num">@fee.Amount.ToString("C")</td>
+                        <td class="num">@fee.WaivedAmount.ToString("C")</td>
+                        <td>@fee.Reason</td>
+                        <td>@fee.ChargedBy</td>
+                        <td>
+                            @if (_canWaive && fee.Waivable > 0)
+                            {
+                                var entry = EntryFor(fee.LoanFeeId, fee.Waivable);
+                                <div class="row-actions">
+                                    <input type="number" step="0.01" min="0.01" max="@fee.Waivable" @bind="entry.Amount" class="short" aria-label="@($"Amount to waive of the {fee.Label} on {fee.EffectiveDate:yyyy-MM-dd}")" />
+                                    <input @bind="entry.Reason" maxlength="@LoanFeeService.MaxReasonLength" placeholder="Reason" aria-label="@($"Reason for waiving the {fee.Label} on {fee.EffectiveDate:yyyy-MM-dd}")" />
+                                    <button type="button" class="small primary" @onclick="() => WaiveAsync(fee, entry)">Waive</button>
+                                </div>
+                            }
+                            else if (fee.Waivable == 0)
+                            {
+                                <span class="hint">Fully waived</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public int LoanId { get; set; }
+    /// <summary>Raised after a fee is charged or waived, so the page can refresh the balances it shows.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private sealed class Entry
+    {
+        public decimal Amount { get; set; }
+        public string? Reason { get; set; }
+    }
+
+    private string NoteId => $"skip-note-{LoanId}";
+    private LoanFeeSummary? _summary;
+    private readonly Dictionary<int, Entry> _entries = [];
+    private bool _canCharge, _canWaive;
+    private string? _error, _message, _note;
+    private int _loadedFor;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (LoanId == _loadedFor && _summary is not null) return;
+        _loadedFor = LoanId;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var set = await Permissions.GetForCurrentUserAsync();
+        _canCharge = set.CanCreate(nameof(LoanFee));
+        _canWaive = set.CanUpdate(nameof(LoanFee), nameof(LoanFee.WaivedAmount));
+        try { _summary = await Fees.GetAsync(LoanId); }
+        catch (FieldPermissionException) { _summary = new LoanFeeSummary([], 0m, 0m, 0m, null); }
+    }
+
+    private Entry EntryFor(int feeId, decimal waivable)
+    {
+        if (!_entries.TryGetValue(feeId, out var entry)) _entries[feeId] = entry = new Entry { Amount = waivable };
+        return entry;
+    }
+
+    private Task ChargeAsync() => RunAsync(async () =>
+    {
+        await Fees.ChargeSkipTraceAsync(LoanId, _note);
+        _note = null;
+        _message = "The skip tracing fee was charged.";
+    });
+
+    private Task WaiveAsync(LoanFeeLine fee, Entry entry) => RunAsync(async () =>
+    {
+        await Fees.WaiveAsync(fee.LoanFeeId, fee.RowVersion, entry.Amount, entry.Reason);
+        _entries.Remove(fee.LoanFeeId);
+        _message = $"Waived {entry.Amount:C} of the {fee.Label.ToLowerInvariant()}.";
+    });
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        _error = _message = null;
+        try
+        {
+            await action();
+            await LoadAsync();
+            await Changed.InvokeAsync();
+        }
+        catch (Exception ex) when (ex is ValidationException or FieldPermissionException)
+        {
+            _error = ex.Message;
+        }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException)
+        {
+            _error = "This loan changed while you were working (a payment, perhaps). Reload and try again.";
+            await LoadAsync();
+        }
+    }
+}

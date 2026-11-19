@@ -38,6 +38,14 @@ public class Loan : AuditableEntity
     public decimal LateFeePaid { get; set; }
     /// <summary>Late fees staff have waived (Q-34, Q-113): the late fee balance is assessed − paid − waived. Changes only through a FEEWAIVE journal row.</summary>
     public decimal LateFeeWaived { get; set; }
+    /// <summary>The returned payment fee balance, separate from late fees (Q-138): assessed − paid − waived. Changes only through the fee, payment and waiver services.</summary>
+    public decimal ReturnedFeeAssessed { get; set; }
+    public decimal ReturnedFeePaid { get; set; }
+    public decimal ReturnedFeeWaived { get; set; }
+    /// <summary>The skip tracing fee balance (Q-138), the same way.</summary>
+    public decimal SkipTraceFeeAssessed { get; set; }
+    public decimal SkipTraceFeePaid { get; set; }
+    public decimal SkipTraceFeeWaived { get; set; }
 
     // Due date tracking (docs/02-data-model.md, "Due date rules").
     public DateOnly? NextPaymentDueDate { get; set; }   // empty while DEFERRED (R-76)

@@ -30,6 +30,14 @@ public class LoanProgram : AuditableEntity
     public decimal? LateFeeMaximum { get; set; }
     /// <summary>The most late fees the program may ever charge on one loan (Q-113a). Empty = no cap.</summary>
     public decimal? LateFeeLifetimeMaximum { get; set; }
+    /// <summary>Returned payment fee (R-86, Q-137): off by default until Compliance answers. Fixed amount, cut to the maximum when there is one.</summary>
+    public bool ReturnedPaymentFeeEnabled { get; set; }
+    public decimal ReturnedPaymentFeeAmount { get; set; }
+    public decimal? ReturnedPaymentFeeMaximum { get; set; }
+    /// <summary>Skip tracing fee (R-87, Q-139), the same way.</summary>
+    public bool SkipTraceFeeEnabled { get; set; }
+    public decimal SkipTraceFeeAmount { get; set; }
+    public decimal? SkipTraceFeeMaximum { get; set; }
     /// <summary>Late fees and late-schedule actions start only when more than this is past due (Q-111). 0 = any amount.</summary>
     public decimal MinimumPastDueAmount { get; set; }
 

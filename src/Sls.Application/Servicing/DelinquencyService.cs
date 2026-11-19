@@ -130,7 +130,7 @@ public class DelinquencyService(IDbContextFactory<SlsDbContext> dbFactory, Mail.
     }
 
     /// <summary>While the borrower's identity theft claim is open or confirmed and covers this loan, nothing is collected on it (Q-78).</summary>
-    private static Task<bool> IdentityTheftHoldsAsync(SlsDbContext db, int loanId, CancellationToken ct) =>
+    internal static Task<bool> IdentityTheftHoldsAsync(SlsDbContext db, int loanId, CancellationToken ct) =>
         db.LoanParties.AsNoTracking().AnyAsync(p => p.LoanId == loanId && p.IdentityTheftAffected
             && (p.Person.IdentityTheftStatus == IdentityTheftStatuses.Claimed || p.Person.IdentityTheftStatus == IdentityTheftStatuses.Confirmed), ct);
 }

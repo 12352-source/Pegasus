@@ -285,6 +285,29 @@ else
                             </FieldBox>
                         </div>
 
+                        <h3>Returned payment and skip tracing fees</h3>
+                        <p class="hint">Both are off until Compliance confirms they may be charged. Each is a fixed amount, cut to the maximum when there is one. They are separate from the late fee and don't count toward its lifetime maximum.</p>
+                        <div class="form fields">
+                            <FieldBox Field="@nameof(LoanProgram.ReturnedPaymentFeeEnabled)" Label="Charge a returned payment fee" Check="true" Hint="When a payment is returned for insufficient funds">
+                                <input type="checkbox" @bind="_program.ReturnedPaymentFeeEnabled" disabled="@context" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(LoanProgram.ReturnedPaymentFeeAmount)" Label="Returned payment fee ($)" Required="@_program.ReturnedPaymentFeeEnabled">
+                                <input type="number" step="0.01" min="0" @bind="_program.ReturnedPaymentFeeAmount" readonly="@context" class="short" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(LoanProgram.ReturnedPaymentFeeMaximum)" Label="Returned payment fee maximum ($)" Hint="Optional">
+                                <input type="number" step="0.01" min="0" @bind="_program.ReturnedPaymentFeeMaximum" readonly="@context" class="short" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(LoanProgram.SkipTraceFeeEnabled)" Label="Charge a skip tracing fee" Check="true" Hint="Staff charge it, with a note, after trying to find the borrower">
+                                <input type="checkbox" @bind="_program.SkipTraceFeeEnabled" disabled="@context" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(LoanProgram.SkipTraceFeeAmount)" Label="Skip tracing fee ($)" Required="@_program.SkipTraceFeeEnabled">
+                                <input type="number" step="0.01" min="0" @bind="_program.SkipTraceFeeAmount" readonly="@context" class="short" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(LoanProgram.SkipTraceFeeMaximum)" Label="Skip tracing fee maximum ($)" Hint="Optional">
+                                <input type="number" step="0.01" min="0" @bind="_program.SkipTraceFeeMaximum" readonly="@context" class="short" />
+                            </FieldBox>
+                        </div>
+
                         <h3>Credit reporting</h3>
                         <div class="form fields">
                             <FieldBox Field="@nameof(LoanProgram.ReportToCreditBureaus)" Label="Report these loans to the credit bureaus" Check="true">

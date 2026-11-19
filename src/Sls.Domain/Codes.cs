@@ -120,8 +120,8 @@ public static class LoanLoadStatuses
 public static class TransactionTypes
 {
     public const string Load = "LOAD", Payment = "PAYMENT", Reversal = "REVERSAL", Interest = "INTEREST", Recalc = "RECALC",
-        LateFee = "LATEFEE", FeeWaive = "FEEWAIVE", Adjust = "ADJUST";
-    public static readonly string[] All = [Load, Payment, Reversal, Interest, Recalc, LateFee, FeeWaive, Adjust];
+        LateFee = "LATEFEE", FeeWaive = "FEEWAIVE", Adjust = "ADJUST", Fee = "FEE";
+    public static readonly string[] All = [Load, Payment, Reversal, Interest, Recalc, LateFee, FeeWaive, Adjust, Fee];
 
     public static bool IsCash(string type) => type is Payment or Reversal;
 }

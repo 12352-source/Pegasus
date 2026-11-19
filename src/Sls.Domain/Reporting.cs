@@ -14,6 +14,12 @@ public class LoanTransaction : AuditableEntity
     public decimal PrincipalChange { get; set; }
     public decimal InterestChange { get; set; }
     public decimal LateFeeChange { get; set; }
+    /// <summary>Returned payment fee and skip tracing fee balance changes (Q-138). The cash / non-cash check doesn't compare these yet.</summary>
+    public decimal ReturnedFeeChange { get; set; }
+    public decimal SkipTraceFeeChange { get; set; }
+    /// <summary>For FEE rows and the FEEWAIVE rows of a returned payment or skip tracing fee.</summary>
+    public int? LoanFeeId { get; set; }
+    public LoanFee? LoanFee { get; set; }
     public DateOnly EffectiveDate { get; set; }
     public int? PaymentId { get; set; }
     public Payment? Payment { get; set; }
