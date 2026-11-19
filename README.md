@@ -24,10 +24,13 @@ make every encrypted SSN unreadable, and the install scripts look the certificat
 | 6 | [docs/06-architecture.md](docs/06-architecture.md) | Technology stack and how the solution is organized |
 | 7 | [docs/07-open-questions.md](docs/07-open-questions.md) | **Decisions needed from the business before or during the build** |
 | 8 | [docs/08-roadmap.md](docs/08-roadmap.md) | Build phases, in order |
+| 11 | [docs/11-help-assistant.md](docs/11-help-assistant.md) | *Proposed:* a privacy-first help chatbot that answers how-to questions from the staff guides |
 
 ## Running it (developers)
 
 Needs the .NET 9 SDK, and network access to `helmsdev02` with your Windows login.
+
+**Two databases on helmsdev02** (since 2026-11-13): `ScholarshipLoanServicing_Dev` is where you develop (the `Development` settings point at it), and `ScholarshipLoanServicing` is **UAT**, the stable copy the test site shows others. See [Dev and UAT databases](#dev-and-uat-databases).
 
 ```powershell
 cd C:\neldevsrc\ScholarshipLoanServicing
@@ -80,24 +83,6 @@ dotnet run --project src/Jobs/Sls.Jobs.Accrual -- --as-of 2026-11-30     # charg
 Running it twice charges nothing extra, and a missed night is caught up by the next run. Exit code 1 means
 some loans failed; they're listed at the end of the report and will be caught up on a later run.
 
-### Deferment job (pending repayment terms, start of repayment)
-
-`src/Jobs/Sls.Jobs.Deferment`. For every deferred loan in an open deferment it makes the repayment terms, as pending, the number of days before the
-deferment ends that its **deferment type** says (Deferment Types page), and marks them for the repayment disclosure (the letter run makes it). The day
-after the deferment ends it makes the loan active with its due date and puts it in its borrower's billing group. If the payment search can't settle the
-terms, they are made without a disclosure and the loan stays deferred until staff review them (Deferred Loans report, Payment Terms page). If the program has a repayment notice email template, the borrower is emailed when the terms are made.
-
-```powershell
-$env:DOTNET_ENVIRONMENT = "Development"
-dotnet run --project src/Jobs/Sls.Jobs.Deferment -- --dry-run                      # work it out, save nothing
-dotnet run --project src/Jobs/Sls.Jobs.Deferment -- --as-of 2027-02-05 --loan 00000018   # one loan, a given day
-```
-
-Run it before the letter run. It's safe to rerun. Exit code 1 means some deferments failed.
-
-### End-of-day job (cash / non-cash)
-
-Its own program (`src/Jobs/Sls.Jobs.EndOfDay`, [docs/09-reports.md](docs/09-reports.md)). It snapshots every
 ### Delinquency job (days past due and late fees)
 
 `src/Jobs/Sls.Jobs.Delinquency`. For every active loan it brings **days past due**, **amount past due** and
@@ -121,6 +106,24 @@ dotnet run --project src/Jobs/Sls.Jobs.Delinquency -- --as-of 2026-11-30 --loan 
 
 Running it twice charges nothing extra, because each installment is charged once. Exit code 1 means some loans failed.
 
+### Deferment job (pending repayment terms, start of repayment)
+
+`src/Jobs/Sls.Jobs.Deferment`. For every deferred loan in an open deferment it makes the repayment terms, as pending, the number of days before the
+deferment ends that its **deferment type** says (Deferment Types page), and marks them for the repayment disclosure (the letter run makes it). The day
+after the deferment ends it makes the loan active with its due date and puts it in its borrower's billing group. If the payment search can't settle the
+terms, they are made without a disclosure and the loan stays deferred until staff review them (Deferred Loans report, Payment Terms page). If the program has a repayment notice email template, the borrower is emailed when the terms are made.
+
+```powershell
+$env:DOTNET_ENVIRONMENT = "Development"
+dotnet run --project src/Jobs/Sls.Jobs.Deferment -- --dry-run                      # work it out, save nothing
+dotnet run --project src/Jobs/Sls.Jobs.Deferment -- --as-of 2027-02-05 --loan 00000018   # one loan, a given day
+```
+
+Run it before the letter run. It's safe to rerun. Exit code 1 means some deferments failed.
+
+### End-of-day job (cash / non-cash)
+
+Its own program (`src/Jobs/Sls.Jobs.EndOfDay`, [docs/09-reports.md](docs/09-reports.md)). It snapshots every
 loan's balances and checks the day's transactions explain every change; anything else is an **advice**, shown
 on the website under Reports › Cash / non-cash.
 
@@ -302,8 +305,8 @@ Authentication, and expand **Databases → ScholarshipLoanServicing → Tables**
 ### Test copy on helmsdev02 (Windows sign-in, test data only)
 
 Others on the Nelnet network can try the site at **https://helmsdev02:7238**. It runs there as the Windows
-service `SlsTestSite`, signs each person in with their own Windows account, and uses the **same database as
-development** (so never put real borrower data in it, Q-53). It carries its own .NET, so the server needs
+service `SlsTestSite`, signs each person in with their own Windows account, and uses the **UAT database**
+(`ScholarshipLoanServicing`, not the Dev copy; never put real borrower data in it, Q-53). It carries its own .NET, so the server needs
 nothing installed. Scripts are in [deploy/](deploy/).
 
 **Once, on your PC** (helmsdev02 must be reachable). This moves the encryption keys from your Windows profile
@@ -340,10 +343,6 @@ stop and ask before going on.
 3. The first time, **delete the .pfx** from the server and from your Desktop. (If it's ever needed again, run
    `new-keyring-certificate.ps1` again: it re-exports the same certificate.)
 
-**Testers.** Add each person on the Users page by their Windows name, e.g. `US\rgraham` (not
-`rgraham@nelnet.net`), give them permissions, and click **Save permissions**. Until a Nelnet certificate for
-helmsdev02 is installed (the script picks one up automatically), browsers warn that the site's certificate
-is self-signed.
 **Dev copy (second site on the Dev database).** The same package also installs a separate copy for work in progress:
 the Windows service `SlsDevSite` at **https://helmsdev02:7239** on `ScholarshipLoanServicing_Dev`, with the help assistant
 switched on (offline provider). It has its own folder (`C:\Services\SlsDevSite`), secrets, database login and firewall
@@ -361,6 +360,10 @@ Add each person on the Dev database's Users page (your own account is already th
 add `HelpAssistant__Provider=Anthropic` and `HelpAssistant__ApiKey=...` to the service's environment (admin-only registry
 value) rather than any file in the repo.
 
+**Testers.** Add each person on the Users page by their Windows name, e.g. `US\rgraham` (not
+`rgraham@nelnet.net`), give them permissions, and click **Save permissions**. Until a Nelnet certificate for
+helmsdev02 is installed (the script picks one up automatically), browsers warn that the site's certificate
+is self-signed.
 
 **Stopping the warning for testers (self-signed certificate).** On helmsdev02, as an administrator, export the
 *public* part of the site's certificate (never the private key or a .pfx) to a folder testers can reach:
@@ -404,12 +407,12 @@ and creates four Task Scheduler tasks under **Pegasus**, run as SYSTEM:
 | Task | When | What |
 |------|------|------|
 | Interest accrual | Every night at 00:15 | Charges interest through yesterday |
+| Delinquency | Every night at 00:45 | Updates days and amount past due and charges late fees (Q-113), before the bills |
+| Deferments | Every night at 00:50 | Makes pending repayment terms ahead of the end of a deferment, and starts repayment the day after it ends (Q-131), before the disclosures |
 | Monthly bills | Every night at 01:00 | Makes the bills due today into `C:\Services\SlsJobs\print\bills` (Q-97) |
 | Repayment disclosures | Every night at 01:30 | Makes the waiting Loan Repayment Disclosures into `C:\Services\SlsJobs\print\letters` (Q-89) |
 | End of day | Every 15 minutes | Once a business day has ended, snapshots balances and runs the cash/non-cash check |
 
-| Delinquency | Every night at 00:45 | Updates days and amount past due and charges late fees (Q-113), before the bills |
-| Deferments | Every night at 00:50 | Makes pending repayment terms ahead of the end of a deferment, and starts repayment the day after it ends (Q-131), before the disclosures |
 - Run one now: Task Scheduler › Pegasus › right-click › **Run**, or
   `Start-ScheduledTask -TaskPath \Pegasus\ -TaskName 'Interest accrual'`.
 - Logs: `C:\Services\SlsJobs\logs`, one file per job per month. The end-of-day job only logs real runs.
@@ -422,10 +425,6 @@ and creates four Task Scheduler tasks under **Pegasus**, run as SYSTEM:
 If one is added (TCP 7238, domain network), `dotnet run --project src/Sls.Web --launch-profile https-network`
 shares it at `https://rmt-540829l:7238` while it's running.
 
-## How we proceed
-
-1. **Review these documents.** Correct anything I got wrong. The most important file is
-   [07-open-questions.md](docs/07-open-questions.md). Answer what you can and mark the rest "unknown".
 ### Running in a container (groundwork for AWS)
 
 The one [Dockerfile](Dockerfile) builds the website, the API or any job; `PROJECT` picks which (see its first lines).
@@ -446,8 +445,47 @@ A job is the same image with the job's arguments: `docker run ... sls-accrual --
 Logs go to the console only. Everything above is checked only by building the solution and running the tests: the
 image itself hasn't been built or run yet (no Docker here), so expect to fix small things the first time.
 
+## How we proceed
+
+1. **Review these documents.** Correct anything I got wrong. The most important file is
+   [07-open-questions.md](docs/07-open-questions.md). Answer what you can and mark the rest "unknown".
 2. **Lock the data model** ([02-data-model.md](docs/02-data-model.md)). Changing tables later is the most
    expensive kind of change, so get this right first.
 3. **Build in phases** ([08-roadmap.md](docs/08-roadmap.md)). Each phase produces something you can run
    and check before the next one starts.
 4. **Keep these documents current.** When a decision changes, update the document first, then the code.
+
+### Dev and UAT databases
+
+Both are on helmsdev02 and share one encryption key ring (the `DataProtectionKeys` table was copied with the data) and
+the same `Security:SsnHmacKey`, so the same certificate and secrets work for both.
+
+| | Database | Used by | Changes when |
+|---|---|---|---|
+| **Dev** | `ScholarshipLoanServicing_Dev` | your PC: `dotnet run`, `dotnet ef`, the API, CommonLineLoader (default) | any time |
+| **UAT** | `ScholarshipLoanServicing` | the `SlsTestSite` service and scheduled jobs (`Test` settings) | when you promote a release |
+
+**Develop** against Dev as before: `dotnet ef database update` and every command above use it, because the
+`Development` settings (`src/*/appsettings.Development.json`) point at it.
+
+**Promote a release to UAT** (after the change works in Dev):
+
+```powershell
+$uat = "Server=helmsdev02;Database=ScholarshipLoanServicing;Integrated Security=True;TrustServerCertificate=True;"
+dotnet ef migrations script --idempotent -p src/Sls.Infrastructure -s src/Sls.Api    # review the SQL first
+dotnet ef database update -p src/Sls.Infrastructure -s src/Sls.Api --connection $uat
+.\deploy\publish-test-site.ps1; .\deploy\install-test-site.ps1                       # rebuild and reinstall the site (and jobs if they changed)
+```
+
+**Refresh Dev from UAT** (throws away everything in Dev; take a copy of anything you want to keep first):
+
+```sql
+BACKUP DATABASE ScholarshipLoanServicing TO DISK = N'd:\DataBases\Data\SlsDevCopy.bak' WITH COPY_ONLY, INIT, FORMAT;
+ALTER DATABASE ScholarshipLoanServicing_Dev SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+RESTORE DATABASE ScholarshipLoanServicing_Dev FROM DISK = N'd:\DataBases\Data\SlsDevCopy.bak' WITH REPLACE,
+  MOVE N'ScholarshipLoanServicing' TO N'd:\DataBases\Data\ScholarshipLoanServicing_Dev.mdf',
+  MOVE N'ScholarshipLoanServicing_log' TO N'd:\DataBases\Log\ScholarshipLoanServicing_Dev_log.ldf';
+ALTER DATABASE ScholarshipLoanServicing_Dev SET MULTI_USER;
+```
+
+Dev-only sample data (`--seed-dev-data`, `--load-sample-loans`) is run against Dev; UAT got its copy of it on 2026-11-13.
