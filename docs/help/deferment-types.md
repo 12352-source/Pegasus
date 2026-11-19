@@ -14,7 +14,7 @@ military, medical, unemployment, and any others your administrators add.
 
 ## How to add a deferment type
 
-1. In the left menu, click **Deferment Types**.
+1. In the left menu, open **Controls** and click **Deferment Types**.
 2. Click **Add a deferment type**. A new row appears at the top.
 3. Type the **Code**, for example *FORBEAR*. Use letters, digits, dashes and underscores. Letters are saved as capitals.
 4. Type a **Description** that staff will recognise, for example *Forbearance*.

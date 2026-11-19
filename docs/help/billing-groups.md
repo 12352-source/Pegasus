@@ -29,7 +29,7 @@ A borrower with four loans can have two in each of two groups. Use the Billing G
 
 ## How to find a group
 
-1. In the left menu, click **Billing Groups**.
+1. In the left menu, open **Billing** and click **Billing Groups**.
 2. Type the borrower's **account number** and the **group number** (50 to 74), or the start of the borrower's name,
    and click **Search**.
 3. Click the group's number to open it.

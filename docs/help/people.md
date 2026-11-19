@@ -17,7 +17,7 @@ phones up to date, record identity theft claims, and write notes.
 
 ## How to find a person
 
-1. In the left menu, click **People**.
+1. In the left menu, open **Servicing** and click **People**.
 2. Under **Find a person**, fill in one or more of **Account number**, **Last name**, **First name**, **SSN** and
    **Date of birth**. Names match from the start, so "Smi" finds "Smith".
 3. For **SSN**, type the last 4 digits, or all 9.

@@ -16,7 +16,7 @@ recorded as keyed in by you.
 
 ## How to key in one loan
 
-1. In the left menu, click **Loan Entry**.
+1. In the left menu, open **Servicing** and click **Loan Entry**.
 2. Pick the **Agency (loan source)**. The loan is recorded as sent by this agency.
 3. Optionally type a **Batch label** for the batch log. If you leave it blank, Pegasus makes one up.
 4. On the **One loan** tab, under **Loan**, fill in **Source loan ID** (the loan's ID at the agency), and

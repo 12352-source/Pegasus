@@ -2,7 +2,7 @@
 
 A template is the PDF form that the **monthly bills** or the **repayment disclosure** letters are printed from.
 It has named boxes (form fields), and each night Pegasus fills them with the borrower's and loans' figures,
-then flattens the PDF so it can't be edited. In the left menu this page is under **Correspondence Templates**;
+then flattens the PDF so it can't be edited. In the left menu this page is under **Controls**, as **Correspondence Templates**;
 its heading is **Bill and letter templates**.
 
 ![The Bill and letter templates page with the template list and the upload form](images/bill-templates.png)
@@ -43,7 +43,7 @@ Tips:
 
 ## How to upload a new template
 
-1. In the left menu, click **Correspondence Templates**.
+1. In the left menu, open **Controls** and click **Correspondence Templates**.
 2. Under **Upload a template**, choose what it's **Used for**: **Monthly bill** or **Repayment disclosure**.
 3. Type a **Template code** (1 to 20 letters, digits, - or _; saved in
    capitals) that isn't already in the list.

@@ -17,7 +17,7 @@ program, and the dates the message prints.
 
 ## How to find a message
 
-1. In the left menu, click **Bill Messages**.
+1. In the left menu, open **Controls** and click **Bill Messages**.
 2. Choose a **Lender** to see only its messages, or leave it on **All**.
 3. Tick **Printing today** to see only the messages whose dates cover today.
 4. Click the message's **Title** in the list to open it.

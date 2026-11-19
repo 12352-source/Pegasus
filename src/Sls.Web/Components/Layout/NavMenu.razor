@@ -1,78 +1,146 @@
+@implements IDisposable
 @inject IFieldPermissionService Permissions
+@inject NavigationManager Navigation
 
+@* The left menu: Home and Help, then groups that open and close (a tree). A group is hidden when the user can see none of its pages, and the group
+   holding the page being shown is always open. *@
 <nav class="sidebar" aria-label="Main">
     <NavLink href="" Match="NavLinkMatch.All">Home</NavLink>
     <NavLink href="help">Help</NavLink>
 
-    @* Each page is shown only when the user can see at least one of its fields. *@
     @if (_permissions is not null)
     {
-        @foreach (var (title, href) in Pages.Where(p => _permissions.CanViewPage(p.Page)))
+        @foreach (var group in Groups)
         {
-            <NavLink href="@href">@title</NavLink>
-        }
-        @if (_permissions.CanViewPage("Delinquency Actions"))
-        {
-            <NavLink href="call-queue">Call Queue</NavLink>
-            <NavLink href="delinquency-actions">Delinquency Actions</NavLink>
-        }
-        @if (_permissions.CanViewPage("Correspondence Templates"))
-        {
-            <NavLink href="email-templates">Email Templates</NavLink>
-        }
-    }
-
-    @* R-34: each report needs its own permission; the heading is hidden when none are visible. *@
-    @if (_permissions is not null && Reports.Any(r => _permissions.CanViewPage(r.Page)))
-    {
-        <div class="nav-section">Reports</div>
-        @foreach (var (title, href) in Reports.Where(r => _permissions.CanViewPage(r.Page)).Select(r => (r.Title, r.Href)))
-        {
-            <NavLink href="@href">@title</NavLink>
+            var items = group.Items.Where(i => i.Visible(_permissions)).Select(i => (i.Title, i.Href)).ToList();
+            if (items.Count > 0) { @GroupView(group.Name, items) }
         }
     }
 
     <AuthorizeView Policy="@SlsPolicies.Admin">
-        <div class="nav-section">Administration</div>
-        <NavLink href="users">Users</NavLink>
-        <NavLink href="permission-templates">Permission templates</NavLink>
-        <NavLink href="settings">Settings</NavLink>
-        <NavLink href="api-clients">API clients</NavLink>
-        <NavLink href="email-server">Email server</NavLink>
+        @GroupView(AdministrationName, AdministrationItems.Select(i => (i.Title, i.Href)).ToList())
     </AuthorizeView>
 </nav>
 
 @code {
-    // Pages built so far, by their FieldCatalog page name. Later phases add to this list.
-    private static readonly (string Page, string Href)[] Pages =
+    private const string AdministrationName = "Administration";
+
+    private sealed record Group(string Name, (string Title, Func<PermissionSet, bool> Visible, string Href)[] Items);
+
+    // Each page is shown only when the user can see at least one of its fields (the FieldCatalog page name); each report needs its own permission (R-34).
+    private static Func<PermissionSet, bool> Page(string page) => p => p.CanViewPage(page);
+
+    private static readonly Group[] Groups =
     [
-        ("People", "people"),
-        ("Loans", "loans"),
-        ("Payment Terms", "payment-terms"),
-        ("Payments", "payments"),
-        (FieldCatalog.BillingGroupsPage, "billing-groups"),
-        (FieldCatalog.BillingStatementsPage, "billing-statements"),
-        (FieldCatalog.RepaymentDisclosuresPage, "repayment-disclosures"),
-        (FieldCatalog.ScraChecksPage, "scra-checks"),
-        (FieldCatalog.LoanEntryPage, "loan-entry"),
-        ("Lenders", "lenders"),
-        ("Loan Programs", "loan-programs"),
-        ("Variable Rates", "variable-rates"),
-        ("Payment Codes", "payment-codes"),
-        ("Deferment Types", "deferment-types"),
-        ("Bill Messages", "bill-messages"),
-        ("Correspondence Templates", "bill-templates"),
+        new("Servicing",
+        [
+            ("People", Page("People"), "people"),
+            ("Loans", Page("Loans"), "loans"),
+            ("Payment Terms", Page("Payment Terms"), "payment-terms"),
+            ("Payments", Page("Payments"), "payments"),
+            (FieldCatalog.LoanEntryPage, Page(FieldCatalog.LoanEntryPage), "loan-entry"),
+            (FieldCatalog.ScraChecksPage, Page(FieldCatalog.ScraChecksPage), "scra-checks"),
+        ]),
+        new("Billing",
+        [
+            (FieldCatalog.BillingGroupsPage, Page(FieldCatalog.BillingGroupsPage), "billing-groups"),
+            (FieldCatalog.BillingStatementsPage, Page(FieldCatalog.BillingStatementsPage), "billing-statements"),
+            (FieldCatalog.RepaymentDisclosuresPage, Page(FieldCatalog.RepaymentDisclosuresPage), "repayment-disclosures"),
+        ]),
+        new("Collections",
+        [
+            ("Call Queue", Page("Delinquency Actions"), "call-queue"),
+            ("Delinquency Actions", Page("Delinquency Actions"), "delinquency-actions"),
+        ]),
+        new("Reports",
+        [
+            ("Cash / non-cash", Page(FieldCatalog.CashNonCashPage), "reports/cash-non-cash"),
+            ("Bills made", Page(FieldCatalog.BillingStatementsPage), "reports/bills-made"),
+            ("Disclosures made", Page(FieldCatalog.RepaymentDisclosuresPage), "reports/disclosures-made"),
+            ("Deferred loans", Page("Loans"), "reports/deferred-loans"),
+        ]),
+        new("Controls",
+        [
+            ("Lenders", Page("Lenders"), "lenders"),
+            ("Loan Programs", Page("Loan Programs"), "loan-programs"),
+            ("Variable Rates", Page("Variable Rates"), "variable-rates"),
+            ("Payment Codes", Page("Payment Codes"), "payment-codes"),
+            ("Deferment Types", Page("Deferment Types"), "deferment-types"),
+            ("Bill Messages", Page("Bill Messages"), "bill-messages"),
+            ("Correspondence Templates", Page("Correspondence Templates"), "bill-templates"),
+            ("Email Templates", Page("Correspondence Templates"), "email-templates"),
+        ]),
     ];
 
-    private static readonly (string Title, string Page, string Href)[] Reports =
+    private static readonly (string Title, string Href)[] AdministrationItems =
     [
-        ("Cash / non-cash", FieldCatalog.CashNonCashPage, "reports/cash-non-cash"),
-        ("Bills made", FieldCatalog.BillingStatementsPage, "reports/bills-made"),
-        ("Disclosures made", FieldCatalog.RepaymentDisclosuresPage, "reports/disclosures-made"),
-        ("Deferred loans", "Loans", "reports/deferred-loans"),
+        ("Users", "users"),
+        ("Permission templates", "permission-templates"),
+        ("Settings", "settings"),
+        ("Email server", "email-server"),
+        ("API clients", "api-clients"),
     ];
+
+    private RenderFragment GroupView(string name, List<(string Title, string Href)> items) => builder =>
+    {
+        var id = "nav-" + name.ToLowerInvariant().Replace(' ', '-');
+        var open = _open.Contains(name);
+        builder.OpenElement(0, "div");
+        builder.AddAttribute(1, "class", "nav-group");
+        builder.OpenElement(2, "button");
+        builder.AddAttribute(3, "type", "button");
+        builder.AddAttribute(4, "class", "nav-toggle");
+        builder.AddAttribute(5, "aria-expanded", open ? "true" : "false");
+        builder.AddAttribute(6, "aria-controls", id);
+        builder.AddAttribute(7, "onclick", EventCallback.Factory.Create(this, () => Toggle(name)));
+        builder.AddContent(8, name);
+        builder.CloseElement();
+        builder.OpenElement(9, "div");
+        builder.AddAttribute(10, "id", id);
+        builder.AddAttribute(11, "class", "nav-items");
+        if (!open) builder.AddAttribute(12, "hidden", true);
+        foreach (var (title, href) in items)
+        {
+            builder.OpenComponent<NavLink>(13);
+            builder.SetKey(href);
+            builder.AddComponentParameter(14, "href", href);
+            builder.AddComponentParameter(15, "ChildContent", (RenderFragment)(b => b.AddContent(0, title)));
+            builder.CloseComponent();
+        }
+        builder.CloseElement();
+        builder.CloseElement();
+    };
 
     private PermissionSet? _permissions;
+    private readonly HashSet<string> _open = [];
 
-    protected override async Task OnInitializedAsync() => _permissions = await Permissions.GetForCurrentUserAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        _permissions = await Permissions.GetForCurrentUserAsync();
+        Navigation.LocationChanged += OnLocationChanged;
+        OpenGroupOfCurrentPage();
+    }
+
+    private void Toggle(string name)
+    {
+        if (!_open.Remove(name)) _open.Add(name);
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        OpenGroupOfCurrentPage();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>The group holding the page on screen is always open, so the person can see where they are.</summary>
+    private void OpenGroupOfCurrentPage()
+    {
+        var path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].TrimEnd('/');
+        bool Here(string href) => path == href || path.StartsWith(href + "/", StringComparison.Ordinal);
+        foreach (var group in Groups)
+            if (group.Items.Any(i => Here(i.Href))) _open.Add(group.Name);
+        if (AdministrationItems.Any(i => Here(i.Href))) _open.Add(AdministrationName);
+    }
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
 }

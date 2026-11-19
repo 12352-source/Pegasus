@@ -7,13 +7,13 @@ lists those calls, oldest first, with the borrower's phone numbers. You call, th
 
 ## Before you start
 
-- You need to see the **Delinquency Action** fields to open the page. It is in the left menu as **Call Queue**.
+- You need to see the **Delinquency Action** fields to open the page. It is in the left menu under **Collections** as **Call Queue**.
 - To record a call you need **Status** and **Outcome** set to **U** under **Delinquency Action**. Without them you can see the queue but
   not record calls. Ask an administrator if the **Save** button is missing.
 
 ## How to work the queue
 
-1. In the left menu, click **Call Queue**.
+1. In the left menu, open **Collections** and click **Call Queue**.
 2. Each row is one loan: the **Loan** (click it to open the loan), the **Borrower** and account number, their **Phone numbers**
    (the borrower's first, the main number marked, then the cosigner's), **Days late** and **Past due** as they are now, **Since** (when the
    call came due) and **Tries** so far.

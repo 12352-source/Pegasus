@@ -69,7 +69,7 @@ program's disclosure text. A disclosure that can't be made is tried again each n
 
 ## How to find a disclosure
 
-1. In the left menu, click **Repayment Disclosures**.
+1. In the left menu, open **Billing** and click **Repayment Disclosures**.
 2. Fill in any of: **Borrower account**, **Loan number**, **Lender**, **Made from** / **to** dates, or
    **Status**.
 3. Click **Search**.

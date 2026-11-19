@@ -8,7 +8,7 @@ person, such as `{FirstName}` or `{AmountPastDue}`.
 
 ## Before you start
 
-- You need to see the **Correspondence Template** fields to open the page. In the left menu it is **Email Templates**.
+- You need to see the **Correspondence Template** fields to open the page. In the left menu it is under **Controls** as **Email Templates**.
 - To add a template you need **Correspondence Template › Add new records**. To change one you need **Subject** and **Body**
   set to **U**. To switch one on or off you need **Is Active** set to **U**.
 - Know the wording. Pegasus sends exactly what you type, so have it checked by whoever approves your borrower letters.
@@ -16,7 +16,7 @@ person, such as `{FirstName}` or `{AmountPastDue}`.
 
 ## How to add an email template
 
-1. In the left menu, click **Email Templates**.
+1. In the left menu, open **Controls** and click **Email Templates**.
 2. Under **Add an email template**, type a **Template code** (1 to 20 letters, digits, - or _; saved in capitals) that isn't already in the list.
 3. Optionally type a **Description**, such as *First late reminder*.
 4. Type the **Subject** and the **Text**. Use merge fields from the list under **Merge fields you can use**.

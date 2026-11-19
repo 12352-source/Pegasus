@@ -41,6 +41,14 @@ a { color: var(--accent); }
 .sidebar a:hover { background: var(--bg); }
 .sidebar a.active { background: var(--selected); font-weight: 600; }
 .nav-section { margin: 1rem .75rem .25rem; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+/* The menu's groups (a tree): a button that opens and closes its links. */
+.nav-group { display: flex; flex-direction: column; gap: .15rem; margin-top: .35rem; }
+.nav-toggle { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: .4rem .75rem; border: 0; border-radius: 4px; background: transparent; color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.nav-toggle:hover { background: var(--bg); }
+.nav-toggle::after { content: ""; width: .45rem; height: .45rem; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .12s; }
+.nav-toggle[aria-expanded="true"]::after { transform: rotate(45deg); }
+.nav-items { display: flex; flex-direction: column; gap: .15rem; padding-left: .75rem; }
+.nav-items[hidden] { display: none; }
 
 .content { padding: 1.5rem; min-width: 0; }
 .content.narrow { max-width: 40rem; margin: 3rem auto; }
@@ -121,6 +129,7 @@ th[aria-sort=ascending] button.sort::after { content: " ▲"; font-size: .7rem; 
     .shell { grid-template-columns: 1fr; }
     .sidebar { flex-direction: row; flex-wrap: wrap; border-right: none; border-bottom: 1px solid var(--border); }
     .nav-section { width: 100%; margin: .5rem .75rem 0; }
+    .nav-group { width: 100%; }
     .content { padding: 1rem; }
     input:not([type=checkbox]):not([type=radio]), select { min-width: 0; width: 100%; }
     .form label { width: 100%; }

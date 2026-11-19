@@ -48,7 +48,7 @@ once the problem is fixed, as long as its due date hasn't passed.
 
 ## How to find a bill
 
-1. In the left menu, click **Billing Statements**.
+1. In the left menu, open **Billing** and click **Billing Statements**.
 2. Fill in any of: **Borrower account**, **Loan number**, **Lender**, **Billed from** / **to** dates, or
    **Print status**.
 3. Click **Search**.

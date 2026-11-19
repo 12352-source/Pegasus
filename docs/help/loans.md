@@ -15,7 +15,7 @@ on it, its payment terms, ACH, payments, notes and daily interest. Each loan has
 
 ## How to find a loan
 
-1. In the left menu, click **Loans**.
+1. In the left menu, open **Servicing** and click **Loans**.
 2. Under **Find a loan**, fill in one or more of **Loan number**, **Source loan ID**, **Borrower account**,
    **Borrower name** (the start of the first or last name) and **Status**.
 3. Click **Search**, then click the loan number in the results.

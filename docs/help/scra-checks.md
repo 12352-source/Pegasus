@@ -28,7 +28,7 @@ have. DMDC is asked about their status **on the day the file is made**.
 
 ## How to make and send a request file
 
-1. In the left menu, click **SCRA Checks**.
+1. In the left menu, open **Servicing** and click **SCRA Checks**.
 2. Click **Make a request file**, then **Yes, make it**. You see *"Check ... made: ... borrowers in 1 file(s)."*
    Borrowers with no SSN on file are listed below that message: they couldn't be sent.
 3. In the check's row, click **Request file**. A text file named like *SCRA_REQ_000012_1_of_1.txt* is saved.

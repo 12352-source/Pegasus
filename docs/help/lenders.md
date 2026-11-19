@@ -17,7 +17,7 @@ bills. Every loan program, and so every loan, belongs to one lender.
 
 ## How to find a lender
 
-1. In the left menu, click **Lenders**.
+1. In the left menu, open **Controls** and click **Lenders**.
 2. Under **Find a lender**, type part of the **Code or name** and click **Search**.
 3. Click the lender's code in the list to open it. Click the **Code** or **Name** column heading to sort.
 

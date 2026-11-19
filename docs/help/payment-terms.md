@@ -15,7 +15,7 @@ before it lets you save them. The same terms are on the Loans page's **Payment t
 
 ## How to see a loan's terms
 
-1. In the left menu, click **Payment Terms**.
+1. In the left menu, open **Servicing** and click **Payment Terms**.
 2. Type the **Loan number** and click **Show terms**.
 
 Each term shows its **Status**, **Expected payment ($)**, number of **Payments**, **Effective** date, **First due**

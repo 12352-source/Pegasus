@@ -17,7 +17,7 @@ to a whole **billing group** and split it across the group's loans.
 
 ## How to post a payment to a loan
 
-1. In the left menu, click **Payments**. (Or open the loan on the Loans page and use its **Payments** tab link.)
+1. In the left menu, open **Servicing** and click **Payments**. (Or open the loan on the Loans page and use its **Payments** tab link.)
 2. Type the **Loan number** and click **Show payments**. You see the principal balance, interest accrued, late
    fees owed and next payment due.
 3. Under **Post a payment**, type the **Amount ($)**.

@@ -18,7 +18,7 @@ discount), so this page is where you record a rate change.
 
 ## How to find a schedule
 
-1. In the left menu, click **Variable Rates**.
+1. In the left menu, open **Controls** and click **Variable Rates**.
 2. Under **Find a rate schedule**, type part of the **Label** and click **Search**.
 3. Click the label in the list to open it.
 

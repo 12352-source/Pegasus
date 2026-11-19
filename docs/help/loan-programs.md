@@ -17,7 +17,7 @@ Each program also has a **late schedule** that says what happens when a loan is 
 
 ## How to find a program
 
-1. In the left menu, click **Loan Programs**.
+1. In the left menu, open **Controls** and click **Loan Programs**.
 2. Under **Find a program**, type part of the **Loan type code or name** and click **Search**.
 3. Click the loan type in the list to open it.
 

@@ -8,11 +8,11 @@ call's outcome is recorded on the **Call Queue** page. A loan's own actions are 
 
 ## Before you start
 
-- You need to see the **Delinquency Action** fields to open the page. It is in the left menu as **Delinquency Actions**.
+- You need to see the **Delinquency Action** fields to open the page. It is in the left menu under **Collections** as **Delinquency Actions**.
 
 ## How to find actions
 
-1. In the left menu, click **Delinquency Actions**.
+1. In the left menu, open **Collections** and click **Delinquency Actions**.
 2. Optionally fill in the **Loan number**, the **Action** (Email, Staff call or Letter), the **Status** and a **From** and **To** date. The
    dates are the days the actions came due.
 3. Click **Search**. The newest 500 matching actions show. Narrow the search to see others.

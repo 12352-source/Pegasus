@@ -15,7 +15,7 @@ Payment codes are the choices staff pick from when posting a payment. Each code 
 
 ## How to add a payment code
 
-1. In the left menu, click **Payment Codes**.
+1. In the left menu, open **Controls** and click **Payment Codes**.
 2. Click **Add a payment code**. A new row appears at the top of the table.
 3. Type the **Code**, for example *PRIN-ONLY*. Use letters, digits, dashes and underscores only. Letters are
    saved as capitals.

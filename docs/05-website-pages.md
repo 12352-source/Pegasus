@@ -43,8 +43,16 @@ There is one page per table, as requested. Each page has the same layout:
 ## Navigation
 
 Left-hand menu with the pages above. A page the user has no visible fields on is left out of the menu.
-✅ (R-34) Reports are grouped under a **Reports** heading in the menu, each shown only to people with its
-permission; the heading is hidden when the user can see none of them.
+✅ (2026-11-19) The menu is a **tree**: **Home** and **Help** at the top, then groups that open and close, each a button (`aria-expanded`) that works with
+the keyboard. A group is hidden when the user can see none of its pages, and the group holding the page on screen is always open:
+- **Servicing**: People, Loans, Payment Terms, Payments, Loan Entry, SCRA Checks
+- **Billing**: Billing Groups, Billing Statements, Repayment Disclosures
+- **Collections**: Call Queue, Delinquency Actions
+- **Reports** (R-34): each report is shown only to people with its permission
+- **Controls**: Lenders, Loan Programs, Variable Rates, Payment Codes, Deferment Types, Bill Messages, Correspondence Templates, Email Templates
+- **Administration** (administrators only): Users, Permission templates, Settings, Email server, API clients
+
+The group names are the author's proposal and are easy to change (`NavMenu.razor`).
 The top bar shows the signed-in user.
 
 ## Help: how-to guides ✅ (2026-11-05)
