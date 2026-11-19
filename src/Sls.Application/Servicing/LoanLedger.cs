@@ -23,14 +23,14 @@ internal sealed class LoanLedger
         .. new[]
         {
             nameof(Loan.PrincipalBalance), nameof(Loan.InterestAccrued), nameof(Loan.InterestPaid), nameof(Loan.LastAccrualDate),
-            nameof(Loan.DateLastPaid), nameof(Loan.LateFeePaid), nameof(Loan.NextPaymentDueDate), nameof(Loan.PartialPaymentAmount),
+            nameof(Loan.DateLastPaid), nameof(Loan.LateFeePaid), nameof(Loan.ReturnedFeePaid), nameof(Loan.SkipTraceFeePaid), nameof(Loan.NextPaymentDueDate), nameof(Loan.PartialPaymentAmount),
             nameof(Loan.LoanStatus), nameof(Loan.LoanStatusDate), nameof(Loan.LoanClosedDate),
             nameof(Loan.PaymentDueDay), nameof(Loan.CurrentPaymentTermId), // follow the due date along the schedule (Q-88)
         }.Select(f => new FieldKey(nameof(Loan), f)),
         .. new[]
         {
-            nameof(Payment.InterestAmount), nameof(Payment.LateFeeAmount), nameof(Payment.PrincipalAmount), nameof(Payment.MonthsAdvanced),
-            nameof(Payment.DueDateBefore), nameof(Payment.DueDateAfter), nameof(Payment.PartialBefore), nameof(Payment.PartialAfter),
+            nameof(Payment.InterestAmount), nameof(Payment.LateFeeAmount), nameof(Payment.ReturnedFeeAmount), nameof(Payment.SkipTraceFeeAmount), nameof(Payment.PrincipalAmount), nameof(Payment.MonthsAdvanced),
+            nameof(Payment.DueDateBefore), nameof(Payment.DueDateAfter), nameof(Payment.PartialBefore), nameof(Payment.PartialAfter), nameof(Payment.ReversalReason),
         }.Select(f => new FieldKey(nameof(Payment), f)),
         .. new[]
         {
@@ -50,13 +50,17 @@ internal sealed class LoanLedger
     private readonly DateOnly? _lastPaidBefore; // the latest payment before the recalculation window
 
     // What the loaded rows held before this ledger changed anything, for the journal (Q-83).
-    private readonly Dictionary<int, (decimal Interest, decimal LateFee, decimal Principal, bool Reversed)> _paymentsBefore;
+    private readonly Dictionary<int, (decimal Interest, decimal LateFee, decimal ReturnedFee, decimal SkipTraceFee, decimal Principal, bool Reversed)> _paymentsBefore;
     private readonly Dictionary<DateOnly, decimal> _daysBefore;
     private Payment? _added;
     private Payment? _reversed;
     private LoanEvent? _reopened; // the "no longer paid off" event of an undo, dropped again if the same ledger pays the loan off again
 
     public Loan Loan { get; }
+
+    /// <summary>The returned payment and skip tracing fee balances now (Q-138): assessed − paid − waived.</summary>
+    private decimal ReturnedFeeOwed => Loan.ReturnedFeeAssessed - Loan.ReturnedFeePaid - Loan.ReturnedFeeWaived;
+    private decimal SkipTraceFeeOwed => Loan.SkipTraceFeeAssessed - Loan.SkipTraceFeePaid - Loan.SkipTraceFeeWaived;
 
     private LoanLedger(SlsDbContext db, Loan loan, LoanProgram program, List<PaymentTerm> terms,
         List<VariableRateEntry> scheduleEntries, List<Payment> payments, List<LoanDailyInterest> days, DateOnly? lastPaidBefore)
@@ -69,7 +73,7 @@ internal sealed class LoanLedger
         _scheduleEntries = scheduleEntries;
         _payments = payments;
         _days = days.ToDictionary(d => d.InterestDate);
-        _paymentsBefore = payments.ToDictionary(p => p.PaymentId, p => (p.InterestAmount, p.LateFeeAmount, p.PrincipalAmount, p.IsReversed));
+        _paymentsBefore = payments.ToDictionary(p => p.PaymentId, p => (p.InterestAmount, p.LateFeeAmount, p.ReturnedFeeAmount, p.SkipTraceFeeAmount, p.PrincipalAmount, p.IsReversed));
         _daysBefore = days.ToDictionary(d => d.InterestDate, d => d.InterestAmount);
     }
 
@@ -201,34 +205,34 @@ internal sealed class LoanLedger
         var newDays = _days.Values.Where(d => !_daysBefore.ContainsKey(d.InterestDate)).ToList();
         var accrued = newDays.Sum(d => d.InterestAmount);
         if (accrued != 0)
-            Add(TransactionTypes.Interest, 0, accrued, 0, newDays.Max(d => d.InterestDate), trigger, accrualRunId: accrualRunId);
+            Add(TransactionTypes.Interest, 0, accrued, 0, 0, 0, newDays.Max(d => d.InterestDate), trigger, accrualRunId: accrualRunId);
         var redone = _days.Values.Where(d => _daysBefore.TryGetValue(d.InterestDate, out var before) && d.InterestAmount != before).ToList();
         var recalculated = redone.Sum(d => d.InterestAmount - _daysBefore[d.InterestDate]);
         if (recalculated != 0)
         {
             var from = redone.Min(d => d.InterestDate);
-            Add(TransactionTypes.Recalc, 0, recalculated, 0, from, trigger, $"Interest from {from:yyyy-MM-dd} recalculated");
+            Add(TransactionTypes.Recalc, 0, recalculated, 0, 0, 0, from, trigger, $"Interest from {from:yyyy-MM-dd} recalculated");
         }
 
         // A payment lowers what's owed by its split; a reversal puts back the split it had.
         if (_added is { } added)
-            Add(TransactionTypes.Payment, -added.PrincipalAmount, -added.InterestAmount, -added.LateFeeAmount, added.EffectiveDate, added);
+            Add(TransactionTypes.Payment, -added.PrincipalAmount, -added.InterestAmount, -added.LateFeeAmount, -added.ReturnedFeeAmount, -added.SkipTraceFeeAmount, added.EffectiveDate, added);
         foreach (var p in _payments)
         {
             var before = _paymentsBefore[p.PaymentId];
             if (ReferenceEquals(p, _reversed))
-                Add(TransactionTypes.Reversal, before.Principal, before.Interest, before.LateFee, p.EffectiveDate, p);
-            else if (!p.IsReversed && (p.PrincipalAmount, p.InterestAmount, p.LateFeeAmount) != (before.Principal, before.Interest, before.LateFee))
-                Add(TransactionTypes.Recalc, before.Principal - p.PrincipalAmount, before.Interest - p.InterestAmount, before.LateFee - p.LateFeeAmount,
+                Add(TransactionTypes.Reversal, before.Principal, before.Interest, before.LateFee, before.ReturnedFee, before.SkipTraceFee, p.EffectiveDate, p);
+            else if (!p.IsReversed && (p.PrincipalAmount, p.InterestAmount, p.LateFeeAmount, p.ReturnedFeeAmount, p.SkipTraceFeeAmount) != (before.Principal, before.Interest, before.LateFee, before.ReturnedFee, before.SkipTraceFee))
+                Add(TransactionTypes.Recalc, before.Principal - p.PrincipalAmount, before.Interest - p.InterestAmount, before.LateFee - p.LateFeeAmount, before.ReturnedFee - p.ReturnedFeeAmount, before.SkipTraceFee - p.SkipTraceFeeAmount,
                     p.EffectiveDate, p, $"Split of the payment effective {p.EffectiveDate:yyyy-MM-dd} recalculated");
         }
     }
 
-    private void Add(string type, decimal principal, decimal interest, decimal lateFee, DateOnly effective, Payment? payment,
+    private void Add(string type, decimal principal, decimal interest, decimal lateFee, decimal returnedFee, decimal skipTraceFee, DateOnly effective, Payment? payment,
         string? note = null, int? accrualRunId = null) =>
         _db.LoanTransactions.Add(new LoanTransaction
         {
-            LoanId = Loan.LoanId, TransactionType = type, PrincipalChange = principal, InterestChange = interest, LateFeeChange = lateFee,
+            LoanId = Loan.LoanId, TransactionType = type, PrincipalChange = principal, InterestChange = interest, LateFeeChange = lateFee, ReturnedFeeChange = returnedFee, SkipTraceFeeChange = skipTraceFee,
             EffectiveDate = effective, Payment = payment, AccrualRunId = accrualRunId, Note = note,
         });
 
@@ -237,7 +241,7 @@ internal sealed class LoanLedger
     {
         Undo(day, day);
         AccrueThrough(day.AddDays(-1), null);
-        return PaymentSplit.Payoff(Loan.InterestAccrued, Loan.LateFeeAssessed - Loan.LateFeePaid - Loan.LateFeeWaived, Loan.PrincipalBalance);
+        return PaymentSplit.Payoff(Loan.InterestAccrued, Loan.LateFeeAssessed - Loan.LateFeePaid - Loan.LateFeeWaived, Loan.PrincipalBalance, ReturnedFeeOwed, SkipTraceFeeOwed);
     }
 
     /// <summary>
@@ -277,9 +281,11 @@ internal sealed class LoanLedger
             Loan.InterestAccrued += p.InterestAmount;
             Loan.InterestPaid -= p.InterestAmount;
             Loan.LateFeePaid -= p.LateFeeAmount;
+            Loan.ReturnedFeePaid -= p.ReturnedFeeAmount;
+            Loan.SkipTraceFeePaid -= p.SkipTraceFeeAmount;
             Loan.NextPaymentDueDate = p.DueDateBefore;
             Loan.PartialPaymentAmount = p.PartialBefore;
-            undone.Add((p, p.InterestAmount + p.LateFeeAmount + p.PrincipalAmount));
+            undone.Add((p, p.InterestAmount + p.LateFeeAmount + p.ReturnedFeeAmount + p.SkipTraceFeeAmount + p.PrincipalAmount));
         }
 
         foreach (var day in _days.Values.Where(d => d.InterestDate >= from))
@@ -307,7 +313,7 @@ internal sealed class LoanLedger
 
     private void Apply(Payment p, decimal amount)
     {
-        var split = PaymentSplit.Apply(amount, Loan.InterestAccrued, Loan.LateFeeAssessed - Loan.LateFeePaid - Loan.LateFeeWaived, Loan.PrincipalBalance, p.ApplicationMethod);
+        var split = PaymentSplit.Apply(amount, Loan.InterestAccrued, Loan.LateFeeAssessed - Loan.LateFeePaid - Loan.LateFeeWaived, Loan.PrincipalBalance, p.ApplicationMethod, ReturnedFeeOwed, SkipTraceFeeOwed);
         // Only payments whose code says so move the due date (Q-91).
         var current = Loan.NextPaymentDueDate; // empty on a deferred loan: a payment there never moves a due date (Q-132 a)
         var due = p.AdvancesDueDate && current is { } now
@@ -316,6 +322,8 @@ internal sealed class LoanLedger
 
         p.InterestAmount = split.Interest;
         p.LateFeeAmount = split.LateFee;
+        p.ReturnedFeeAmount = split.ReturnedFee;
+        p.SkipTraceFeeAmount = split.SkipTraceFee;
         p.PrincipalAmount = split.Principal;
         p.DueDateBefore = Loan.NextPaymentDueDate;
         p.PartialBefore = Loan.PartialPaymentAmount;
@@ -326,12 +334,14 @@ internal sealed class LoanLedger
         Loan.InterestAccrued -= split.Interest;
         Loan.InterestPaid += split.Interest;
         Loan.LateFeePaid += split.LateFee;
+        Loan.ReturnedFeePaid += split.ReturnedFee;
+        Loan.SkipTraceFeePaid += split.SkipTraceFee;
         Loan.PrincipalBalance -= split.Principal;
         Loan.NextPaymentDueDate = current is null ? null : due.NextDueDate;
         Loan.PartialPaymentAmount = due.PartialAfter;
         Loan.DateLastPaid = Loan.DateLastPaid is { } last && last > p.EffectiveDate ? last : p.EffectiveDate;
 
-        if (Loan.PrincipalBalance == 0 && InterestMath.ToCents(Loan.InterestAccrued) <= 0 && Loan.LateFeeAssessed - Loan.LateFeePaid - Loan.LateFeeWaived <= 0)
+        if (Loan.PrincipalBalance == 0 && InterestMath.ToCents(Loan.InterestAccrued) <= 0 && Loan.LateFeeAssessed - Loan.LateFeePaid - Loan.LateFeeWaived <= 0 && ReturnedFeeOwed <= 0 && SkipTraceFeeOwed <= 0)
         {
             // Timeline (Q-136): paid off now, unless it was paid off before this change and only reopened while payments were re-applied.
             if (_reopened is not null) { _db.Entry(_reopened).State = EntityState.Detached; _reopened = null; }

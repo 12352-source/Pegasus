@@ -40,6 +40,9 @@ public class LoanBalanceSnapshot : AuditableEntity
     public decimal PrincipalBalance { get; set; }
     public decimal InterestBalance { get; set; }
     public decimal LateFeeBalance { get; set; }
+    /// <summary>The returned payment fee and skip tracing fee balances (Q-138), checked the same way as the late fee balance.</summary>
+    public decimal ReturnedFeeBalance { get; set; }
+    public decimal SkipTraceFeeBalance { get; set; }
 
     /// <summary>
     /// The loan's latest journal row these balances include; the next day's check starts after it. Kept per loan

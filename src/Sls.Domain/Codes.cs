@@ -129,8 +129,8 @@ public static class TransactionTypes
 /// <summary>The three balances the cash/non-cash check compares.</summary>
 public static class BalanceNames
 {
-    public const string Principal = "PRINCIPAL", Interest = "INTEREST", LateFee = "LATEFEE";
-    public static readonly string[] All = [Principal, Interest, LateFee];
+    public const string Principal = "PRINCIPAL", Interest = "INTEREST", LateFee = "LATEFEE", ReturnedFee = "RETURNED", SkipTraceFee = "SKIPTRACE";
+    public static readonly string[] All = [Principal, Interest, LateFee, ReturnedFee, SkipTraceFee];
 }
 
 public static class AdviceTypes
@@ -159,7 +159,7 @@ public static class ApplicationMethods
         PrincipalOnly => "Principal only",
         InterestOnly => "Interest only",
         LateFeeOnly => "Late fees only",
-        _ => "Standard (late fees, interest, principal)",
+        _ => "Standard (late fees, other fees, interest, principal)",
     };
 }
 
@@ -194,4 +194,19 @@ public static class DeliveryStatuses
 {
     public const string Sent = "SENT", Failed = "FAILED", Skipped = "SKIPPED";
     public static readonly string[] All = [Sent, Failed, Skipped];
+}
+
+/// <summary>Why a payment was reversed (Q-137). Returned = returned for insufficient funds (a bounced check or an ACH debit the bank returned): it offers the returned payment fee.</summary>
+public static class ReversalReasons
+{
+    public const string Returned = "RETURNED", Error = "ERROR", Other = "OTHER";
+    public static readonly string[] All = [Returned, Error, Other];
+
+    public static string Label(string? code) => code switch
+    {
+        Returned => "Returned (insufficient funds)",
+        Error => "Posted by mistake",
+        Other => "Other",
+        _ => "",
+    };
 }

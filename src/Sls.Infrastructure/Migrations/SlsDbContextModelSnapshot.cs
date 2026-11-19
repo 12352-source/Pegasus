@@ -821,7 +821,7 @@ namespace Sls.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_CashNonCashAdvice_AdviceType", "[AdviceType] IN ('NO_TRANSACTION', 'NO_BALANCE_CHANGE', 'AMOUNT_DIFFERS')");
 
-                            t.HasCheckConstraint("CK_CashNonCashAdvice_Balance", "[Balance] IN ('PRINCIPAL', 'INTEREST', 'LATEFEE')");
+                            t.HasCheckConstraint("CK_CashNonCashAdvice_Balance", "[Balance] IN ('PRINCIPAL', 'INTEREST', 'LATEFEE', 'RETURNED', 'SKIPTRACE')");
 
                             t.HasCheckConstraint("CK_CashNonCashAdvice_Status", "[Status] IN ('OPEN', 'REVIEWED')");
                         });
@@ -1998,11 +1998,19 @@ namespace Sls.Infrastructure.Migrations
                         .HasPrecision(19, 2)
                         .HasColumnType("decimal(19,2)");
 
+                    b.Property<decimal>("ReturnedFeeBalance")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
+
+                    b.Property<decimal>("SkipTraceFeeBalance")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
 
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("datetime2");
@@ -3651,17 +3659,31 @@ namespace Sls.Infrastructure.Migrations
                     b.Property<DateOnly>("ProcessedDate")
                         .HasColumnType("date");
 
+                    b.Property<decimal>("ReturnedFeeAmount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<string>("ReversalReason")
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)")
+                        .IsFixedLength(false);
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<decimal>("SkipTraceFeeAmount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
                     b.Property<decimal>("TotalAmount")
                         .ValueGeneratedOnAddOrUpdate()
                         .HasPrecision(19, 2)
                         .HasColumnType("decimal(19,2)")
-                        .HasComputedColumnSql("[InterestAmount] + [LateFeeAmount] + [PrincipalAmount]", true);
+                        .HasComputedColumnSql("[InterestAmount] + [LateFeeAmount] + [ReturnedFeeAmount] + [SkipTraceFeeAmount] + [PrincipalAmount]", true);
 
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("datetime2");
@@ -3688,6 +3710,8 @@ namespace Sls.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_Payment_MonthsAdvanced", "[MonthsAdvanced] >= 0");
 
                             t.HasCheckConstraint("CK_Payment_PaymentSource", "[PaymentSource] IN ('A', 'C', 'O')");
+
+                            t.HasCheckConstraint("CK_Payment_ReversalReason", "[ReversalReason] IS NULL OR [ReversalReason] IN ('RETURNED', 'ERROR', 'OTHER')");
                         });
                 });
 

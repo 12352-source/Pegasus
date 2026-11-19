@@ -678,6 +678,8 @@ written once those features exist (the rate schedule job, forgiveness R-72). `FE
 
 ### LoanFee: fees other than late fees (R-86 – R-88, answered 2026-11-19, Q-137 – Q-139)
 
+✅ **Built 2026-11-19** in two steps: step 1 (fee table, balances, program settings, charging a skip tracing fee, waivers) and step 2 (the payment order, the payment columns, the reversal reason and the returned payment fee, payoff and the end-of-day check). Not built yet: the ACH return file (Phase 7b), undoing a fee waiver, and the fee balances in the bill, the disclosure and the payment term plan (they still count only principal, interest and late fees).
+
 Beyond the late fee (R-12, per missed installment, LoanLateFee), lenders charge two more fees: a **returned payment
 fee** (a bounced check, or an ACH debit the bank returned) and a **skip tracing fee**, charged for the work of finding
 a borrower the lender can't reach. Each type has its **own balance** on the loan (below), apart from the late fee
@@ -1273,7 +1275,7 @@ If Compliance accepts rounding **once per period** instead of once per day (Q-10
 
 ## LoanTransaction ✅ (Q-83)
 
-The transaction journal: one row for every change to a loan's principal, interest or late fee balance, written
+The transaction journal: one row for every change to a loan's principal, interest, late fee, returned payment fee or skip tracing fee balance (the last two: `ReturnedFeeChange`, `SkipTraceFeeChange`, built 2026-11-19), written
 in the same database transaction as the change. **Rows are only ever added**: never edited or deleted, by
 anyone. A correction is a new row. The cash/non-cash report ([09](09-reports.md)) checks the balances
 against it every day.
@@ -1318,6 +1320,7 @@ Each loan's balances at the end of each business day, taken by the end-of-day jo
 | `PrincipalBalance` | decimal(19,2) | ✔ | |
 | `InterestBalance` | decimal(19,2) | ✔ | The loan's `InterestAccrued` (unpaid interest) |
 | `LateFeeBalance` | decimal(19,2) | ✔ | `LateFeeAssessed − LateFeePaid − LateFeeWaived` |
+| `ReturnedFeeBalance` / `SkipTraceFeeBalance` | decimal(19,2) | ✔ | ✅ (Q-138, built 2026-11-19) The returned payment fee and skip tracing fee balances, checked against the journal like the late fee balance (an advice names the balance `RETURNED` or `SKIPTRACE`) |
 | `LenderId` | int FK | ✔ | Copied so the per-lender report needs no joins |
 | `LastLoanTransactionId` | bigint | ✔ | This loan's latest journal row the balances include; the next day's check starts after it. Kept per loan because two loans' saves can finish out of row-number order, but one loan's can't (its row version makes an overlapping save fail) |
 

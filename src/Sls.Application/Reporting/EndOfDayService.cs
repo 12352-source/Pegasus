@@ -16,10 +16,11 @@ public sealed record EndOfDayResult(int? CashNonCashRunId, DateOnly BusinessDate
 public class EndOfDayService(
     IDbContextFactory<SlsDbContext> dbFactory, TimeProvider clock, BusinessClock business, SystemSettingService settings)
 {
-    private sealed record Balances(int LoanId, int LenderId, decimal Principal, decimal Interest, decimal LateFee);
+    private sealed record Balances(int LoanId, int LenderId, decimal Principal, decimal Interest, decimal LateFee, decimal ReturnedFee, decimal SkipTraceFee);
 
     private sealed record Activity(
-        int LoanId, decimal Principal, decimal Interest, decimal LateFee, int PrincipalRows, int InterestRows, int LateFeeRows, long LastId);
+        int LoanId, decimal Principal, decimal Interest, decimal LateFee, decimal ReturnedFee, decimal SkipTraceFee,
+        int PrincipalRows, int InterestRows, int LateFeeRows, int ReturnedFeeRows, int SkipTraceFeeRows, long LastId);
 
     /// <summary>The business day that ended at the latest cutoff, or nothing if it's already been checked.</summary>
     public async Task<EndOfDayResult> RunAsync(CancellationToken ct = default)
@@ -46,7 +47,8 @@ public class EndOfDayService(
         await using (var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Snapshot, ct))
         {
             loans = await db.Loans.AsNoTracking()
-                .Select(l => new Balances(l.LoanId, l.LenderId, l.PrincipalBalance, l.InterestAccrued, l.LateFeeAssessed - l.LateFeePaid - l.LateFeeWaived))
+                .Select(l => new Balances(l.LoanId, l.LenderId, l.PrincipalBalance, l.InterestAccrued, l.LateFeeAssessed - l.LateFeePaid - l.LateFeeWaived,
+                    l.ReturnedFeeAssessed - l.ReturnedFeePaid - l.ReturnedFeeWaived, l.SkipTraceFeeAssessed - l.SkipTraceFeePaid - l.SkipTraceFeeWaived))
                 .ToListAsync(ct);
             activity = await (
                     from t in db.LoanTransactions
@@ -54,8 +56,9 @@ public class EndOfDayService(
                     from s in before.DefaultIfEmpty()
                     where t.LoanTransactionId > (s == null ? 0 : s.LastLoanTransactionId)
                     group t by t.LoanId into g
-                    select new Activity(g.Key, g.Sum(t => t.PrincipalChange), g.Sum(t => t.InterestChange), g.Sum(t => t.LateFeeChange),
+                    select new Activity(g.Key, g.Sum(t => t.PrincipalChange), g.Sum(t => t.InterestChange), g.Sum(t => t.LateFeeChange), g.Sum(t => t.ReturnedFeeChange), g.Sum(t => t.SkipTraceFeeChange),
                         g.Count(t => t.PrincipalChange != 0), g.Count(t => t.InterestChange != 0), g.Count(t => t.LateFeeChange != 0),
+                        g.Count(t => t.ReturnedFeeChange != 0), g.Count(t => t.SkipTraceFeeChange != 0),
                         g.Max(t => t.LoanTransactionId)))
                 .ToListAsync(ct);
             await tx.CommitAsync(ct);
@@ -81,6 +84,7 @@ public class EndOfDayService(
             {
                 BusinessDate = businessDate, LoanId = loan.LoanId, LenderId = loan.LenderId,
                 PrincipalBalance = loan.Principal, InterestBalance = loan.Interest, LateFeeBalance = loan.LateFee,
+                ReturnedFeeBalance = loan.ReturnedFee, SkipTraceFeeBalance = loan.SkipTraceFee,
                 LastLoanTransactionId = day?.LastId ?? before?.LastLoanTransactionId ?? 0,
             });
             if (run.IsBaseline) continue;
@@ -88,6 +92,8 @@ public class EndOfDayService(
             Check(BalanceNames.Principal, loan.Principal - (before?.PrincipalBalance ?? 0), day?.Principal ?? 0, day?.PrincipalRows > 0);
             Check(BalanceNames.Interest, loan.Interest - (before?.InterestBalance ?? 0), day?.Interest ?? 0, day?.InterestRows > 0);
             Check(BalanceNames.LateFee, loan.LateFee - (before?.LateFeeBalance ?? 0), day?.LateFee ?? 0, day?.LateFeeRows > 0);
+            Check(BalanceNames.ReturnedFee, loan.ReturnedFee - (before?.ReturnedFeeBalance ?? 0), day?.ReturnedFee ?? 0, day?.ReturnedFeeRows > 0);
+            Check(BalanceNames.SkipTraceFee, loan.SkipTraceFee - (before?.SkipTraceFeeBalance ?? 0), day?.SkipTraceFee ?? 0, day?.SkipTraceFeeRows > 0);
 
             void Check(string balance, decimal change, decimal transactions, bool anyTransaction)
             {

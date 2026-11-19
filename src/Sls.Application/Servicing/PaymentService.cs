@@ -81,7 +81,17 @@ public class PaymentService(
         return payment.PaymentId;
     }
 
-    public async Task ReverseAsync(int paymentId, byte[] paymentRowVersion, CancellationToken ct = default)
+    /// <summary>The returned payment fee a program would charge on a loan, 0 when it is switched off (Q-137): what the Payments page offers beside the reason Returned.</summary>
+    public async Task<decimal> ReturnedFeeOfferAsync(int loanId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var program = await db.Loans.AsNoTracking().Where(l => l.LoanId == loanId).Select(l => l.Program).SingleOrDefaultAsync(ct);
+        return program is null ? 0m : LoanFeeService.AmountFor(LoanFeeTypes.Returned, program);
+    }
+
+    /// <param name="reason">Why (Q-137), one of <see cref="ReversalReasons"/>; Other when not given.</param>
+    /// <param name="chargeReturnedFee">Only with the reason Returned: also charge the program's returned payment fee, in the same save. Needs Loan Fee › Add new records.</param>
+    public async Task ReverseAsync(int paymentId, byte[] paymentRowVersion, string? reason = null, bool chargeReturnedFee = false, CancellationToken ct = default)
     {
         var set = await permissions.GetForCurrentUserAsync(ct);
         if (!set.CanUpdate(nameof(Payment), nameof(Payment.IsReversed))) throw new FieldPermissionException(["update Payment › Is Reversed"]);
@@ -96,9 +106,27 @@ public class PaymentService(
         var ledger = (await LoanLedger.LoadAsync(db, found.LoanId, found.EffectiveDate, ct))!;
         var payment = await db.Payments.SingleAsync(p => p.PaymentId == paymentId, ct); // the same tracked row the ledger loaded
         db.Entry(payment).Property(p => p.RowVersion).OriginalValue = paymentRowVersion;
-        ledger.Recalculate(found.EffectiveDate, add: null, reverse: payment, business.Today);
+        var why = string.IsNullOrWhiteSpace(reason) ? ReversalReasons.Other : reason.Trim();
+        if (!ReversalReasons.All.Contains(why)) throw new ValidationException("Choose why the payment is being reversed.");
+        if (chargeReturnedFee && why != ReversalReasons.Returned) throw new ValidationException("The returned payment fee can only be charged when the reason is Returned.");
+        decimal fee = 0m;
+        if (chargeReturnedFee)
+        {
+            if (!set.CanCreate(nameof(LoanFee))) throw new FieldPermissionException(["charge a returned payment fee (Loan Fee › Add new records)"]);
+            var program = await db.LoanPrograms.AsNoTracking().SingleAsync(p => p.LoanTypeCode == ledger.Loan.LoanTypeCode, ct);
+            fee = LoanFeeService.AmountFor(LoanFeeTypes.Returned, program);
+            if (fee <= 0m) throw new ValidationException("This loan's program doesn't charge a returned payment fee.");
+        }
+
+        var today = business.Today;
+        payment.ReversalReason = why;
+        ledger.Recalculate(found.EffectiveDate, add: null, reverse: payment, today);
         ledger.WriteJournal(accrualRunId: null);
-        await SaveAsync(db, ct);
+        if (chargeReturnedFee)
+            LoanFeeService.Add(db, ledger.Loan, LoanFeeTypes.Returned, fee, today,
+                $"Payment of {payment.TotalAmount:C} effective {payment.EffectiveDate:yyyy-MM-dd} was returned", payment.PaymentId);
+        using (allowances.Allow(LoanFeeService.FeeChanges))
+            await SaveAsync(db, ct);
     }
 
     /// <summary>The user may post or reverse (checked above); the balances, later payments and interest days follow from it.</summary>

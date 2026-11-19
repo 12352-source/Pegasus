@@ -50,6 +50,22 @@ public class PaymentMathTests
     }
 
     [Fact]
+    public void Returned_payment_and_skip_tracing_fees_are_paid_after_late_fees_and_before_interest()
+    {
+        // Q-138: late fees $15, returned $20, skip tracing $30, interest $12.35, principal $1,000.
+        var full = PaymentSplit.Apply(100m, 12.345m, 15m, 1000m, ApplicationMethods.Standard, 20m, 30m);
+        Assert.Equal((12.35m, 15m, 22.65m, 20m, 30m), (full.Interest, full.LateFee, full.Principal, full.ReturnedFee, full.SkipTraceFee));
+        var partial = PaymentSplit.Apply(40m, 12.345m, 15m, 1000m, ApplicationMethods.Standard, 20m, 30m); // late fee, returned fee, part of the skip tracing fee
+        Assert.Equal((0m, 15m, 0m, 20m, 5m), (partial.Interest, partial.LateFee, partial.Principal, partial.ReturnedFee, partial.SkipTraceFee));
+        var noFees = PaymentSplit.Apply(100m, 12.345m, 15m, 1000m); // balances not given: as before
+        Assert.Equal((0m, 0m), (noFees.ReturnedFee, noFees.SkipTraceFee));
+        Assert.Equal(1077.35m, PaymentSplit.Payoff(12.345m, 15m, 1000m, 20m, 30m));
+        Assert.Throws<PaymentTooLargeException>(() => PaymentSplit.Apply(1077.36m, 12.345m, 15m, 1000m, ApplicationMethods.Standard, 20m, 30m));
+        // A late-fee-only payment never touches the other fee balances.
+        Assert.Equal(new PaymentSplit(0m, 10m, 0m), PaymentSplit.Apply(10m, 12.345m, 15m, 1000m, ApplicationMethods.LateFeeOnly, 20m, 30m));
+    }
+
+    [Fact]
     public void A_payment_can_be_the_payoff_but_not_more()
     {
         Assert.Equal(1027.35m, PaymentSplit.Payoff(12.345m, 15m, 1000m));

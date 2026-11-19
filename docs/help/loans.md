@@ -93,7 +93,7 @@ A skip tracing fee is for the work of finding a borrower the lender can't reach 
 
 - The fee can be charged again for a later effort, each time with its own note.
 - **It can't be charged** when the borrower is under an SCRA benefit, when the borrower has an open identity theft claim covering the loan, or when the loan is paid off. The panel says which.
-- Returned payment fees appear in the same list once payments can be reversed as returned (coming next).
+- Returned payment fees appear in the same list. They are charged when a payment is reversed as **Returned** (see the Payments guide); the ACH return file that will charge them automatically comes later.
 
 ## How to waive a returned payment or skip tracing fee
 

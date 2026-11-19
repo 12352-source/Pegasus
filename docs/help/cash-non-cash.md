@@ -37,14 +37,14 @@ At the top of the report you see one of these:
 
 ## How to read the summary
 
-The **Summary** table has columns for **Count**, **Principal**, **Interest** and **Late fees**:
+The **Summary** table has columns for **Count**, **Principal**, **Interest**, **Late fees**, **Returned payment fees** and **Skip tracing fees**:
 
 1. **Opening balances**: the lender's totals at the end of the previous business day that was checked.
 2. One line for each kind of activity during the day:
    - **Cash** lines are **Payments** and **Payment reversals**, split by source (**ACH**, **Check**, **Other**), so
      you can match them to the bank deposit and the ACH file.
    - **Non-cash** lines are **Loans loaded**, **Interest accrued**, **Recalculated (backdated changes)**,
-     **Late fees charged**, **Late fees waived** and **Adjustments**.
+     **Late fees charged**, **Fees waived**, **Returned payment and skip tracing fees charged** and **Adjustments**. The two newer fee balances are checked like the others, and an advice names them **RETURNED** or **SKIPTRACE**.
 3. **Closing balances**: the lender's totals at the end of this business day.
 
 Opening balances plus the day's activity should equal the closing balances. If they don't, the page says so,

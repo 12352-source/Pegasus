@@ -118,9 +118,13 @@ public class PaymentConfiguration : IEntityTypeConfiguration<Payment>
 
         b.Property(p => p.InterestAmount).Money();
         b.Property(p => p.LateFeeAmount).Money();
+        b.Property(p => p.ReturnedFeeAmount).Money();
+        b.Property(p => p.SkipTraceFeeAmount).Money();
+        b.Property(p => p.ReversalReason).Code(10);
+        b.CheckIn(nameof(Payment.ReversalReason), ReversalReasons.All, nullable: true);
         b.Property(p => p.PrincipalAmount).Money();
         b.Property(p => p.TotalAmount).Money()
-            .HasComputedColumnSql("[InterestAmount] + [LateFeeAmount] + [PrincipalAmount]", stored: true);
+            .HasComputedColumnSql("[InterestAmount] + [LateFeeAmount] + [ReturnedFeeAmount] + [SkipTraceFeeAmount] + [PrincipalAmount]", stored: true);
 
         b.Property(p => p.PaymentSource).Code(1, fixedLength: true);
         b.CheckIn(nameof(Payment.PaymentSource), PaymentSources.All);

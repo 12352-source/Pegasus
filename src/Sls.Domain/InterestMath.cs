@@ -16,17 +16,25 @@ public static class InterestMath
     public static decimal ToCents(decimal amount) => Math.Round(amount, 2, MidpointRounding.AwayFromZero);
 }
 
-/// <summary>How one payment divides between late fees, interest and principal (Q-09: in that order, as HELMS does).</summary>
+/// <summary>
+/// How one payment divides between the fee balances, interest and principal (Q-09 and Q-138: late fees, returned payment fees,
+/// skip tracing fees, interest, principal, in that order, as HELMS does for late fees).
+/// </summary>
 public readonly record struct PaymentSplit(decimal Interest, decimal LateFee, decimal Principal)
 {
+    /// <summary>The part for the returned payment fee balance (Q-138). 0 unless the loan owes one.</summary>
+    public decimal ReturnedFee { get; init; }
+    /// <summary>The part for the skip tracing fee balance (Q-138). 0 unless the loan owes one.</summary>
+    public decimal SkipTraceFee { get; init; }
+
     /// <summary>
-    /// The payment covers the late fee balance first, then the interest owed (the accrued interest, already in cents,
-    /// Q-29: past-due and current interest are one balance), then principal. Throws if the payment is more than the
-    /// payoff amount (Q-63).
+    /// The payment covers the late fee balance first, then the returned payment and skip tracing fee balances, then the interest owed
+    /// (the accrued interest, already in cents, Q-29: past-due and current interest are one balance), then principal. Throws if the payment
+    /// is more than the payoff amount (Q-63).
     /// </summary>
     /// <param name="method">One of <see cref="ApplicationMethods"/> (Q-91). A single-balance payment can't be more than that balance.</param>
     public static PaymentSplit Apply(decimal amount, decimal interestAccrued, decimal lateFeeBalance, decimal principal,
-        string method = ApplicationMethods.Standard)
+        string method = ApplicationMethods.Standard, decimal returnedFeeBalance = 0m, decimal skipTraceFeeBalance = 0m)
     {
         var interestDue = Math.Max(0m, InterestMath.ToCents(interestAccrued));
         var fees = Math.Max(0m, lateFeeBalance);
@@ -43,15 +51,19 @@ public readonly record struct PaymentSplit(decimal Interest, decimal LateFee, de
                 return new PaymentSplit(0m, amount, 0m);
         }
 
-        var payoff = interestDue + fees + principal;
+        var returnedDue = Math.Max(0m, returnedFeeBalance);
+        var skipDue = Math.Max(0m, skipTraceFeeBalance);
+        var payoff = interestDue + fees + returnedDue + skipDue + principal;
         if (amount > payoff) throw new PaymentTooLargeException(payoff);
         var fee = Math.Min(amount, fees);
-        var interest = Math.Min(amount - fee, interestDue);
-        return new PaymentSplit(interest, fee, amount - fee - interest);
+        var returned = Math.Min(amount - fee, returnedDue);
+        var skip = Math.Min(amount - fee - returned, skipDue);
+        var interest = Math.Min(amount - fee - returned - skip, interestDue);
+        return new PaymentSplit(interest, fee, amount - fee - returned - skip - interest) { ReturnedFee = returned, SkipTraceFee = skip };
     }
 
-    public static decimal Payoff(decimal interestAccrued, decimal lateFeeBalance, decimal principal) =>
-        Math.Max(0m, InterestMath.ToCents(interestAccrued)) + Math.Max(0m, lateFeeBalance) + principal;
+    public static decimal Payoff(decimal interestAccrued, decimal lateFeeBalance, decimal principal, decimal returnedFeeBalance = 0m, decimal skipTraceFeeBalance = 0m) =>
+        Math.Max(0m, InterestMath.ToCents(interestAccrued)) + Math.Max(0m, lateFeeBalance) + Math.Max(0m, returnedFeeBalance) + Math.Max(0m, skipTraceFeeBalance) + principal;
 }
 
 /// <param name="balance">For a single-balance payment (Q-91), which balance it went over; null for the payoff.</param>

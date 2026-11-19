@@ -7,10 +7,10 @@ using Sls.Infrastructure;
 
 namespace Sls.Application.Reporting;
 
-public sealed record BalanceTotals(decimal Principal, decimal Interest, decimal LateFee)
+public sealed record BalanceTotals(decimal Principal, decimal Interest, decimal LateFee, decimal ReturnedFee = 0m, decimal SkipTraceFee = 0m)
 {
     public static readonly BalanceTotals Zero = new(0, 0, 0);
-    public static BalanceTotals operator +(BalanceTotals a, BalanceTotals b) => new(a.Principal + b.Principal, a.Interest + b.Interest, a.LateFee + b.LateFee);
+    public static BalanceTotals operator +(BalanceTotals a, BalanceTotals b) => new(a.Principal + b.Principal, a.Interest + b.Interest, a.LateFee + b.LateFee, a.ReturnedFee + b.ReturnedFee, a.SkipTraceFee + b.SkipTraceFee);
 }
 
 /// <param name="Source">For cash lines, the payment source (ACH, check, other).</param>
@@ -135,10 +135,11 @@ public class CashNonCashReportService(
             : (await Window(db, run, lenderId)
                     .GroupBy(t => new { t.TransactionType, Source = t.Payment == null ? null : t.Payment.PaymentSource })
                     .Select(g => new { g.Key.TransactionType, g.Key.Source, Count = g.Count(),
-                        Principal = g.Sum(t => t.PrincipalChange), Interest = g.Sum(t => t.InterestChange), LateFee = g.Sum(t => t.LateFeeChange) })
+                        Principal = g.Sum(t => t.PrincipalChange), Interest = g.Sum(t => t.InterestChange), LateFee = g.Sum(t => t.LateFeeChange),
+                        Returned = g.Sum(t => t.ReturnedFeeChange), SkipTrace = g.Sum(t => t.SkipTraceFeeChange) })
                     .ToListAsync(ct))
                 .Select(a => new ActivityLine(a.TransactionType, TransactionTypes.IsCash(a.TransactionType) ? a.Source : null, a.Count,
-                    new BalanceTotals(a.Principal, a.Interest, a.LateFee)))
+                    new BalanceTotals(a.Principal, a.Interest, a.LateFee, a.Returned, a.SkipTrace)))
                 // Non-cash lines carry no source: merge, e.g., interest caught up by payments of different kinds.
                 .GroupBy(a => (a.TransactionType, a.Source))
                 .Select(g => new ActivityLine(g.Key.TransactionType, g.Key.Source, g.Sum(a => a.Count), g.Aggregate(BalanceTotals.Zero, (s, a) => s + a.Amounts)))
@@ -170,7 +171,7 @@ public class CashNonCashReportService(
         return await Window(db, run, lenderId).OrderBy(t => t.LoanTransactionId)
             .Select(t => new TransactionLine(t.LoanTransactionId, t.LoanId, t.Loan.LoanNumber, t.TransactionType,
                 t.Payment == null ? null : t.Payment.PaymentSource, t.EffectiveDate, t.CreatedAtUtc,
-                new BalanceTotals(t.PrincipalChange, t.InterestChange, t.LateFeeChange), t.Note))
+                new BalanceTotals(t.PrincipalChange, t.InterestChange, t.LateFeeChange, t.ReturnedFeeChange, t.SkipTraceFeeChange), t.Note))
             .ToListAsync(ct);
     }
 
@@ -192,13 +193,13 @@ public class CashNonCashReportService(
                 join l in db.Loans on s.LoanId equals l.LoanId
                 select new
                 {
-                    s.LoanId, l.LoanNumber, s.PrincipalBalance, s.InterestBalance, s.LateFeeBalance,
+                    s.LoanId, l.LoanNumber, s.PrincipalBalance, s.InterestBalance, s.LateFeeBalance, s.ReturnedFeeBalance, s.SkipTraceFeeBalance,
                     Account = l.Parties.Where(p => p.Role == PartyRoles.Borrower).Select(p => p.Person.AccountNumber).FirstOrDefault(),
                 })
             .ToListAsync(ct);
         var opening = await db.LoanBalanceSnapshots.AsNoTracking()
             .Where(s => s.BusinessDate == run.PreviousBusinessDate && s.LenderId == lenderId)
-            .ToDictionaryAsync(s => s.LoanId, s => new BalanceTotals(s.PrincipalBalance, s.InterestBalance, s.LateFeeBalance), ct);
+            .ToDictionaryAsync(s => s.LoanId, s => new BalanceTotals(s.PrincipalBalance, s.InterestBalance, s.LateFeeBalance, s.ReturnedFeeBalance, s.SkipTraceFeeBalance), ct);
         var withAdvice = (await db.CashNonCashAdvices.AsNoTracking().Where(a => a.CashNonCashRunId == runId && a.LenderId == lenderId)
             .Select(a => a.LoanId).Distinct().ToListAsync(ct)).ToHashSet();
         var byLoan = transactions.ToLookup(t => t.LoanId);
@@ -207,7 +208,7 @@ public class CashNonCashReportService(
         foreach (var c in closing)
         {
             var before = opening.GetValueOrDefault(c.LoanId) ?? BalanceTotals.Zero; // loaded during the day: starts from 0
-            var after = new BalanceTotals(c.PrincipalBalance, c.InterestBalance, c.LateFeeBalance);
+            var after = new BalanceTotals(c.PrincipalBalance, c.InterestBalance, c.LateFeeBalance, c.ReturnedFeeBalance, c.SkipTraceFeeBalance);
             var rows = byLoan[c.LoanId].ToList();
             var advice = withAdvice.Contains(c.LoanId);
             if (rows.Count > 0 || before != after || advice)
@@ -262,9 +263,9 @@ public class CashNonCashReportService(
     private static async Task<BalanceTotals> TotalsAsync(IQueryable<LoanBalanceSnapshot> snapshots, CancellationToken ct)
     {
         var totals = await snapshots.GroupBy(_ => 1)
-            .Select(g => new { P = g.Sum(s => s.PrincipalBalance), I = g.Sum(s => s.InterestBalance), F = g.Sum(s => s.LateFeeBalance) })
+            .Select(g => new { P = g.Sum(s => s.PrincipalBalance), I = g.Sum(s => s.InterestBalance), F = g.Sum(s => s.LateFeeBalance), R = g.Sum(s => s.ReturnedFeeBalance), S = g.Sum(s => s.SkipTraceFeeBalance) })
             .SingleOrDefaultAsync(ct);
-        return totals is null ? BalanceTotals.Zero : new(totals.P, totals.I, totals.F);
+        return totals is null ? BalanceTotals.Zero : new(totals.P, totals.I, totals.F, totals.R, totals.S);
     }
 
     private async Task RequireViewAsync(CancellationToken ct)
@@ -288,7 +289,8 @@ public class CashNonCashReportService(
         TransactionTypes.Interest => "Interest accrued",
         TransactionTypes.Recalc => "Recalculated (backdated changes)",
         TransactionTypes.LateFee => "Late fees charged",
-        TransactionTypes.FeeWaive => "Late fees waived",
+        TransactionTypes.FeeWaive => "Fees waived",
+        TransactionTypes.Fee => "Returned payment and skip tracing fees charged",
         TransactionTypes.Adjust => "Adjustments",
         _ => type,
     };
@@ -313,12 +315,12 @@ public class CashNonCashReportService(
 
     public static byte[] TransactionsCsv(CashNonCashReport report, IEnumerable<TransactionLine> lines) => Csv(
         ["Business date", "Lender", "Transaction", "Loan number", "Type", "Source", "Effective date", "Posted at (UTC)", "Principal", "Interest",
-         "Late fee", "Note"],
+         "Late fee", "Returned payment fee", "Skip tracing fee", "Note"],
         lines.Select(t => new[]
         {
             Day(report.Run.BusinessDate), report.LenderCode, t.LoanTransactionId.ToString(CultureInfo.InvariantCulture), t.LoanNumber, t.TransactionType,
             SourceName(t.Source), Day(t.EffectiveDate), t.PostedAtUtc.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
-            Amount(t.Amounts.Principal), Amount(t.Amounts.Interest), Amount(t.Amounts.LateFee), t.Note ?? "",
+            Amount(t.Amounts.Principal), Amount(t.Amounts.Interest), Amount(t.Amounts.LateFee), Amount(t.Amounts.ReturnedFee), Amount(t.Amounts.SkipTraceFee), t.Note ?? "",
         }));
 
     /// <summary>One row per loan that changed, whatever view is chosen on the page.</summary>
@@ -327,7 +329,9 @@ public class CashNonCashReportService(
          "Opening principal", "Opening interest", "Opening late fee",
          "Cash principal", "Cash interest", "Cash late fee",
          "Non-cash principal", "Non-cash interest", "Non-cash late fee",
-         "Closing principal", "Closing interest", "Closing late fee", "Advice"],
+         "Closing principal", "Closing interest", "Closing late fee", "Advice",
+         "Opening returned payment fee", "Opening skip tracing fee", "Cash returned payment fee", "Cash skip tracing fee",
+         "Non-cash returned payment fee", "Non-cash skip tracing fee", "Closing returned payment fee", "Closing skip tracing fee"],
         loans.Select(l => new[]
         {
             Day(report.Run.BusinessDate), report.LenderCode, l.LoanNumber, l.BorrowerAccountNumber ?? "",
@@ -335,6 +339,8 @@ public class CashNonCashReportService(
             Amount(l.Cash.Principal), Amount(l.Cash.Interest), Amount(l.Cash.LateFee),
             Amount(l.NonCash.Principal), Amount(l.NonCash.Interest), Amount(l.NonCash.LateFee),
             Amount(l.Closing.Principal), Amount(l.Closing.Interest), Amount(l.Closing.LateFee), l.HasAdvice ? "Yes" : "",
+            Amount(l.Opening.ReturnedFee), Amount(l.Opening.SkipTraceFee), Amount(l.Cash.ReturnedFee), Amount(l.Cash.SkipTraceFee),
+            Amount(l.NonCash.ReturnedFee), Amount(l.NonCash.SkipTraceFee), Amount(l.Closing.ReturnedFee), Amount(l.Closing.SkipTraceFee),
         }));
 
     private static string Day(DateOnly d) => ReportCsv.Day(d);

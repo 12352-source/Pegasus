@@ -82,7 +82,7 @@ else
                 @if (_preview is { } preview)
                 {
                     <table class="grid">
-                        <thead><tr><th scope="col">Loan</th><th scope="col" class="num">Split by</th><th scope="col" class="num">Piece</th><th scope="col" class="num">Interest</th><th scope="col" class="num">Late fee</th><th scope="col" class="num">Principal</th><th scope="col">Due date</th></tr></thead>
+                        <thead><tr><th scope="col">Loan</th><th scope="col" class="num">Split by</th><th scope="col" class="num">Piece</th><th scope="col" class="num">Interest</th><th scope="col" class="num">Fees</th><th scope="col" class="num">Principal</th><th scope="col">Due date</th></tr></thead>
                         <tbody>
                             @foreach (var p in preview)
                             {
@@ -137,6 +137,8 @@ else
                 <dt>Principal balance</dt><dd>@loan.PrincipalBalance.ToString("C")</dd>
                 <dt>Interest accrued</dt><dd>@Amounts.AccruedInterest(loan.InterestAccrued) <span class="hint">through @(loan.LastAccrualDate?.ToString("yyyy-MM-dd") ?? "— (not started)")</span></dd>
                 <dt>Late fees owed</dt><dd>@((loan.LateFeeAssessed - loan.LateFeePaid - loan.LateFeeWaived).ToString("C"))</dd>
+                <dt>Returned payment fees owed</dt><dd>@((loan.ReturnedFeeAssessed - loan.ReturnedFeePaid - loan.ReturnedFeeWaived).ToString("C"))</dd>
+                <dt>Skip tracing fees owed</dt><dd>@((loan.SkipTraceFeeAssessed - loan.SkipTraceFeePaid - loan.SkipTraceFeeWaived).ToString("C"))</dd>
                 <dt>Next payment due</dt><dd>@(loan.NextPaymentDueDate?.ToString("yyyy-MM-dd") ?? "none: deferred") <span class="hint">@(loan.PartialPaymentAmount > 0 ? $"({loan.PartialPaymentAmount:C} paid toward it)" : "")</span></dd>
             </dl>
 
@@ -194,7 +196,7 @@ else
                     <thead>
                         <tr>
                             <th scope="col">Effective</th><th scope="col">Posted</th><th scope="col">Source</th><th scope="col">Applied as</th>
-                            <th scope="col" class="num">Interest</th><th scope="col" class="num">Late fee</th><th scope="col" class="num">Principal</th>
+                            <th scope="col" class="num">Interest</th><th scope="col" class="num">Late fee</th><th scope="col" class="num">Other fees</th><th scope="col" class="num">Principal</th>
                             <th scope="col" class="num">Total</th><th scope="col">Due date moved</th><th scope="col"><span class="visually-hidden">Reverse</span></th>
                         </tr>
                     </thead>
@@ -208,13 +210,14 @@ else
                                 <td>@(p.ApplicationCode is { } code ? $"{code} ({ApplicationMethods.Describe(p.ApplicationMethod)})" : "Standard")</td>
                                 <td class="num">@p.InterestAmount.ToString("C")</td>
                                 <td class="num">@p.LateFeeAmount.ToString("C")</td>
+                                <td class="num">@((p.ReturnedFeeAmount + p.SkipTraceFeeAmount).ToString("C"))</td>
                                 <td class="num">@p.PrincipalAmount.ToString("C")</td>
                                 <td class="num">@p.TotalAmount.ToString("C")</td>
                                 <td class="nowrap">@(p.MonthsAdvanced == 0 ? "—" : $"{p.DueDateBefore:yyyy-MM-dd} → {p.DueDateAfter:yyyy-MM-dd}")</td>
                                 <td class="nowrap">
                                     @if (p.IsReversed)
                                     {
-                                        <span class="reversed-label">REVERSED</span>
+                                        <span class="reversed-label">REVERSED</span>@if (p.ReversalReason is { } why) {<div class="hint">@ReversalReasons.Label(why)</div>}
                                     }
                                     else if (p.GroupPaymentId is { } groupPaymentId)
                                     {
@@ -228,12 +231,26 @@ else
                                     {
                                         @if (_confirmReverse == p.PaymentId)
                                         {
-                                            <button type="button" class="small danger" @onclick="() => ReverseAsync(p)">Yes, reverse</button>
-                                            <button type="button" class="small" @onclick="() => _confirmReverse = null">No</button>
+                                            <div class="row-actions">
+                                                <label for="reverse-reason-@p.PaymentId" class="visually-hidden">Why is this payment being reversed?</label>
+                                                <select id="reverse-reason-@p.PaymentId" @bind="_reverseReason" @bind:after="() => _chargeFee = _reverseReason == ReversalReasons.Returned && _feeOffer > 0">
+                                                    <option value="">Why?</option>
+                                                    @foreach (var reason in ReversalReasons.All)
+                                                    {
+                                                        <option value="@reason">@ReversalReasons.Label(reason)</option>
+                                                    }
+                                                </select>
+                                                @if (_reverseReason == ReversalReasons.Returned && _feeOffer > 0 && Perms.CanCreate(nameof(LoanFee)))
+                                                {
+                                                    <label><input type="checkbox" @bind="_chargeFee" /> Charge the returned payment fee (@_feeOffer.ToString("C"))</label>
+                                                }
+                                                <button type="button" class="small danger" disabled="@(_reverseReason == "")" @onclick="() => ReverseAsync(p)">Yes, reverse</button>
+                                                <button type="button" class="small" @onclick="() => _confirmReverse = null">No</button>
+                                            </div>
                                         }
                                         else
                                         {
-                                            <button type="button" class="small" @onclick="() => _confirmReverse = p.PaymentId">Reverse</button>
+                                            <button type="button" class="small" @onclick="() => StartReverseAsync(p)">Reverse</button>
                                         }
                                     }
                                 </td>
@@ -347,6 +364,9 @@ else
     private string _code = "";
     private decimal? _payoff;
     private int? _confirmReverse;
+    private string _reverseReason = "";
+    private bool _chargeFee;
+    private decimal _feeOffer;
 
     protected override async Task LoadAsync()
     {
@@ -400,12 +420,20 @@ else
         }
     }
 
+    private async Task StartReverseAsync(Payment p)
+    {
+        _confirmReverse = p.PaymentId;
+        _reverseReason = "";
+        _chargeFee = false;
+        _feeOffer = await PaymentData.ReturnedFeeOfferAsync(p.LoanId);
+    }
+
     private async Task ReverseAsync(Payment p)
     {
-        if (await Run(() => PaymentData.ReverseAsync(p.PaymentId, p.RowVersion)))
+        if (await Run(() => PaymentData.ReverseAsync(p.PaymentId, p.RowVersion, _reverseReason, _chargeFee && _reverseReason == ReversalReasons.Returned)))
         {
             await ShowAsync(p.LoanId);
-            Message = "Payment reversed. The loan's balances and any later payments have been recalculated.";
+            Message = (_chargeFee && _reverseReason == ReversalReasons.Returned ? "Payment reversed and the returned payment fee charged. " : "Payment reversed. ") + "The loan's balances and any later payments have been recalculated.";
         }
     }
 

@@ -78,7 +78,7 @@ else
             <h3>Summary</h3>
             <table class="grid">
                 <thead>
-                    <tr><th scope="col"></th><th scope="col" class="num">Count</th><th scope="col" class="num">Principal</th><th scope="col" class="num">Interest</th><th scope="col" class="num">Late fees</th></tr>
+                    <tr><th scope="col"></th><th scope="col" class="num">Count</th><th scope="col" class="num">Principal</th><th scope="col" class="num">Interest</th><th scope="col" class="num">Late fees</th><th scope="col" class="num">Returned payment fees</th><th scope="col" class="num">Skip tracing fees</th></tr>
                 </thead>
                 <tbody>
                     <tr class="total"><th scope="row">Opening balances</th><td></td>@Amounts(r.Opening)</tr>
@@ -168,7 +168,7 @@ else
                         <thead>
                             <tr>
                                 <th scope="col">Loan</th><th scope="col">Borrower account</th><th scope="col"></th><th scope="col">Effective</th>
-                                <th scope="col" class="num">Principal</th><th scope="col" class="num">Interest</th><th scope="col" class="num">Late fees</th>
+                                <th scope="col" class="num">Principal</th><th scope="col" class="num">Interest</th><th scope="col" class="num">Late fees</th><th scope="col" class="num">Returned payment fees</th><th scope="col" class="num">Skip tracing fees</th>
                             </tr>
                         </thead>
                         @foreach (var l in shown.Take(MaxLoansOnScreen))
@@ -274,7 +274,7 @@ else
         await JS.InvokeVoidAsync("slsDownload", fileName, contentType, stream);
     }
 
-    private static RenderFragment Amounts(BalanceTotals t) => @<text><td class="num">@Money(t.Principal)</td><td class="num">@Money(t.Interest)</td><td class="num">@Money(t.LateFee)</td></text>;
+    private static RenderFragment Amounts(BalanceTotals t) => @<text><td class="num">@Money(t.Principal)</td><td class="num">@Money(t.Interest)</td><td class="num">@Money(t.LateFee)</td><td class="num">@Money(t.ReturnedFee)</td><td class="num">@Money(t.SkipTraceFee)</td></text>;
 
     private static string Money(decimal value) => value.ToString("#,##0.00");
 }

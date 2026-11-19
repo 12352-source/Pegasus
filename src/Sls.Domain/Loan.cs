@@ -139,9 +139,12 @@ public class Payment : AuditableEntity
     public int LoanId { get; set; }
     public Loan Loan { get; set; } = null!;
 
-    // Applied in this order: late fee, interest, principal.
+    // Applied in this order: late fee, returned payment fee, skip tracing fee, interest, principal (Q-138).
     public decimal InterestAmount { get; set; }
     public decimal LateFeeAmount { get; set; }
+    /// <summary>The parts applied to the returned payment fee and skip tracing fee balances (Q-138). A reversal puts them back.</summary>
+    public decimal ReturnedFeeAmount { get; set; }
+    public decimal SkipTraceFeeAmount { get; set; }
     public decimal PrincipalAmount { get; set; }
     public decimal TotalAmount { get; private set; }  // computed by the database
 
@@ -149,6 +152,8 @@ public class Payment : AuditableEntity
     public DateOnly ProcessedDate { get; set; }
     public string PaymentSource { get; set; } = PaymentSources.Check;
     public bool IsReversed { get; set; }
+    /// <summary>Why it was reversed (Q-137): see <see cref="ReversalReasons"/>. Empty on a payment not reversed, or reversed before reasons were asked for.</summary>
+    public string? ReversalReason { get; set; }
 
     // How the money is applied (Q-91). Copied from the code when posted, so reapplying it later (after a
     // backdated payment or a reversal) does the same thing even if the code is changed.

@@ -24,7 +24,7 @@ to a whole **billing group** and split it across the group's loans.
 4. Check the **Effective date**. It's the day the payment counts for interest, and it pays interest through the day
    before. It starts as today and can't be in the future.
 5. Pick the **Source**: **Check**, **ACH** or **Other**.
-6. Leave **Applied as** on **Standard: late fees, interest, principal**, unless you've been told to use a payment code.
+6. Leave **Applied as** on **Standard: late fees, other fees, interest, principal**, unless you've been told to use a payment code.
 7. Click **Post payment**. You see **Payment of … posted.**
 
 ## How to pay off a loan
@@ -43,10 +43,12 @@ to a whole **billing group** and split it across the group's loans.
 ## How to reverse a payment
 
 1. Show the loan. In the **Payments** table, click **Reverse** on the payment's row.
-2. Click **Yes, reverse** (or **No** to keep it).
+2. Choose **Why** the payment is being reversed: **Returned (insufficient funds)** for a bounced check or an ACH debit the bank sent back, **Posted by mistake**, or **Other**. You must choose one.
+3. If you chose **Returned** and the loan's program charges a returned payment fee, a box **Charge the returned payment fee** appears, ticked, with the amount. Untick it if the fee shouldn't be charged this time. You need **Loan Fee › Add new records** to see it. Each payment can be charged the fee only once.
+4. Click **Yes, reverse** (or **No** to keep the payment).
 
-You see **Payment reversed. The loan's balances and any later payments have been recalculated.** The reversed
-payment stays in the list with its amounts crossed out in red and a bold **REVERSED** label. The Loans page's
+You see **Payment reversed.** (or **Payment reversed and the returned payment fee charged.**) followed by *The loan's balances and any later payments have been recalculated.* The reversed
+payment stays in the list with its amounts crossed out in red, a bold **REVERSED** label and the reason under it. The Loans page's
 **Payments** tab shows reversed payments the same way.
 
 ## How to post one payment to a billing group
@@ -77,7 +79,7 @@ Every loan's piece is reversed together. On a single loan's list, a piece shows 
 
 - **Interest accrued** is in dollars and cents. Each day's interest is rounded to the cent (half up, so
   $0.136986 becomes $0.14) before it's added to the loan.
-- **How a payment is applied:** late fees first, then interest, then principal. A payment code can put it all on
+- **How a payment is applied:** late fees first, then returned payment fees, then skip tracing fees, then interest, then principal. The Payments table shows the returned and skip tracing parts together as **Other fees**, and the loan's owed amounts are listed above it. A payment code can put it all on
   one balance instead (principal only, interest only or late fees only). The hint under **Applied as** says what the
   code does and whether it moves the due date.
 - **How the due date moves:** each scheduled payment's worth moves the due date a month. A smaller amount is

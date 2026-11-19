@@ -367,7 +367,7 @@ public class BillingGroupService(
             var ledger = (await LoanLedger.LoadAsync(scratch, piece.LoanId, effectiveDate, ct))!;
             var payment = NewPiece(piece.LoanId, effectiveDate, PaymentSources.Check, code, group: null);
             Apply(ledger, payment, piece.Amount);
-            views.Add(new(piece.LoanId, piece.LoanNumber, piece.Weight, piece.Amount, payment.InterestAmount, payment.LateFeeAmount, payment.PrincipalAmount,
+            views.Add(new(piece.LoanId, piece.LoanNumber, piece.Weight, piece.Amount, payment.InterestAmount, payment.LateFeeAmount + payment.ReturnedFeeAmount + payment.SkipTraceFeeAmount, payment.PrincipalAmount,
                 payment.DueDateBefore, payment.DueDateAfter, ledger.Loan.LoanStatus == LoanStatuses.PaidOff));
         }
         return views;

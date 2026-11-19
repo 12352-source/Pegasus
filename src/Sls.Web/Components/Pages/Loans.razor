@@ -328,7 +328,7 @@ else
                     else
                     {
                         <table class="grid">
-                            <thead><tr><th scope="col">Effective</th><th scope="col" class="num">Interest</th><th scope="col" class="num">Late fee</th><th scope="col" class="num">Principal</th><th scope="col" class="num">Total</th><th scope="col">Reversed</th></tr></thead>
+                            <thead><tr><th scope="col">Effective</th><th scope="col" class="num">Interest</th><th scope="col" class="num">Late fee</th><th scope="col" class="num">Other fees</th><th scope="col" class="num">Principal</th><th scope="col" class="num">Total</th><th scope="col">Reversed</th></tr></thead>
                             <tbody>
                                 @foreach (var p in d.RecentPayments)
                                 {
@@ -336,6 +336,7 @@ else
                                         <td>@Iso(p.EffectiveDate)</td>
                                         <td class="num">@p.InterestAmount.ToString("C")</td>
                                         <td class="num">@p.LateFeeAmount.ToString("C")</td>
+                                        <td class="num">@((p.ReturnedFeeAmount + p.SkipTraceFeeAmount).ToString("C"))</td>
                                         <td class="num">@p.PrincipalAmount.ToString("C")</td>
                                         <td class="num">@p.TotalAmount.ToString("C")</td>
                                         <td>@if (p.IsReversed)

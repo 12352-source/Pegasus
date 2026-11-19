@@ -37,6 +37,8 @@ public class LoanBalanceSnapshotConfiguration : IEntityTypeConfiguration<LoanBal
         b.Property(s => s.PrincipalBalance).Money();
         b.Property(s => s.InterestBalance).HasPrecision(19, 2);
         b.Property(s => s.LateFeeBalance).Money();
+        b.Property(s => s.ReturnedFeeBalance).Money();
+        b.Property(s => s.SkipTraceFeeBalance).Money();
         b.HasIndex(s => new { s.BusinessDate, s.LenderId }); // the per-lender report
     }
 }
