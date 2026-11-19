@@ -47,3 +47,19 @@ public class LoanDefermentConfiguration : IEntityTypeConfiguration<LoanDeferment
         b.HasIndex(d => d.LoanId).IsUnique().HasFilter("[Status] = 'OPEN'").HasDatabaseName("UX_LoanDeferment_OneOpen");
     }
 }
+
+public class LoanEventConfiguration : IEntityTypeConfiguration<LoanEvent>
+{
+    public void Configure(EntityTypeBuilder<LoanEvent> b)
+    {
+        b.HasKey(e => e.LoanEventId);
+        b.HasOne(e => e.Loan).WithMany().HasForeignKey(e => e.LoanId);
+        b.HasOne(e => e.LoanDeferment).WithMany().HasForeignKey(e => e.LoanDefermentId).OnDelete(DeleteBehavior.NoAction);
+        b.Property(e => e.EventType).Code(20);
+        b.CheckIn(nameof(LoanEvent.EventType), LoanEventTypes.All);
+        b.Property(e => e.Summary).HasMaxLength(200);
+        b.Property(e => e.Details).HasMaxLength(2000);
+        // The Timeline reads one loan's events newest first.
+        b.HasIndex(e => new { e.LoanId, e.EventDate, e.LoanEventId });
+    }
+}

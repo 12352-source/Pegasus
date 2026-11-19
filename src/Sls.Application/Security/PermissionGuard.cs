@@ -48,6 +48,8 @@ public class PermissionGuard(
         {
             if (entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted)) continue;
             if (entry.Entity is not AuditableEntity) continue; // the audit log itself
+            // A timeline event is written by the service that did the thing, after that service's own checks; nobody adds one by hand. Changing or deleting one is still refused.
+            if (entry.State == EntityState.Added && entry.Entity is LoanEvent) continue;
             var entity = entry.Metadata.ClrType.Name;
 
             if (FieldCatalog.AdminEntities.Contains(entity))

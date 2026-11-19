@@ -29,6 +29,7 @@ public class SlsDbContext(DbContextOptions<SlsDbContext> options) : DbContext(op
     public DbSet<DefermentType> DefermentTypes => Set<DefermentType>();
     public DbSet<LoanProgramDefermentType> LoanProgramDefermentTypes => Set<LoanProgramDefermentType>();
     public DbSet<LoanDeferment> LoanDeferments => Set<LoanDeferment>();
+    public DbSet<LoanEvent> LoanEvents => Set<LoanEvent>();
     public DbSet<LoanDelinquencyDelivery> LoanDelinquencyDeliveries => Set<LoanDelinquencyDelivery>();
     public DbSet<LoanCreditReportHistory> LoanCreditReportHistory => Set<LoanCreditReportHistory>();
     public DbSet<Metro2File> Metro2Files => Set<Metro2File>();

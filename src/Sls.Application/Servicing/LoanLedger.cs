@@ -54,6 +54,7 @@ internal sealed class LoanLedger
     private readonly Dictionary<DateOnly, decimal> _daysBefore;
     private Payment? _added;
     private Payment? _reversed;
+    private LoanEvent? _reopened; // the "no longer paid off" event of an undo, dropped again if the same ledger pays the loan off again
 
     public Loan Loan { get; }
 
@@ -298,6 +299,7 @@ internal sealed class LoanLedger
                 Loan.LoanStatus = Loan.NextPaymentDueDate is null ? LoanStatuses.Deferred : LoanStatuses.Active; // set again when reapplied if it's still paid in full (Q-64); a loan with no due date was deferred
                 Loan.LoanStatusDate = today;
                 Loan.LoanClosedDate = null;
+                _reopened = LoanTimeline.Add(_db, Loan, today, LoanEventTypes.StatusChanged, $"Status changed from {LoanStatuses.PaidOff} to {Loan.LoanStatus}: a payment was reversed");
             }
         }
         return undone;
@@ -331,6 +333,10 @@ internal sealed class LoanLedger
 
         if (Loan.PrincipalBalance == 0 && InterestMath.ToCents(Loan.InterestAccrued) <= 0 && Loan.LateFeeAssessed - Loan.LateFeePaid - Loan.LateFeeWaived <= 0)
         {
+            // Timeline (Q-136): paid off now, unless it was paid off before this change and only reopened while payments were re-applied.
+            if (_reopened is not null) { _db.Entry(_reopened).State = EntityState.Detached; _reopened = null; }
+            else if (Loan.LoanStatus != LoanStatuses.PaidOff)
+                LoanTimeline.Add(_db, Loan, p.EffectiveDate, LoanEventTypes.StatusChanged, $"Status changed from {Loan.LoanStatus} to {LoanStatuses.PaidOff}: the loan was paid in full");
             Loan.LoanStatus = LoanStatuses.PaidOff; // Q-64
             Loan.LoanStatusDate = p.EffectiveDate;
             Loan.LoanClosedDate = p.EffectiveDate;

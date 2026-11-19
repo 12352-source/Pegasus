@@ -42,6 +42,7 @@ $env:ASPNETCORE_ENVIRONMENT = "Development"
 dotnet ef database update -p src/Sls.Infrastructure -s src/Sls.Api      # create/upgrade the tables
 dotnet run --project src/Sls.Api -- --seed-dev-data                      # sample lender, programs, admin user (dev only)
 dotnet run --project src/Sls.Api -- --load-sample-loans                  # 25 made-up borrowers, 51 loans (dev only)
+dotnet run --project src/Sls.Api -- --build-loan-timelines --dry-run      # build the Timeline of loans loaded before it existed (once; drop --dry-run to save)
 dotnet run --project src/Sls.Api                                         # then browse to https://localhost:7180/swagger
 ```
 

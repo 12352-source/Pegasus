@@ -342,6 +342,8 @@ public class DisclosureService(
         foreach (var plan in built.Plans) d.Loans.Add(plan.Row);
         foreach (var term in await db.PaymentTerms.Where(t => ids.Contains(t.LoanId) && t.DisclosureStatus == DisclosureStatuses.Pending).ToListAsync(ct))
             term.DisclosureStatus = DisclosureStatuses.Sent;
+        foreach (var loanId in ids) // the Timeline (Q-136)
+            Servicing.LoanTimeline.Add(db, loanId, business.Today, LoanEventTypes.DisclosureSent, "Repayment disclosure sent");
 
         // The run is SYSTEM's (exempt from the guard); these cover a run started by a staff member's session, e.g. in tests.
         using (allowances.Allow(

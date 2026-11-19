@@ -164,6 +164,10 @@ Good to know:
 - **Deferment:** the loan's deferments and, if you have the permissions, deferring it or moving the end (see **How to defer a loan**).
 - **Interest:** how each day's interest was worked out (balance × annual rate ÷ days in the year), for the latest
   120 days.
+- **Timeline:** what has happened to the loan, newest first: when it was loaded, the repayment terms (click **Details** to see the payment, number of payments, first and last due
+  dates, APR and totals), terms changed, deferments, ACH on and off, status changes, late fees charged and waived, disclosures sent, and when the loan first went delinquent and
+  when it caught up. Anyone who can see the loan can see its Timeline. Events are never changed or removed. A loan loaded before the Timeline existed shows earlier events that were
+  **built later** from its history (each one says so in its Details), so some early ones may be missing. The History tab is different: it lists who changed which field.
 - **History:** changes to the loan, its people and its payment terms.
 
 ## Good to know

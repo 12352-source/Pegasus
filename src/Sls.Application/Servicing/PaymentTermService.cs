@@ -114,8 +114,14 @@ public class PaymentTermService(
         using (allowances.Allow(BillingGroupService.SoloGroupFields))
         {
             await EntityEditing.SaveAsync(db, ct);
+            LoanTimeline.RecordTerm(db, loan, term, business.Today, first: isNew && others.Count == 0, edited: !isNew); // Timeline (Q-136), saved with the loan's second save
             // Now the new term has its id, point the loan at the term its (possibly moved) due date falls in.
-            if (loan.NextPaymentDueDate is null) { await tx.CommitAsync(ct); return new TermSaved(term.PaymentTermId, plan.Warning); } // a deferred loan only gets its pending term
+            if (loan.NextPaymentDueDate is null) // a deferred loan only gets its pending term
+            {
+                await EntityEditing.SaveAsync(db, ct);
+                await tx.CommitAsync(ct);
+                return new TermSaved(term.PaymentTermId, plan.Warning);
+            }
             loan.NextPaymentDueDate = plan.NextDue;
             loan.PaymentDueDay = (byte)plan.NextDue.Day;
             if (plan.Schedule.TermFor(plan.NextDue) is { } termId) loan.CurrentPaymentTermId = termId == 0 ? term.PaymentTermId : termId;
@@ -176,6 +182,8 @@ public class PaymentTermService(
         using (allowances.Allow(BillingGroupService.SoloGroupFields))
         {
             await EntityEditing.SaveAsync(db, ct);
+            var firstStep = others.Count == 0; // Timeline (Q-136), saved with the loan's second save
+            foreach (var newTerm in saved.Values.OrderBy(t => t.PaymentTermId)) { LoanTimeline.RecordTerm(db, loan, newTerm, business.Today, first: firstStep); firstStep = false; }
             loan.NextPaymentDueDate = built.Plan.NextDue;
             loan.PaymentDueDay = (byte)built.Plan.NextDue.Day;
             if (built.Plan.Schedule.TermFor(built.Plan.NextDue) is { } termId)

@@ -640,11 +640,10 @@ deleted**; a correction is a new event (like notes, Q-66).
 | `EventType` | varchar(20) | ✔ | See the list below |
 | `Summary` | nvarchar(200) | ✔ | One line staff read, e.g. "Repayment terms generated: 10 payments of $100.00 from 2026-11-01" |
 | `Details` | nvarchar(2000) | | The facts that belong with it, in plain text (see **Terms shown** below). Never an SSN, driver license or bank account number (the same masking rule as everywhere) |
-| `PaymentTermId` | int FK | | For term events |
+| `PaymentTermId` | int | | For term events (no foreign key: see below) |
 | `LoanDefermentId` | int FK | | For deferment events |
-| `PaymentId` | int FK | | For events from a payment (forgiveness, a returned payment) |
 
-Event types (✅ the first group is the business's own list; ⚠ the rest are proposed, Q-136):
+Event types (✅ all accepted, Q-136; ⚠ marks the ones not written yet):
 
 | Type | Written when |
 |------|--------------|
@@ -659,10 +658,21 @@ Event types (✅ the first group is the business's own list; ⚠ the rest are pr
 | `FEE_CHARGED` ⚠ / `FEE_WAIVED` ⚠ | A late, returned-payment or skip-tracing fee is charged or waived (R-86 – R-88) |
 | `DISCLOSURE_SENT` ⚠ | A repayment disclosure is sent |
 
-Shown newest first on a **Timeline** tab of the Loans page, beside History; read with the loan's existing permission
-(a `LoanEvent` entity in `FieldCatalog`, view only: nobody types events). A loan **loaded before this existed** has no
-earlier events; whether to build them from the history is Q-136.
-
+✅ **Built 2026-11-19 (Q-136, all of it answered by the business).** Beyond the original list, the Timeline also shows `DEFERMENT_MOVED`
+(an end date moved), `FIRST_DELINQUENT` and `CAUGHT_UP` (delinquency milestones). `RATE_CHANGED` (variable-rate loans) and `FORGIVEN` are in the type list but
+written once those features exist (the rate schedule job, forgiveness R-72). `FEE_CHARGED` also covers a late fee waiver that was undone (the fee is owed again).
+- **Who writes them:** the service that did the thing, in the same save: the loan load (`LOADED`, `TERMS_GENERATED`, a loan that loads deferred), `PaymentTermService`
+  (`TERMS_GENERATED` for a loan's first terms, `TERMS_CHANGED` after), `DefermentService` and the nightly `DefermentRunner`, `LoanAch` (every route onto or off ACH:
+  Loans page, billing group, account API), the payment ledger (paid in full, and no longer paid in full after a reversal), `LoanService` (a staff status change), the
+  delinquency job (late fees, first delinquent, caught up), `LateFeeWaiverService`, and the disclosure run. A status change to or from `DEFERRED` is left to the deferment events.
+  Code: `LoanTimeline` (adds an event to the caller's save).
+- **No foreign key on `PaymentTermId`** (a pending term can be deleted and made again; its events stay). `LoanDefermentId` is a foreign key (deferments are never deleted).
+- **Permissions:** a `LoanEvent` is **not in `FieldCatalog`**: whoever can see the Loans page can read the Timeline (no separate permission, Q-136 c); adding one is
+  exempt from the save guard (only the services add them); changing or deleting one is refused for everyone but SYSTEM. It is `[NotAudited]`: it is itself the record.
+- **Read:** `LoanTimelineService.GetAsync` (newest first, the latest 1,000). Staff only, on screen: not in the account API and no printed version (Q-136 d).
+- **Loans loaded before the Timeline existed** (Q-136 b): `dotnet run --project src/Sls.Api -- --build-loan-timelines [--dry-run]` builds their earlier events once from the
+  loan, its terms, deferments, late fees and waivers, disclosures and the change history (status, ACH, delinquency). Best effort: each built event's details say it was built
+  later, a loan that already has any event is left alone, so running it again changes nothing. Migration `LoanTimeline` (Dev database only).
 ### LoanFee: fees other than late fees (R-86 – R-88, proposed 2026-11-17)
 
 ⚠ **Proposed, details are Q-137 – Q-139.** Beyond the late fee (R-12, per missed installment, LoanLateFee), lenders

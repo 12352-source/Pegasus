@@ -214,6 +214,7 @@ public class DefermentService(IDbContextFactory<SlsDbContext> dbFactory, IFieldP
         }
 
         db.LoanDeferments.Add(deferment);
+        LoanTimeline.RecordDefermentBegan(db, loan, deferment, start);
         using (allowances.Allow([.. LoanChanges, .. LateFeeWaiverService.WaiverChanges, .. BillChanges]))
             await EntityEditing.SaveAsync(db, ct);
         return new GrantResult(deferment.LoanDefermentId, waived, cancelled, left, pastDue, backDated);
@@ -253,6 +254,7 @@ public class DefermentService(IDbContextFactory<SlsDbContext> dbFactory, IFieldP
         var line = $"End moved from {old:yyyy-MM-dd} to {newExpectedEnd:yyyy-MM-dd} on {business.Today:yyyy-MM-dd}: {reason!.Trim()}";
         deferment.Note = string.IsNullOrEmpty(deferment.Note) ? line : $"{deferment.Note}\n{line}";
         if (deferment.Note.Length > 2000) deferment.Note = deferment.Note[^2000..];
+        LoanTimeline.Add(db, deferment.Loan, business.Today, LoanEventTypes.DefermentMoved, $"Deferment end moved from {old:yyyy-MM-dd} to {newExpectedEnd:yyyy-MM-dd}; repayment starts {DefermentRules.RepaymentStarts(newExpectedEnd):yyyy-MM-dd}", reason!.Trim(), deferment: deferment);
         using (allowances.Allow(LoanChanges))
             await EntityEditing.SaveAsync(db, ct);
     }
@@ -309,6 +311,7 @@ public class DefermentService(IDbContextFactory<SlsDbContext> dbFactory, IFieldP
         var line = $"Undone on {business.Today:yyyy-MM-dd}: {reason!.Trim()}";
         deferment.Note = string.IsNullOrEmpty(deferment.Note) ? line : $"{deferment.Note}\n{line}";
         if (deferment.Note.Length > 2000) deferment.Note = deferment.Note[^2000..];
+        LoanTimeline.Add(db, loan, business.Today, LoanEventTypes.DefermentEnded, $"Deferment undone: the loan is back in repayment, next payment due {due:yyyy-MM-dd}", reason!.Trim(), deferment: deferment);
         using (allowances.Allow(LoanChanges))
             await EntityEditing.SaveAsync(db, ct);
     }

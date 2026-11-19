@@ -184,9 +184,9 @@ public class BillingGroupService(
         if (group.PaymentMethod == PaymentMethods.Ach)
         {
             var discount = await db.Lenders.Where(l => l.LenderId == loan.LenderId).Select(l => l.AchRateDiscount).SingleAsync(ct);
-            LoanAch.SignUp(loan, discount, group.AchRoutingNumber!, group.AchAccountNumber!);
+            LoanAch.SignUp(db, business.Today, loan, discount, group.AchRoutingNumber!, group.AchAccountNumber!);
         }
-        else LoanAch.Leave(loan);
+        else LoanAch.Leave(db, business.Today, loan);
         var removed = oldGroupId is { } old && old != groupId && await RemoveIfUnusedAsync(db, old, loan.LoanId, ct);
         FieldKey[] allowed = [.. LoanAch.GroupCopiedFields, .. SoloGroupFields, .. (removed ? [new FieldKey(nameof(BillingGroup), FieldCatalog.DeleteField)] : Array.Empty<FieldKey>())];
         using (allowances.Allow(allowed))
@@ -262,19 +262,19 @@ public class BillingGroupService(
             group.AchRoutingNumber = routingNumber;
             group.AchAccountNumber = protector.Protect(accountNumber);
             var discount = await db.Lenders.Where(l => l.LenderId == group.LenderId).Select(l => l.AchRateDiscount).SingleAsync(ct);
-            foreach (var loan in loans) LoanAch.SignUp(loan, discount, group.AchRoutingNumber, group.AchAccountNumber);
+            foreach (var loan in loans) LoanAch.SignUp(db, business.Today, loan, discount, group.AchRoutingNumber, group.AchAccountNumber);
         }, ct);
     }
 
     /// <summary>Takes the group and its loans off ACH: paper billing, the discount put back on each loan.</summary>
     public Task LeaveAchAsync(int groupId, byte[] rowVersion, CancellationToken ct = default) =>
-        ChangeAchAsync(groupId, rowVersion, (_, group, loans) =>
+        ChangeAchAsync(groupId, rowVersion, (db, group, loans) =>
         {
             if (group.PaymentMethod != PaymentMethods.Ach) throw new ValidationException("This billing group isn't on ACH.");
             group.PaymentMethod = PaymentMethods.PaperBill;
             group.AchRoutingNumber = null;
             group.AchAccountNumber = null;
-            loans.ForEach(LoanAch.Leave);
+            loans.ForEach(l => LoanAch.Leave(db, business.Today, l));
             return Task.CompletedTask;
         }, ct);
 

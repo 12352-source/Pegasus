@@ -1,4 +1,5 @@
 using Sls.Application.Security;
+using Sls.Infrastructure;
 using Sls.Domain;
 
 namespace Sls.Application.Servicing;
@@ -23,7 +24,7 @@ internal static class LoanAch
     ];
 
     /// <summary>The first time, the lender's discount comes off the rate and the loan remembers how much. Already on ACH: just the new details.</summary>
-    public static void SignUp(Loan loan, decimal lenderDiscount, string routingNumber, byte[] encryptedAccount)
+    public static void SignUp(SlsDbContext db, DateOnly date, Loan loan, decimal lenderDiscount, string routingNumber, byte[] encryptedAccount)
     {
         if (loan.PaymentMethod != PaymentMethods.Ach)
         {
@@ -31,19 +32,24 @@ internal static class LoanAch
             loan.AchRateDiscountApplied = loan.CurrentInterestRate - newRate; // never below 0%
             loan.CurrentInterestRate = newRate;
             loan.PaymentMethod = PaymentMethods.Ach;
+            LoanTimeline.Add(db, loan, date, LoanEventTypes.AchBegan,
+                loan.AchRateDiscountApplied > 0 ? $"Put on ACH; the {loan.AchRateDiscountApplied:0.######}% rate discount was taken off (rate now {loan.CurrentInterestRate:0.######}%)" : "Put on ACH");
         }
         loan.AchRoutingNumber = routingNumber;
         loan.AchAccountNumber = encryptedAccount;
     }
 
     /// <summary>Paper billing, bank details removed, the discount put back.</summary>
-    public static void Leave(Loan loan)
+    public static void Leave(SlsDbContext db, DateOnly date, Loan loan)
     {
         if (loan.PaymentMethod != PaymentMethods.Ach) return;
+        var discount = loan.AchRateDiscountApplied;
         loan.CurrentInterestRate += loan.AchRateDiscountApplied;
         loan.AchRateDiscountApplied = 0;
         loan.PaymentMethod = PaymentMethods.PaperBill;
         loan.AchRoutingNumber = null;
         loan.AchAccountNumber = null;
+        LoanTimeline.Add(db, loan, date, LoanEventTypes.AchEnded,
+            discount > 0 ? $"Left ACH; the {discount:0.######}% rate discount was put back (rate now {loan.CurrentInterestRate:0.######}%)" : "Left ACH");
     }
 }

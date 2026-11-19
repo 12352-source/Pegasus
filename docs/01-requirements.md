@@ -61,7 +61,7 @@ payment terms, payments, fees, delinquency, credit reporting and the people tied
 | ID | Requirement |
 |----|-------------|
 | R-83 | ✅ A loan keeps a **timeline of milestone events** over its life: what happened to the loan, as opposed to the change history of who changed which field. Staff see it on a **Timeline** tab on the loan. |
-| R-84 | ✅ The timeline includes: **loan loaded; repayment terms generated, with the terms shown; deferment begins and ends; ACH begins and ends; variable-rate changes.** Other milestones are proposed (status changes, terms changed, forgiveness, fees, disclosures sent): Q-136. |
+| R-84 | ✅ The timeline includes: **loan loaded; repayment terms generated, with the terms shown; deferment begins and ends; ACH begins and ends; variable-rate changes**, and (Q-136, answered 2026-11-19) terms changed, status changes, fees charged and waived, disclosures sent, forgiveness and delinquency milestones. Built 2026-11-19 except variable-rate changes and forgiveness, which wait for those features. |
 | R-85 | ✅ Events are written by the service that does the thing, in the same transaction, and are **never edited or deleted**; a mistake is corrected with a new event. They never contain an SSN, driver license or bank account number. |
 
 ### Fees other than late fees 🟡 (raised 2026-11-17; Q-137 – Q-139)

@@ -66,6 +66,7 @@ public class DefermentRunner(IDbContextFactory<SlsDbContext> dbFactory, BillingG
         {
             term = MakeTerms(loan, deferment.StartDate, repaymentStart, out var found);
             db.PaymentTerms.Add(term);
+            LoanTimeline.Add(db, loan, asOf, LoanEventTypes.TermsGenerated, $"Repayment terms generated for when repayment starts {repaymentStart:yyyy-MM-dd}: {LoanTimeline.TermSummary(term)}" + (found ? "" : " (needs staff review; no disclosure)"), LoanTimeline.TermDetails(term), deferment: deferment);
             var emailNote = found ? await EmailAsync(db, loan, term, asOf, dryRun, ct) : "";
             actions.Add(found
                 ? new(loan.LoanNumber, TermsMade, $"{term.ExpectedPaymentAmount:C} × {term.NumberOfPayments} from {term.FirstPaymentDueDate:yyyy-MM-dd}; repayment starts {repaymentStart:yyyy-MM-dd}; disclosure queued{emailNote}")
@@ -94,6 +95,7 @@ public class DefermentRunner(IDbContextFactory<SlsDbContext> dbFactory, BillingG
                     loan.PartialPaymentAmount = 0m; // repayment starts clean (Q-135 c)
                     deferment.Status = DefermentStatuses.Ended;
                     deferment.EndDate = deferment.ExpectedEndDate;
+                    LoanTimeline.Add(db, loan, asOf, LoanEventTypes.DefermentEnded, $"Deferment ended; repayment started: first payment {LoanTimeline.Money(term.ExpectedPaymentAmount)} due {term.FirstPaymentDueDate:yyyy-MM-dd}", deferment: deferment);
                     await db.SaveChangesAsync(ct);
                     // Every active loan joins its borrower's billing group (Q-106); if that fails the billing job tries again.
                     try { await groupAssigner.AssignAsync(loan.LoanId, ct); }

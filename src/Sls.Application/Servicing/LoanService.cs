@@ -116,7 +116,11 @@ public class LoanService(
 
         // A new status also records when it changed.
         var statusChanged = loan.LoanStatus != statusBefore;
-        if (statusChanged) loan.LoanStatusDate = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        if (statusChanged)
+        {
+            loan.LoanStatusDate = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+            LoanTimeline.Add(db, loan, loan.LoanStatusDate, LoanEventTypes.StatusChanged, $"Status changed from {statusBefore} to {loan.LoanStatus} by staff");
+        }
         using (statusChanged ? allowances.Allow(new FieldKey(nameof(Loan), nameof(Loan.LoanStatusDate))) : null)
             await EntityEditing.SaveAsync(db, ct);
     }
@@ -137,16 +141,16 @@ public class LoanService(
         await ChangeAchAsync(loanId, rowVersion, async (db, loan) =>
         {
             var discount = await db.Lenders.Where(l => l.LenderId == loan.LenderId).Select(l => l.AchRateDiscount).SingleAsync(ct);
-            LoanAch.SignUp(loan, discount, routingNumber, protector.Protect(accountNumber));
+            LoanAch.SignUp(db, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), loan, discount, routingNumber, protector.Protect(accountNumber));
         }, ct);
     }
 
     /// <summary>Takes the loan off ACH: paper billing, bank details removed, the discount put back (Q-13).</summary>
     public Task LeaveAchAsync(int loanId, byte[] rowVersion, CancellationToken ct = default) =>
-        ChangeAchAsync(loanId, rowVersion, (_, loan) =>
+        ChangeAchAsync(loanId, rowVersion, (db, loan) =>
         {
             if (loan.PaymentMethod != PaymentMethods.Ach) throw new ValidationException("This loan isn't on ACH.");
-            LoanAch.Leave(loan);
+            LoanAch.Leave(db, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), loan);
             return Task.CompletedTask;
         }, ct);
 

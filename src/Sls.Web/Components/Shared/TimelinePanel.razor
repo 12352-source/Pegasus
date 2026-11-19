@@ -1,0 +1,76 @@
+@using Sls.Application.Servicing
+@using Sls.Domain
+@inject LoanTimelineService Timeline
+
+@* A loan's Timeline (docs/02-data-model.md, "LoanEvent", R-83 – R-85, Q-136): the milestones in its life, newest first. Staff only; whoever can see the loan can see this. *@
+
+<h3>Timeline</h3>
+<p class="hint">
+    What has happened to this loan, newest first: when it was loaded, terms made or changed, deferments, ACH, status changes, late fees and waivers, disclosures and delinquency.
+    It is a record of events, not a list of who changed which field (see the History tab for that). Events are never changed or removed.
+</p>
+<Feedback Error="@_error" />
+@if (_lines is null && _error is null)
+{
+    <p class="hint">Loading…</p>
+}
+else if (_lines is { Count: 0 })
+{
+    <p class="hint">No events yet for this loan.</p>
+}
+else if (_lines is not null)
+{
+    <div class="table-scroll">
+    <table class="grid">
+        <caption class="visually-hidden">Timeline of this loan, newest first</caption>
+        <thead>
+            <tr>
+                <th scope="col">Date</th>
+                <th scope="col">Event</th>
+                <th scope="col">What happened</th>
+                <th scope="col">Recorded by</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var e in _lines)
+            {
+                <tr>
+                    <td class="nowrap">@e.EventDate.ToString("yyyy-MM-dd")</td>
+                    <td>@e.Label</td>
+                    <td>
+                        @e.Summary
+                        @if (!string.IsNullOrWhiteSpace(e.Details))
+                        {
+                            <details class="timeline-details">
+                                <summary>Details</summary>
+                                <div class="note">@e.Details</div>
+                            </details>
+                        }
+                    </td>
+                    <td class="nowrap">@e.WrittenBy<div class="hint">@e.WrittenAtUtc.ToString("yyyy-MM-dd HH:mm") UTC</div></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    </div>
+    @if (_lines.Count >= LoanTimelineService.MaxLines)
+    {
+        <p class="hint">Showing the latest @LoanTimelineService.MaxLines events.</p>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public int LoanId { get; set; }
+
+    private List<TimelineLine>? _lines;
+    private string? _error;
+    private int _loadedFor;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (LoanId == _loadedFor && _lines is not null) return;
+        _loadedFor = LoanId;
+        try { _lines = await Timeline.GetAsync(LoanId); _error = null; }
+        catch (Sls.Application.Security.FieldPermissionException ex) { _error = ex.Message; }
+    }
+}

@@ -50,6 +50,7 @@ public class LateFeeWaiverService(IDbContextFactory<SlsDbContext> dbFactory, IFi
             left -= amount;
             total += amount;
         }
+        if (total > 0) LoanTimeline.Add(db, loan, today, LoanEventTypes.FeeWaived, $"Late fees waived: {LoanTimeline.Money(total)}", text);
         return total;
     }
 
@@ -108,6 +109,7 @@ public class LateFeeWaiverService(IDbContextFactory<SlsDbContext> dbFactory, IFi
         fee.WaivedAmount += amount;
         loan.LateFeeWaived += amount;
         db.LoanTransactions.Add(Journal(loan.LoanId, -amount, today, fee, $"Waived: {text}"));
+        LoanTimeline.Add(db, loan, today, LoanEventTypes.FeeWaived, $"Late fee waived: {LoanTimeline.Money(amount)} of the {fee.InstallmentDueDate:yyyy-MM-dd} installment's fee", text);
         using (allowances.Allow(WaiverChanges))
             await EntityEditing.SaveAsync(db, ct);
     }
@@ -134,6 +136,7 @@ public class LateFeeWaiverService(IDbContextFactory<SlsDbContext> dbFactory, IFi
         fee.WaivedAmount -= waiver.Amount;
         loan.LateFeeWaived -= waiver.Amount;
         db.LoanTransactions.Add(Journal(loan.LoanId, waiver.Amount, today, fee, $"Waiver undone: {text}"));
+        LoanTimeline.Add(db, loan, today, LoanEventTypes.FeeCharged, $"Late fee waiver undone: {LoanTimeline.Money(waiver.Amount)} of the {fee.InstallmentDueDate:yyyy-MM-dd} installment's fee is owed again", text);
         using (allowances.Allow(WaiverChanges))
             await EntityEditing.SaveAsync(db, ct);
     }

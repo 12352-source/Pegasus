@@ -7,6 +7,7 @@ namespace Sls.Api;
 /// Developer and operations tasks run as <c>dotnet run --project src/Sls.Api -- &lt;task&gt;</c>:
 ///   --seed-dev-data                 sample lender, programs and admin users (Development only)
 ///   --load-sample-loans [people]    up to 25 made-up borrowers with 1-4 loans each, through the loan load (Development only)
+///   --build-loan-timelines [--dry-run]  builds the Timeline of loans loaded before it existed, once, from the change history (Q-136)
 ///   --create-api-key "&lt;name&gt;" --agency &lt;CODE&gt;   a new API client for an agency (R-29); prints its key once
 ///   --list-api-keys                 the API clients, with key prefixes (never the keys) and what each may do
 ///   --set-api-access "&lt;name&gt;" [--load on|off] [--view on|off] [--contact on|off] [--ach on|off]
@@ -46,6 +47,14 @@ public static class CommandLine
                         + string.Join("; ", r.Errors.Concat(r.Warnings).Select(e => $"{e.Field}: {e.Message}")));
                 Console.WriteLine($"{result.Received} sent: {result.Loaded} loaded, {result.Duplicates} already there, {result.Rejected} rejected.");
                 break;
+
+            case "--build-loan-timelines":
+            {
+                var dry = args.Contains("--dry-run");
+                var built = await services.GetRequiredService<Sls.Application.Servicing.LoanTimelineBackfill>().RunAsync(dry);
+                Console.WriteLine($"{(dry ? "Would build" : "Built")} {built.Events} timeline events for {built.Loans} loans that had none.");
+                break;
+            }
 
             case "--create-api-key":
                 var agency = args.SkipWhile(a => a != "--agency").Skip(1).FirstOrDefault()
@@ -91,7 +100,7 @@ public static class CommandLine
     }
 
     private static readonly HashSet<string> Tasks =
-        ["--seed-dev-data", "--load-sample-loans", "--create-api-key", "--list-api-keys", "--set-api-access", "--deactivate-api-key", "--move-keys-to-database"];
+        ["--seed-dev-data", "--load-sample-loans", "--build-loan-timelines", "--create-api-key", "--list-api-keys", "--set-api-access", "--deactivate-api-key", "--move-keys-to-database"];
 
     private static string Required(string? value, string task) =>
         string.IsNullOrWhiteSpace(value) || value.StartsWith("--", StringComparison.Ordinal)

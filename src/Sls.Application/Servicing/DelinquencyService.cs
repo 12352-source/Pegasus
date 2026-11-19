@@ -72,6 +72,7 @@ public class DelinquencyService(IDbContextFactory<SlsDbContext> dbFactory, Mail.
         var pastDue = DelinquencyRules.Compute(schedule, loan.NextPaymentDueDate!.Value, loan.PartialPaymentAmount, asOf);
         var delinquent = DelinquencyRules.IsDelinquent(pastDue, program.MinimumPastDueAmount);
 
+        var (daysBefore, firstBefore) = (loan.DaysPastDue, loan.DateOfFirstDelinquency); // for the Timeline (Q-136)
         loan.DaysPastDue = pastDue.Days;
         loan.AmountPastDue = pastDue.Amount;
         loan.DateOfFirstDelinquency = DelinquencyRules.FirstDelinquency(
@@ -107,6 +108,11 @@ public class DelinquencyService(IDbContextFactory<SlsDbContext> dbFactory, Mail.
         {
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             db.LoanLateFees.AddRange(newFees);
+            if (firstBefore is null && loan.DateOfFirstDelinquency is not null)
+                LoanTimeline.Add(db, loan, asOf, LoanEventTypes.FirstDelinquent, $"First delinquent: {pastDue.Days} days past due, {LoanTimeline.Money(pastDue.Amount)} past due");
+            if (daysBefore > 0 && pastDue.Days == 0) LoanTimeline.Add(db, loan, asOf, LoanEventTypes.CaughtUp, "Caught up: nothing is past due now");
+            foreach (var fee in newFees.Where(f => f.FeeAmount != 0m))
+                LoanTimeline.Add(db, loan, asOf, LoanEventTypes.FeeCharged, $"Late fee charged: {LoanTimeline.Money(fee.FeeAmount)} for the {fee.InstallmentDueDate:yyyy-MM-dd} installment ({fee.DaysLateWhenAssessed} days late)");
             await db.SaveChangesAsync(ct); // gives each fee its id, which the journal row points at
             foreach (var fee in newFees.Where(f => f.FeeAmount != 0m)) // no journal row when the lifetime cap is used up (Q-113)
                 db.LoanTransactions.Add(new LoanTransaction

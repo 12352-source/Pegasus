@@ -306,7 +306,7 @@ public class AccountAccessService(
         {
             var action = loan.PaymentMethod == PaymentMethods.Ach ? AchAuthorizationActions.Change : AchAuthorizationActions.SignUp;
             var discount = await db.Lenders.Where(l => l.LenderId == loan.LenderId).Select(l => l.AchRateDiscount).SingleAsync(ct);
-            LoanAch.SignUp(loan, discount, routing!, protector.Protect(account!));
+            LoanAch.SignUp(db, business.Today, loan, discount, routing!, protector.Protect(account!));
             // Only the last 4 digits, and none of a short number (the same rule as masking).
             return Consent(caller, loan, action, request.Consent!, routing, account!.Length >= 8 ? account[^4..] : null);
         }, ct);
@@ -322,10 +322,10 @@ public class AccountAccessService(
         CheckConsent(request.Consent, versionRequired: false, errors);
         if (errors.Count > 0) throw new AccountRequestException(errors);
 
-        return await ChangeAchAsync(caller, loanNumber, (_, loan) =>
+        return await ChangeAchAsync(caller, loanNumber, (db, loan) =>
         {
             if (loan.PaymentMethod != PaymentMethods.Ach) throw new AccountRequestException([new("", "this loan isn't on ACH")]);
-            LoanAch.Leave(loan);
+            LoanAch.Leave(db, business.Today, loan);
             return Task.FromResult(Consent(caller, loan, AchAuthorizationActions.Stop, request.Consent!, null, null));
         }, ct);
     }

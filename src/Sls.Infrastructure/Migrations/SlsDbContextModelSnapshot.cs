@@ -2480,6 +2480,76 @@ namespace Sls.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Sls.Domain.LoanEvent", b =>
+                {
+                    b.Property<long>("LoanEventId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("LoanEventId"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Details")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateOnly>("EventDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)")
+                        .IsFixedLength(false);
+
+                    b.Property<int?>("LoanDefermentId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("LoanId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PaymentTermId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("LoanEventId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("LoanDefermentId");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.HasIndex("LoanId", "EventDate", "LoanEventId");
+
+                    b.ToTable("LoanEvents", t =>
+                        {
+                            t.HasCheckConstraint("CK_LoanEvent_EventType", "[EventType] IN ('LOADED', 'TERMS_GENERATED', 'TERMS_CHANGED', 'DEFERMENT_BEGAN', 'DEFERMENT_ENDED', 'DEFERMENT_MOVED', 'ACH_BEGAN', 'ACH_ENDED', 'RATE_CHANGED', 'STATUS_CHANGED', 'FORGIVEN', 'FEE_CHARGED', 'FEE_WAIVED', 'DISCLOSURE_SENT', 'FIRST_DELINQUENT', 'CAUGHT_UP')");
+                        });
+                });
+
             modelBuilder.Entity("Sls.Domain.LoanLateFee", b =>
                 {
                     b.Property<int>("LoanLateFeeId")
@@ -5392,6 +5462,36 @@ namespace Sls.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Action");
+                });
+
+            modelBuilder.Entity("Sls.Domain.LoanEvent", b =>
+                {
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.LoanDeferment", "LoanDeferment")
+                        .WithMany()
+                        .HasForeignKey("LoanDefermentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sls.Domain.Loan", "Loan")
+                        .WithMany()
+                        .HasForeignKey("LoanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Loan");
+
+                    b.Navigation("LoanDeferment");
                 });
 
             modelBuilder.Entity("Sls.Domain.LoanLateFee", b =>

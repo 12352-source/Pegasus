@@ -248,3 +248,8 @@ code.api-key { display: inline-block; font-family: Consolas, monospace; font-siz
 .chat-panel form { display: flex; gap: .4rem; padding: .5rem .8rem; border-top: 1px solid var(--border); }
 .chat-panel form input { flex: 1 1 auto; min-width: 0; }
 @media print { .chat-launch, .chat-panel { display: none; } }
+
+/* The Timeline tab: a milestone's details open under its summary, one fact per line. */
+.timeline-details { margin-top: .25rem; }
+.timeline-details summary { cursor: pointer; color: var(--link, #1d5da8); }
+.timeline-details .note { white-space: pre-line; margin-top: .25rem; }

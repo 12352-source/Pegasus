@@ -273,17 +273,27 @@ public class LoanLoadService(
             loan.Parties.Add(new LoanParty { Person = referencePerson, Role = PartyRoles.Reference, Sequence = sequence++ });
 
         db.Loans.Add(loan);
+        // The Timeline (Q-136): the milestones of this load, written with the loan in the same save.
+        var loadedOn = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        LoanTimeline.Add(db, loan, loadedOn, LoanEventTypes.Loaded,
+            $"Loaded into {program.LoanProgramName}: principal {LoanTimeline.Money(loan.PrincipalBalance)}{(deferredType is null ? "" : ", loaded deferred")}",
+            $"Program: {program.LoanTypeCode}\nOpened: {loan.LoanOpenDate:yyyy-MM-dd}\nInterest starts: {loan.InterestStartDate:yyyy-MM-dd}\nOriginal principal: {LoanTimeline.Money(loan.OriginalPrincipalAmount)}\nRate: {loan.CurrentInterestRate:0.######}% ({(loan.RateType == RateTypes.Variable ? "variable" : "fixed")})");
+        if (term is not null) LoanTimeline.RecordTerm(db, loan, term, loadedOn, first: true);
         if (term is not null)
         {
             term.Loan = loan;
             db.PaymentTerms.Add(term);
         }
         if (deferredType is not null) // the first deferment starts on the interest start date and ends the day before repayment starts (R-76, R-81)
-            db.LoanDeferments.Add(new LoanDeferment
+        {
+            var first = new LoanDeferment
             {
                 Loan = loan, DefermentTypeCode = deferredType, StartDate = loan.InterestStartDate, ExpectedEndDate = trigger!.Value.AddDays(-1),
                 Status = DefermentStatuses.Open, Note = "Loaded deferred.",
-            });
+            };
+            db.LoanDeferments.Add(first);
+            LoanTimeline.RecordDefermentBegan(db, loan, first, loadedOn);
+        }
         // The opening principal, so the cash/non-cash check can explain the new loan's balance (Q-83).
         db.LoanTransactions.Add(new LoanTransaction
         {
