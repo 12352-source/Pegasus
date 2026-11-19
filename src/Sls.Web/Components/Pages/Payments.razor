@@ -69,7 +69,7 @@ else
                     {
                         <label><span>Applied as<HelpTip Entity="@nameof(GroupPayment)" Field="@nameof(GroupPayment.ApplicationCode)" /></span>
                             <select @bind="_code" @bind:after="ClearPreview">
-                                <option value="">Standard: late fees, interest, principal</option>
+                                <option value="">Standard: late fees, other fees, interest, principal</option>
                                 @foreach (var c in _codes)
                                 {
                                     <option value="@c.ApplicationCode">@c.ApplicationCode — @c.Description</option>
@@ -160,7 +160,7 @@ else
                     {
                         <label><span>Applied as<HelpTip Entity="@nameof(Payment)" Field="@nameof(Payment.ApplicationCode)" /></span>
                             <select @bind="_code">
-                                <option value="">Standard: late fees, interest, principal</option>
+                                <option value="">Standard: late fees, other fees, interest, principal</option>
                                 @foreach (var c in _codes)
                                 {
                                     <option value="@c.ApplicationCode">@c.ApplicationCode — @c.Description</option>

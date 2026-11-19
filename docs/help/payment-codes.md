@@ -21,7 +21,7 @@ Payment codes are the choices staff pick from when posting a payment. Each code 
    saved as capitals.
 4. Type a **Description** that tells staff when to use it.
 5. Choose what it's **Applied to**:
-   - **Standard (late fees, interest, principal)**
+   - **Standard (late fees, other fees, interest, principal)**
    - **Principal only**
    - **Interest only**
    - **Late fees only**
