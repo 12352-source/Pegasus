@@ -316,6 +316,8 @@ are saved together, so ending the current rate and adding the next one is a sing
 | `LateFeeAssessed` | decimal(19,2) | ✔ | Total late fees charged |
 | `LateFeePaid` | decimal(19,2) | ✔ | Total late fees paid |
 | `LateFeeWaived` | decimal(19,2) | ✔ | ✅ (Q-34, Q-113) Total late fees waived by staff (built 2026-11-18). Default 0. The loan's **late fee balance** is `LateFeeAssessed − LateFeePaid − LateFeeWaived`. Changes only through a `FEEWAIVE` journal row, never typed in |
+| `ReturnedFeeAssessed` / `ReturnedFeePaid` / `ReturnedFeeWaived` | decimal(19,2) | ✔ | ✅ (Q-138, R-86) The returned-payment fee balance, separate from late fees: assessed − paid − waived. Default 0. See [LoanFee](#loanfee-fees-other-than-late-fees-r-86--r-88-answered-2026-11-19-q-137--q-139) |
+| `SkipTraceFeeAssessed` / `SkipTraceFeePaid` / `SkipTraceFeeWaived` | decimal(19,2) | ✔ | ✅ (Q-138, R-87) The skip tracing fee balance, the same way. Default 0 |
 | `NextPaymentDueDate` | date | ✔ | ✅ The date the late schedule is measured from. Moves forward as payments are applied (see [Due date rules](#due-date-rules)). ✅ (R-76) **Empty on a `DEFERRED` loan** (nothing is due, so it is never late); set when the terms are generated |
 | `PaymentDueDay` | tinyint | ✔ | ✅ (Empty on a `DEFERRED` loan, like `NextPaymentDueDate`.) Day of month payments are due. **1–28 only.** A first due date that lands on the 29th, 30th or 31st moves to the 1st of the next month, and every later payment is due on the 1st. ✅ (Q-88) Always the day of `NextPaymentDueDate`, so it changes when the loan reaches a payment term on a different day |
 | `PartialPaymentAmount` | decimal(19,2) | ✔ | ✅ Money paid toward the *next* month that isn't enough yet to advance the due date. **Used only for advancing the due date.** The money itself has already been applied to the loan. Default 0 |
@@ -673,26 +675,51 @@ written once those features exist (the rate schedule job, forgiveness R-72). `FE
 - **Loans loaded before the Timeline existed** (Q-136 b): `dotnet run --project src/Sls.Api -- --build-loan-timelines [--dry-run]` builds their earlier events once from the
   loan, its terms, deferments, late fees and waivers, disclosures and the change history (status, ACH, delinquency). Best effort: each built event's details say it was built
   later, a loan that already has any event is left alone, so running it again changes nothing. Migration `LoanTimeline` (Dev database only).
-### LoanFee: fees other than late fees (R-86 – R-88, proposed 2026-11-17)
 
-⚠ **Proposed, details are Q-137 – Q-139.** Beyond the late fee (R-12, per missed installment, LoanLateFee), lenders
-charge two more fees: a **returned payment fee** (a bounced check, or an ACH debit the bank returned) and a **skip
-tracing fee**, charged when the lender can't reach the borrower: mail comes back undeliverable, phones are
-disconnected and emails go unanswered.
+### LoanFee: fees other than late fees (R-86 – R-88, answered 2026-11-19, Q-137 – Q-139)
+
+Beyond the late fee (R-12, per missed installment, LoanLateFee), lenders charge two more fees: a **returned payment
+fee** (a bounced check, or an ACH debit the bank returned) and a **skip tracing fee**, charged for the work of finding
+a borrower the lender can't reach. Each type has its **own balance** on the loan (below), apart from the late fee
+balance, and is **outside the program's lifetime late fee maximum** (Q-138).
 
 | Column | Type | Required | Notes |
 |--------|------|----------|-------|
 | `LoanFeeId` | int identity PK | ✔ | |
 | `LoanId` | int FK | ✔ | |
-| `FeeTypeCode` | varchar(10) | ✔ | `RETURNED` (bounced check or returned ACH), `SKIPTRACE`. Late fees stay in LoanLateFee |
-| `Amount` | decimal(19,2) | ✔ | After the program's rule (Q-137) |
+| `FeeTypeCode` | varchar(10) | ✔ | `RETURNED` (bounced check or returned ACH), `SKIPTRACE`. Late fees stay in LoanLateFee. Check constraint |
+| `Amount` | decimal(19,2) | ✔ | The program's fixed amount, cut to its maximum (Q-137a, Q-139a). Above 0 |
 | `EffectiveDate` | date | ✔ | The day it counts for |
-| `PaymentId` | int FK | | `RETURNED`: the payment that was returned (reversed). One returned-payment fee for each returned payment |
-| `Reason` | nvarchar(500) | ✔ | `SKIPTRACE`: what staff found (returned mail on which address, disconnected phone, no reply). Required |
-| `Status` | varchar(10) | ✔ | `CHARGED` or `WAIVED` (waived with a reason, like Q-34) |
+| `PaymentId` | int FK | | `RETURNED`: the payment that was returned (reversed). **Unique** (filtered, where not empty): one returned-payment fee for each returned payment, never charged twice |
+| `Reason` | nvarchar(500) | ✔ | `SKIPTRACE`: what staff found (returned mail on which address, disconnected phone, no reply). Required. `RETURNED`: the reversal reason or the ACH return code |
+| `WaivedAmount` | decimal(19,2) | ✔ | The part staff have waived with a reason (Q-34). Default 0. A waived fee never becomes chargeable again |
 
-Each fee writes a journal row (`FEE`, non-cash, section LoanTransaction) and joins the loan's **fee balance**
-(Q-138: the same balance as late fees, or a separate one). It appears on the timeline as `FEE_CHARGED`.
+A skip tracing fee can be charged **again** for a later effort (each with its own note). A returned-payment fee is
+charged **once** per returned payment.
+
+**Program settings** (on LoanProgram, ✅ Q-137, Q-139): `ReturnedPaymentFeeEnabled` (bit, default off), `ReturnedPaymentFeeAmount`
+and `ReturnedPaymentFeeMaximum` (decimal(19,2)), `SkipTraceFeeEnabled` (bit, default off), `SkipTraceFeeAmount` and
+`SkipTraceFeeMaximum`. A fee type that is switched off can't be charged for that program. The amount is cut to the
+maximum when one is set; the maximum can't be below the amount.
+
+**Loan balances** (on Loan, the same trio as the late fee): `ReturnedFeeAssessed`, `ReturnedFeePaid`, `ReturnedFeeWaived`,
+`SkipTraceFeeAssessed`, `SkipTraceFeePaid`, `SkipTraceFeeWaived`, all decimal(19,2), default 0. Each balance is
+assessed − paid − waived. They change only through the fee, payment and waiver services, never typed in.
+
+**Payments**: a payment row gains `ReturnedFeeAmount` and `SkipTraceFeeAmount` (the parts applied to each balance,
+default 0), so reversing it puts each balance back. The standard order is
+**late fees → returned-payment fees → skip-tracing fees → interest → principal**; the `LATEFEE` application code still
+sends all the money to the late fee balance only, and a new `FEES` method is **not** added (Q-91 is unchanged).
+
+**Charging**:
+- `RETURNED`: reversing a payment with the new reason **Returned** offers the fee (staff confirm); the ACH return file
+  (Phase 7b) charges it automatically. A reversal records its reason (new `ReversalReason` on Payment).
+- `SKIPTRACE`: staff choose **Charge skip tracing fee** on the Loan page, with a required note. The service **refuses**
+  it when the borrower is under SCRA protection (Q-93, R-92) or has an identity theft claim (Q-78), or the program has it off.
+- Each fee writes a journal row (`FEE`, non-cash, section LoanTransaction) and a timeline event `FEE_CHARGED`;
+  a waiver writes `FEEWAIVE` and `FEE_WAIVED`, as late fee waivers do.
+- ⚠ Compliance has not answered whether either fee is limited or forbidden in some states (Q-137e) or limited to a real
+  vendor cost (Q-139c). Both stay **off by default per program** until it does.
 
 ---
 
@@ -703,13 +730,16 @@ Each fee writes a journal row (`FEE`, non-cash, section LoanTransaction) and joi
 | `PaymentId` | int identity PK | ✔ | |
 | `LoanId` | int FK | ✔ | |
 | `InterestAmount` | decimal(19,2) | ✔ | ✅ Applied first |
-| `LateFeeAmount` | decimal(19,2) | ✔ | ✅ Applied second |
+| `LateFeeAmount` | decimal(19,2) | ✔ | ✅ The part applied to late fees (the late fee balance is paid first, then the two fee balances below, then interest, then principal) |
+| `ReturnedFeeAmount` | decimal(19,2) | ✔ | ✅ (Q-138) The part applied to the returned-payment fee balance. Default 0. Reversing the payment puts it back |
+| `SkipTraceFeeAmount` | decimal(19,2) | ✔ | ✅ (Q-138) The part applied to the skip tracing fee balance. Default 0 |
 | `PrincipalAmount` | decimal(19,2) | ✔ | ✅ Applied last |
-| `TotalAmount` | computed | | Interest + late fee + principal |
+| `TotalAmount` | computed | | Interest + late fee + returned-payment fee + skip-tracing fee + principal |
 | `EffectiveDate` | date | ✔ | Date the payment counts for interest |
 | `ProcessedDate` | date | ✔ | Date the system posted it |
 | `PaymentSource` | char(1) | ✔ | ✅ `A` ACH, `C` Check, `O` Other |
 | `IsReversed` | bit | ✔ | ✅ Payments are reversed, never deleted (for example a returned ACH payment) |
+| `ReversalReason` | varchar(10) | | ✅ (Q-137) Why it was reversed: `RETURNED` (returned for insufficient funds; offers the returned-payment fee), `ERROR` (posted wrongly), `OTHER`. Required with a reversal; a note may be added |
 | `AchReturnCode` | char(3) | | ✅ (R-28) For a reversed ACH payment the bank returned: the NACHA return code, e.g. `R01`. *Built with the NACHA phase* |
 | `MonthsAdvanced` | int | ✔ | How many months this payment moved `NextPaymentDueDate` forward (0, 1, 2…) |
 | `DueDateBefore` | date | ✔ | `NextPaymentDueDate` before the payment. A reversal moves the date back to this |
@@ -745,7 +775,7 @@ The codes staff choose from when posting a payment.
 
 ### Posting, backdating and reversing ✅ (Q-61 – Q-64)
 
-- A payment effective on day D first brings interest up to D − 1, then pays: late fees,
+- A payment effective on day D first brings interest up to D − 1, then pays: late fees, returned-payment fees, skip-tracing fees (Q-138),
   then interest (rounded half up to cents), then principal. Day D's interest is charged on the new balance.
 - The scheduled payment for the due date rules is the amount due on the loan's next due date (the term that
   date falls in, Q-88).
@@ -761,7 +791,7 @@ The codes staff choose from when posting a payment.
 
 ### Due date rules ✅
 
-The whole payment is **always applied to the loan** right away (late fees → interest → principal). These
+The whole payment is **always applied to the loan** right away (late fees → returned-payment fees → skip-tracing fees → interest → principal). These
 rules only decide how far `NextPaymentDueDate` moves. No money is ever held back.
 
 1. **Scheduled payment** = the `ExpectedPaymentAmount` of the term the due date falls in (see
