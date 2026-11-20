@@ -36,6 +36,10 @@ static partial class Video
             "On-time payment is the share of the scheduled payment that counts as paying a month. At 90, paying at least 90% moves the due date forward.");
         await t.Point(page.Locator("h3:text-is('Late fee') + div.form"),
             "The late fee can be none, a fixed dollar amount, or a percent of the scheduled payment. It's never less than the minimum or more than the maximum.");
+        var otherFeeSection = page.Locator("h3:has-text('Returned payment and skip tracing fees')");
+        if (await otherFeeSection.CountAsync() > 0)
+            await t.Point(otherFeeSection.First,
+                "Two more fees can be switched on per program: a returned payment fee, for a payment that bounced, and a skip tracing fee, for the work of finding the borrower. Each is a fixed amount with an optional maximum, and both are off until Compliance confirms they may be charged.");
         await t.Point(page.Locator("h3:text-is('Credit reporting') + div.form"),
             "Tick Report these loans to the credit bureaus if they should be reported, and choose the Metro 2 portfolio type and account type.");
 

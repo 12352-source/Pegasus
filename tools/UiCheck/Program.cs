@@ -200,6 +200,28 @@ switch (args[0])
         Console.WriteLine("activity: Sam Servicer changed an email and a payment term, Pat Payments posted a payment; two loans are past due");
         break;
     }
+    case "fees": // the returned payment and skip tracing fees on the first sample loan, with a part-waived fee, for the Loans, Payments and Loan Programs videos
+    {
+        await using var sp = Services();
+        await using var scope = sp.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SlsDbContext>();
+        var program = await db.LoanPrograms.SingleAsync(p => p.LoanTypeCode == "DEMOFIX");
+        (program.ReturnedPaymentFeeEnabled, program.ReturnedPaymentFeeAmount, program.SkipTraceFeeEnabled, program.SkipTraceFeeAmount) = (true, 25m, true, 30m);
+        await db.SaveChangesAsync();
+        var loan = await db.Loans.AsNoTracking().SingleAsync(l => l.SourceLoanId == "SMK-A");
+        if (await db.LoanFees.AnyAsync(f => f.LoanId == loan.LoanId)) { Console.WriteLine("fees: already added"); break; }
+        var today = scope.ServiceProvider.GetRequiredService<Sls.Application.Servicing.BusinessClock>().Today;
+        var payments = scope.ServiceProvider.GetRequiredService<Sls.Application.Servicing.PaymentService>();
+        var paymentId = await payments.PostAsync(loan.LoanId, loan.RowVersion, 50m, today, PaymentSources.Check);
+        var posted = await db.Payments.AsNoTracking().SingleAsync(p => p.PaymentId == paymentId);
+        await payments.ReverseAsync(posted.PaymentId, posted.RowVersion, ReversalReasons.Returned, chargeReturnedFee: true);
+        var fees = scope.ServiceProvider.GetRequiredService<Sls.Application.Servicing.LoanFeeService>();
+        await fees.ChargeSkipTraceAsync(loan.LoanId, "Mail returned, phone disconnected (sample).");
+        var returned = await db.LoanFees.AsNoTracking().SingleAsync(f => f.LoanId == loan.LoanId && f.FeeTypeCode == LoanFeeTypes.Returned);
+        await fees.WaiveAsync(returned.LoanFeeId, returned.RowVersion, 5m, "Borrower called and paid by money order (sample).");
+        Console.WriteLine("fees: a returned payment with its fee, a skip tracing fee, and $5 waived, on loan SMK-A");
+        break;
+    }
     case "bill":
     {
         await using var sp = Services();

@@ -54,7 +54,17 @@ static partial class Video
         {
             await t.Click(reverse, "To reverse a wrong payment, click Reverse on its row...");
             await t.Pause(600);
-            await t.Point(list.GetByRole(AriaRole.Button, new() { Name = "Yes, reverse" }), "...then Yes, reverse. The reversed payment stays in the list, crossed out in red and marked REVERSED.");
+            var why = list.Locator("select[id^='reverse-reason-']");
+            if (await why.CountAsync() > 0)
+            {
+                await t.Point(why, "...then say why: Returned, when the borrower's payment bounced, Error, when it was posted by mistake, or Other.");
+                await why.First.SelectOptionAsync(new SelectOptionValue { Label = "Returned" });
+                await t.Pause(900);
+                var fee = list.Locator("label:has-text('Charge the returned payment fee')");
+                if (await fee.CountAsync() > 0)
+                    await t.Point(fee, "With Returned, if the program charges one, tick this to also charge its returned payment fee. It is saved together with the reversal.");
+            }
+            await t.Point(list.GetByRole(AriaRole.Button, new() { Name = "Yes, reverse" }), "Then click Yes, reverse. The reversed payment stays in the list, crossed out in red and marked REVERSED.");
             await t.Click(list.GetByRole(AriaRole.Button, new() { Name = "No", Exact = true }), "We'll click No, so the payment is kept.");
             await t.Pause(800);
         }
@@ -89,8 +99,18 @@ static partial class Video
             var groupReverse = groupList.GetByRole(AriaRole.Button, new() { Name = "Reverse", Exact = true });
             if (await groupReverse.CountAsync() > 0)
             {
-                await t.Click(groupReverse, "Reverse, then Yes, reverse every piece, takes the payment back off every loan together...");
+                await t.Click(groupReverse, "Reverse, then choose why and click Yes, reverse every piece, takes the payment back off every loan together...");
                 await t.Pause(600);
+                var groupWhy = groupList.Locator("select[id^='reverse-group-reason-']");
+                if (await groupWhy.CountAsync() > 0)
+                {
+                    await t.Point(groupWhy, "The reason is kept on every loan's piece. With Returned, one returned payment fee can be charged for the whole group payment, on the loan with the biggest piece.");
+                    await groupWhy.First.SelectOptionAsync(new SelectOptionValue { Label = "Returned" });
+                    await t.Pause(900);
+                    var groupFee = groupList.Locator("label:has-text('Charge one returned payment fee')");
+                    if (await groupFee.CountAsync() > 0)
+                        await t.Point(groupFee, "It names the fee and the loan it would go on.");
+                }
                 await t.Click(groupList.GetByRole(AriaRole.Button, new() { Name = "No", Exact = true }), "...but we'll click No, so it's kept.");
                 await t.Pause(800);
             }

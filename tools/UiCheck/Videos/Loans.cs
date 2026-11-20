@@ -86,7 +86,29 @@ static partial class Video
         }
         await t.Say("You can also move between tabs with the Left and Right arrow keys. Let's press Right.");
         await NextTab("Notes", "Notes shows notes about this loan. They're added on the person's Notes tab, on the People page.");
+        await NextTab("Delinquency", "Delinquency shows what the late schedule has done for this loan, and its late fees.");
+        var lateFees = rec.Locator("h3:has-text('Late fees')");
+        if (await lateFees.CountAsync() > 0)
+            await t.Point(lateFees.First, "Each late fee can be waived, in part or in full, with a reason, and a waiver can be undone.");
+        var otherFees = rec.Locator("h3:has-text('Returned payment and skip tracing fees')");
+        if (await otherFees.CountAsync() > 0)
+        {
+            await t.Point(otherFees, "Below that are the returned payment and skip tracing fees. They have balances of their own, apart from late fees.");
+            var charge = rec.GetByRole(AriaRole.Button, new() { Name = "Charge skip tracing fee" });
+            if (await charge.CountAsync() > 0)
+                await t.Point(charge.First, "To charge a skip tracing fee, type what was found when looking for the borrower, then click this button. A note is required, and it is refused for an SCRA benefit or an identity theft claim.");
+            var feeTable = rec.Locator("table.grid:has(th:has-text('Charged by'))");
+            if (await feeTable.CountAsync() > 0)
+            {
+                await t.Point(feeTable, "Each fee is listed with its amount and what is waived. A returned payment fee comes from reversing a payment as Returned.");
+                var undo = feeTable.GetByRole(AriaRole.Button, new() { Name = "Undo" });
+                if (await undo.CountAsync() > 0)
+                    await t.Point(undo.First, "Under Waive you can waive some or all of a fee with a reason. Each waiver is listed below its fee, with Undo, which makes the fee owed again.");
+            }
+        }
+        await NextTab("Deferment", "Deferment shows the loan's deferments and lets you defer it or end one early.");
         await NextTab("Interest", "Interest shows how each day's interest was worked out: balance times rate, divided by the days in the year.");
+        await NextTab("Timeline", "Timeline lists the big events in the loan's life in order: loaded, terms, deferments, fees, letters and late milestones.");
         await NextTab("History", "History shows changes to the loan, its people and its payment terms.");
 
         await t.Say(null);
