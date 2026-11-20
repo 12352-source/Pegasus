@@ -33,3 +33,19 @@ public static class LoanFeeTypes
         _ => code,
     };
 }
+
+/// <summary>
+/// One waiver of a <see cref="LoanFee"/> (docs/02-data-model.md, "LoanFee", Q-34). Never deleted; undoing one marks it reversed and the fee comes back.
+/// </summary>
+public class LoanFeeWaiver : AuditableEntity
+{
+    public int LoanFeeWaiverId { get; set; }
+    public int LoanFeeId { get; set; }
+    public LoanFee Fee { get; set; } = null!;
+    public decimal Amount { get; set; }
+    public string Reason { get; set; } = "";
+    public DateOnly WaivedDate { get; set; }
+    public bool IsReversed { get; set; }
+    public DateOnly? ReversedDate { get; set; }
+    public string? ReversalReason { get; set; }
+}

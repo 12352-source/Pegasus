@@ -130,6 +130,53 @@ public partial class DefermentServiceTests
         Assert.Equal(-10m, waive.SkipTraceFeeChange);
     }
 
+    private Task<int> UndoStaffAsync() => fixture.AsUser(System, async (_, db) =>
+    {
+        var user = new AppUser { AdLogin = $"undo-{Guid.NewGuid():N}@example.test", DisplayName = "Undo test" };
+        user.FieldPermissions.AddRange(FieldCatalog.Find(nameof(LoanFeeWaiver))!.Fields
+            .Select(f => new UserFieldPermission { EntityName = f.Entity, FieldName = f.Field, Access = f.MaxAccess }));
+        db.AppUsers.Add(user);
+        await db.SaveChangesAsync();
+        return user.UserId;
+    });
+
+    [Fact]
+    public async Task Undoing_a_fee_waiver_brings_the_fee_back_once_and_needs_its_own_permission_and_a_reason()
+    {
+        var s = await NewProgramAsync();
+        var (loanId, _) = await RepayingLoanAsync(s);
+        await SetFeesAsync(s, skipOn: true, amount: 30m);
+        var staff = await FeeStaffAsync();
+        await AsFees(staff, async f => { await f.ChargeSkipTraceAsync(loanId, "Mail returned"); return 0; });
+        var fee = (await AsFees(staff, f => f.GetAsync(loanId))).Fees.Single();
+        await AsFees(staff, async f => { await f.WaiveAsync(fee.LoanFeeId, fee.RowVersion, 10m, "Borrower called"); return 0; });
+        var waiver = (await AsFees(staff, f => f.GetAsync(loanId))).Fees.Single().Waivers.Single();
+        Assert.False(waiver.IsReversed);
+
+        // Waiving doesn't give the right to undo.
+        await Assert.ThrowsAsync<FieldPermissionException>(() => AsFees(staff, async f => { await f.ReverseAsync(waiver.WaiverId, waiver.RowVersion, "Mistake"); return 0; }));
+        var undoer = await UndoStaffAsync();
+        await Assert.ThrowsAsync<ValidationException>(() => AsFees(undoer, async f => { await f.ReverseAsync(waiver.WaiverId, waiver.RowVersion, " "); return 0; }));
+
+        await AsFees(undoer, async f => { await f.ReverseAsync(waiver.WaiverId, waiver.RowVersion, "Waived the wrong loan"); return 0; });
+        var loan = await LoanAsync(loanId);
+        Assert.Equal((30m, 0m), (loan.SkipTraceFeeAssessed, loan.SkipTraceFeeWaived));
+        var after = await AsFees(staff, f => f.GetAsync(loanId));
+        Assert.Equal(30m, after.SkipTraceBalance);
+        Assert.Equal(30m, after.Fees.Single().Waivable);
+        var line = after.Fees.Single().Waivers.Single();
+        Assert.True(line.IsReversed);
+        Assert.Equal("Waived the wrong loan", line.ReversalReason);
+        var undo = await fixture.AsUser(System, (_, db) => db.LoanTransactions.AsNoTracking().SingleAsync(t => t.LoanId == loanId && t.TransactionType == TransactionTypes.FeeWaive && t.Note!.StartsWith("Waiver undone")));
+        Assert.Equal(10m, undo.SkipTraceFeeChange);
+        Assert.Contains(await EventsAsync(loanId), e => e.EventType == LoanEventTypes.FeeCharged && e.Summary.Contains("waiver undone"));
+
+        // Once only; and the fee can be waived again.
+        await Assert.ThrowsAsync<ValidationException>(() => AsFees(undoer, async f => { await f.ReverseAsync(waiver.WaiverId, line.RowVersion, "Again"); return 0; }));
+        await AsFees(staff, async f => { await f.WaiveAsync(fee.LoanFeeId, after.Fees.Single().RowVersion, 30m, "Hardship"); return 0; });
+        Assert.Equal(0m, (await AsFees(staff, f => f.GetAsync(loanId))).SkipTraceBalance);
+    }
+
     [Fact]
     public async Task A_program_cannot_have_a_fee_maximum_below_the_fee_or_a_fee_switched_on_without_an_amount()
     {

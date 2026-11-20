@@ -678,7 +678,7 @@ written once those features exist (the rate schedule job, forgiveness R-72). `FE
 
 ### LoanFee: fees other than late fees (R-86 – R-88, answered 2026-11-19, Q-137 – Q-139)
 
-✅ **Built 2026-11-19** in two steps: step 1 (fee table, balances, program settings, charging a skip tracing fee, waivers) and step 2 (the payment order, the payment columns, the reversal reason and the returned payment fee, payoff and the end-of-day check). Not built yet: the ACH return file (Phase 7b), undoing a fee waiver, and the fee balances in the bill, the disclosure and the payment term plan (they still count only principal, interest and late fees).
+✅ **Built 2026-11-19** in two steps: step 1 (fee table, balances, program settings, charging a skip tracing fee, waivers) and step 2 (the payment order, the payment columns, the reversal reason and the returned payment fee, payoff and the end-of-day check). Built 2026-11-20: undoing a fee waiver. Not built yet: the ACH return file (Phase 7b) and the fee balances in the bill, the disclosure and the payment term plan (they still count only principal, interest and late fees).
 
 Beyond the late fee (R-12, per missed installment, LoanLateFee), lenders charge two more fees: a **returned payment
 fee** (a bounced check, or an ACH debit the bank returned) and a **skip tracing fee**, charged for the work of finding
@@ -720,6 +720,7 @@ sends all the money to the late fee balance only, and a new `FEES` method is **n
   it when the borrower is under SCRA protection (Q-93, R-92) or has an identity theft claim (Q-78), or the program has it off.
 - Each fee writes a journal row (`FEE`, non-cash, section LoanTransaction) and a timeline event `FEE_CHARGED`;
   a waiver writes `FEEWAIVE` and `FEE_WAIVED`, as late fee waivers do.
+- **Undoing a waiver** (✅ built 2026-11-20, as for late fees, Q-151): each waiver is its own **`LoanFeeWaiver`** row (never deleted: `LoanFeeWaiverId`, `LoanFeeId`, `Amount` > 0, `Reason` (500), `WaivedDate`, `IsReversed`, `ReversedDate`, `ReversalReason`). Staff with **Loan Fee Waiver › Is Reversed** = U undo one with a reason: the fee's `WaivedAmount` and the loan's `…FeeWaived` go **down** by its amount, a `FEEWAIVE` journal row of **plus** the amount is written (non-cash) and a `FEE_CHARGED` timeline event says the fee is owed again. A waiver is undone once. The migration gives each waiver made before this (a fee with a waived amount and no waiver rows) **one row** for its whole waived amount, reason "Waived before waivers were listed one by one", dated the fee's date.
 - ⚠ Compliance has not answered whether either fee is limited or forbidden in some states (Q-137e) or limited to a real
   vendor cost (Q-139c). Both stay **off by default per program** until it does.
 

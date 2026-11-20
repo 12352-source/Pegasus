@@ -6,7 +6,10 @@ using Sls.Infrastructure;
 
 namespace Sls.Application.Servicing;
 
-public sealed record LoanFeeLine(int LoanFeeId, byte[] RowVersion, string FeeTypeCode, string Label, decimal Amount, decimal WaivedAmount, DateOnly EffectiveDate, string Reason, string ChargedBy)
+/// <summary>One waiver on a fee, as shown under it; staff with Loan Fee Waiver › Is Reversed can undo it once.</summary>
+public sealed record FeeWaiverLine(int WaiverId, byte[] RowVersion, decimal Amount, string Reason, DateOnly WaivedDate, string WaivedBy, bool IsReversed, DateOnly? ReversedDate, string? ReversalReason);
+
+public sealed record LoanFeeLine(int LoanFeeId, byte[] RowVersion, string FeeTypeCode, string Label, decimal Amount, decimal WaivedAmount, DateOnly EffectiveDate, string Reason, string ChargedBy, IReadOnlyList<FeeWaiverLine> Waivers)
 {
     /// <summary>The most that can still be waived of this fee.</summary>
     public decimal Waivable => Amount - WaivedAmount;
@@ -21,7 +24,7 @@ public sealed record LoanFeeSummary(IReadOnlyList<LoanFeeLine> Fees, decimal Ret
 /// <summary>
 /// Returned payment and skip tracing fees (docs/02-data-model.md, "LoanFee", R-86 – R-88, Q-137 – Q-139). Each type has its own balance on the loan (Q-138).
 /// A fee is a recorded row: it raises the loan's assessed total, writes a FEE journal row and a timeline event in one save. A waiver raises the waived total
-/// the same way and can't be undone in this step. Charging a returned payment fee comes with reversing a payment as Returned (step 2).
+/// the same way and can be undone (ReverseAsync). Charging a returned payment fee comes with reversing a payment as Returned (step 2).
 /// </summary>
 public class LoanFeeService(IDbContextFactory<SlsDbContext> dbFactory, IFieldPermissionService permissions, SaveAllowances allowances, BusinessClock business)
 {
@@ -42,6 +45,9 @@ public class LoanFeeService(IDbContextFactory<SlsDbContext> dbFactory, IFieldPer
         new(nameof(Loan), nameof(Loan.ReturnedFeeAssessed)), new(nameof(Loan), nameof(Loan.ReturnedFeeWaived)),
         new(nameof(Loan), nameof(Loan.SkipTraceFeeAssessed)), new(nameof(Loan), nameof(Loan.SkipTraceFeeWaived)),
         new(nameof(LoanFee), nameof(LoanFee.WaivedAmount)),
+        new(nameof(LoanFeeWaiver), FieldCatalog.CreateField), // the waiver row
+        new(nameof(LoanFeeWaiver), nameof(LoanFeeWaiver.ReversedDate)),
+        new(nameof(LoanFeeWaiver), nameof(LoanFeeWaiver.ReversalReason)),
         new(nameof(LoanTransaction), FieldCatalog.CreateField), // the journal row
     ];
 
@@ -53,12 +59,16 @@ public class LoanFeeService(IDbContextFactory<SlsDbContext> dbFactory, IFieldPer
         var loan = await db.Loans.AsNoTracking().Include(l => l.Program).SingleOrDefaultAsync(l => l.LoanId == loanId, ct);
         if (loan is null) return new LoanFeeSummary([], 0m, 0m, 0m, null);
         var fees = await db.LoanFees.AsNoTracking().Where(f => f.LoanId == loanId).OrderByDescending(f => f.LoanFeeId).ToListAsync(ct);
-        var userIds = fees.Select(f => f.CreatedByUserId).Distinct().ToList();
+        var feeIds = fees.Select(f => f.LoanFeeId).ToList();
+        var waivers = await db.LoanFeeWaivers.AsNoTracking().Where(w => feeIds.Contains(w.LoanFeeId)).OrderByDescending(w => w.LoanFeeWaiverId).ToListAsync(ct);
+        var userIds = fees.Select(f => f.CreatedByUserId).Concat(waivers.Select(w => w.CreatedByUserId)).Distinct().ToList();
         var users = await db.AppUsers.AsNoTracking().Where(u => userIds.Contains(u.UserId)).ToDictionaryAsync(u => u.UserId, u => u.DisplayName, ct);
         var refusal = await SkipTraceRefusalAsync(db, loan, business.Today, ct);
         return new LoanFeeSummary(
             [.. fees.Select(f => new LoanFeeLine(f.LoanFeeId, f.RowVersion, f.FeeTypeCode, LoanFeeTypes.Label(f.FeeTypeCode), f.Amount, f.WaivedAmount, f.EffectiveDate, f.Reason,
-                users.GetValueOrDefault(f.CreatedByUserId) ?? ""))],
+                users.GetValueOrDefault(f.CreatedByUserId) ?? "",
+                [.. waivers.Where(w => w.LoanFeeId == f.LoanFeeId).Select(w => new FeeWaiverLine(w.LoanFeeWaiverId, w.RowVersion, w.Amount, w.Reason, w.WaivedDate,
+                    users.GetValueOrDefault(w.CreatedByUserId) ?? "", w.IsReversed, w.ReversedDate, w.ReversalReason))]))],
             loan.ReturnedFeeAssessed - loan.ReturnedFeePaid - loan.ReturnedFeeWaived,
             loan.SkipTraceFeeAssessed - loan.SkipTraceFeePaid - loan.SkipTraceFeeWaived,
             AmountFor(LoanFeeTypes.SkipTrace, loan.Program), refusal);
@@ -141,12 +151,42 @@ public class LoanFeeService(IDbContextFactory<SlsDbContext> dbFactory, IFieldPer
         if (amount > balance) throw new ValidationException($"The loan owes only {Math.Max(0m, balance):C} of this kind of fee now (the rest has been paid), so that is the most that can be waived.");
 
         var today = business.Today;
+        db.LoanFeeWaivers.Add(new LoanFeeWaiver { LoanFeeId = fee.LoanFeeId, Amount = amount, Reason = text, WaivedDate = today });
         fee.WaivedAmount += amount;
         var tx = new LoanTransaction { LoanId = loan.LoanId, TransactionType = TransactionTypes.FeeWaive, EffectiveDate = today, LoanFee = fee, Note = Short($"Waived: {text}") };
         if (returned) { loan.ReturnedFeeWaived += amount; tx.ReturnedFeeChange = -amount; }
         else { loan.SkipTraceFeeWaived += amount; tx.SkipTraceFeeChange = -amount; }
         db.LoanTransactions.Add(tx);
         LoanTimeline.Add(db, loan, today, LoanEventTypes.FeeWaived, $"{LoanFeeTypes.Label(fee.FeeTypeCode)} waived: {LoanTimeline.Money(amount)}", text);
+        using (allowances.Allow(FeeChanges))
+            await EntityEditing.SaveAsync(db, ct);
+    }
+
+    /// <summary>Undoes a waiver: the fee comes back. Needs Loan Fee Waiver › Is Reversed = U. A waiver is undone once.</summary>
+    public async Task ReverseAsync(int waiverId, byte[] waiverRowVersion, string? reason, CancellationToken ct = default)
+    {
+        var set = await permissions.GetForCurrentUserAsync(ct);
+        if (!set.CanUpdate(nameof(LoanFeeWaiver), nameof(LoanFeeWaiver.IsReversed)))
+            throw new FieldPermissionException(["undo fee waivers (Loan Fee Waiver › Is Reversed)"]);
+        var text = reason?.Trim() ?? "";
+        if (text.Length == 0) throw new ValidationException("Enter the reason for undoing the waiver.");
+        if (text.Length > MaxReasonLength) throw new ValidationException($"The reason can be at most {MaxReasonLength} characters.");
+
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var waiver = await db.LoanFeeWaivers.SingleOrDefaultAsync(w => w.LoanFeeWaiverId == waiverId, ct) ?? throw new ValidationException("This waiver is no longer on file.");
+        if (waiver.IsReversed) throw new ValidationException("This waiver has already been undone.");
+        db.Entry(waiver).Property(w => w.RowVersion).OriginalValue = waiverRowVersion;
+        var fee = await db.LoanFees.SingleAsync(f => f.LoanFeeId == waiver.LoanFeeId, ct);
+        var loan = await db.Loans.SingleAsync(l => l.LoanId == fee.LoanId, ct);
+
+        var today = business.Today;
+        (waiver.IsReversed, waiver.ReversedDate, waiver.ReversalReason) = (true, today, text);
+        fee.WaivedAmount -= waiver.Amount;
+        var tx = new LoanTransaction { LoanId = loan.LoanId, TransactionType = TransactionTypes.FeeWaive, EffectiveDate = today, LoanFee = fee, Note = Short($"Waiver undone: {text}") };
+        if (fee.FeeTypeCode == LoanFeeTypes.Returned) { loan.ReturnedFeeWaived -= waiver.Amount; tx.ReturnedFeeChange = waiver.Amount; }
+        else { loan.SkipTraceFeeWaived -= waiver.Amount; tx.SkipTraceFeeChange = waiver.Amount; }
+        db.LoanTransactions.Add(tx);
+        LoanTimeline.Add(db, loan, today, LoanEventTypes.FeeCharged, $"{LoanFeeTypes.Label(fee.FeeTypeCode)} waiver undone: {LoanTimeline.Money(waiver.Amount)} is owed again", text);
         using (allowances.Allow(FeeChanges))
             await EntityEditing.SaveAsync(db, ct);
     }

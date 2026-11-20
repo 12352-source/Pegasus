@@ -78,6 +78,24 @@ else
                             }
                         </td>
                     </tr>
+                    @foreach (var w in fee.Waivers)
+                    {
+                        <tr class="hint">
+                            <td colspan="2">&nbsp;&nbsp;↳ @(w.IsReversed ? "Waiver undone" : "Waived") @w.Amount.ToString("C") on @w.WaivedDate.ToString("yyyy-MM-dd") by @w.WaivedBy</td>
+                            <td colspan="3">@w.Reason@(w.IsReversed ? $" — undone {w.ReversedDate:yyyy-MM-dd}: {w.ReversalReason}" : "")</td>
+                            <td></td>
+                            <td>
+                                @if (_canReverse && !w.IsReversed)
+                                {
+                                    var undo = UndoFor(w.WaiverId);
+                                    <div class="row-actions">
+                                        <input @bind="undo.Reason" maxlength="@LoanFeeService.MaxReasonLength" placeholder="Reason for undoing" aria-label="@($"Reason for undoing the {w.Amount:C} waiver of the {fee.Label} on {fee.EffectiveDate:yyyy-MM-dd}")" />
+                                        <button type="button" class="small" @onclick="() => UndoAsync(w, undo)">Undo</button>
+                                    </div>
+                                }
+                            </td>
+                        </tr>
+                    }
                 }
             </tbody>
         </table>
@@ -99,7 +117,8 @@ else
     private string NoteId => $"skip-note-{LoanId}";
     private LoanFeeSummary? _summary;
     private readonly Dictionary<int, Entry> _entries = [];
-    private bool _canCharge, _canWaive;
+    private bool _canCharge, _canWaive, _canReverse;
+    private readonly Dictionary<int, Entry> _undos = [];
     private string? _error, _message, _note;
     private int _loadedFor;
 
@@ -115,6 +134,7 @@ else
         var set = await Permissions.GetForCurrentUserAsync();
         _canCharge = set.CanCreate(nameof(LoanFee));
         _canWaive = set.CanUpdate(nameof(LoanFee), nameof(LoanFee.WaivedAmount));
+        _canReverse = set.CanUpdate(nameof(LoanFeeWaiver), nameof(LoanFeeWaiver.IsReversed));
         try { _summary = await Fees.GetAsync(LoanId); }
         catch (FieldPermissionException) { _summary = new LoanFeeSummary([], 0m, 0m, 0m, null); }
     }
@@ -137,6 +157,19 @@ else
         await Fees.WaiveAsync(fee.LoanFeeId, fee.RowVersion, entry.Amount, entry.Reason);
         _entries.Remove(fee.LoanFeeId);
         _message = $"Waived {entry.Amount:C} of the {fee.Label.ToLowerInvariant()}.";
+    });
+
+    private Entry UndoFor(int waiverId)
+    {
+        if (!_undos.TryGetValue(waiverId, out var entry)) _undos[waiverId] = entry = new Entry();
+        return entry;
+    }
+
+    private Task UndoAsync(FeeWaiverLine waiver, Entry undo) => RunAsync(async () =>
+    {
+        await Fees.ReverseAsync(waiver.WaiverId, waiver.RowVersion, undo.Reason);
+        _undos.Remove(waiver.WaiverId);
+        _message = $"The {waiver.Amount:C} waiver was undone. The fee is owed again.";
     });
 
     private async Task RunAsync(Func<Task> action)

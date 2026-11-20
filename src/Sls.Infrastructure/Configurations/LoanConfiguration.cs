@@ -218,6 +218,20 @@ public class LoanFeeConfiguration : IEntityTypeConfiguration<LoanFee>
     }
 }
 
+public class LoanFeeWaiverConfiguration : IEntityTypeConfiguration<LoanFeeWaiver>
+{
+    public void Configure(EntityTypeBuilder<LoanFeeWaiver> b)
+    {
+        b.HasKey(w => w.LoanFeeWaiverId);
+        b.HasOne(w => w.Fee).WithMany().HasForeignKey(w => w.LoanFeeId);
+        b.Property(w => w.Amount).Money();
+        b.Check("Amount", "[Amount] > 0");
+        b.Property(w => w.Reason).HasMaxLength(500);
+        b.Property(w => w.ReversalReason).HasMaxLength(500);
+        b.HasIndex(w => w.LoanFeeId);
+    }
+}
+
 public class LoanDelinquencyDeliveryConfiguration : IEntityTypeConfiguration<LoanDelinquencyDelivery>
 {
     public void Configure(EntityTypeBuilder<LoanDelinquencyDelivery> b)

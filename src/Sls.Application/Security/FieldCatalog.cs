@@ -75,6 +75,7 @@ public static partial class FieldCatalog
         (typeof(LoanLateFee), "Delinquency Actions", Kind.SystemMaintained), // Q-113: written by the nightly delinquency job
         (typeof(LoanLateFeeWaiver), "Delinquency Actions", Kind.AppendOnly), // Q-34: waiving a late fee needs Add new records; undoing it needs Is Reversed = U
         (typeof(LoanFee), "Delinquency Actions", Kind.AppendOnly), // Q-137 – Q-139: charging a skip tracing fee needs Add new records; waiving needs Waived Amount = U
+        (typeof(LoanFeeWaiver), "Delinquency Actions", Kind.AppendOnly), // undoing a returned payment or skip tracing fee waiver needs Is Reversed = U
         (typeof(LoanScraBenefit), "Loans", Kind.AppendOnly), // Q-92: recording a benefit needs Add new records; ending or cancelling it needs End Date / Is Cancelled = U
         (typeof(LoanDeferment), "Loans", Kind.AppendOnly), // R-80, R-81: granting one needs Add new records (and Is Restricted Type = U for a restricted type); moving or ending it needs End Date = U
         (typeof(LoanDelinquencyDelivery), "Delinquency Actions", Kind.SystemMaintained), // 2026-11-18: who a late email or letter went to
@@ -98,6 +99,7 @@ public static partial class FieldCatalog
         new(nameof(Payment), nameof(Payment.IsReversed)),                         // reversing a payment
         new(nameof(GroupPayment), nameof(GroupPayment.IsReversed)),               // reversing a group payment (Q-96)
         new(nameof(LoanLateFeeWaiver), nameof(LoanLateFeeWaiver.IsReversed)),     // undoing a late fee waiver (Q-34, Q-151)
+        new(nameof(LoanFeeWaiver), nameof(LoanFeeWaiver.IsReversed)),               // undoing a returned payment or skip tracing fee waiver
         new(nameof(LoanFee), nameof(LoanFee.WaivedAmount)),                       // waiving a returned payment or skip tracing fee (Q-137, Q-139)
         new(nameof(LoanScraBenefit), nameof(LoanScraBenefit.EndDate)),            // ending an SCRA benefit (Q-152)
         new(nameof(LoanScraBenefit), nameof(LoanScraBenefit.IsCancelled)),        // cancelling one entered by mistake

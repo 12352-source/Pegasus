@@ -97,10 +97,11 @@ A skip tracing fee is for the work of finding a borrower the lender can't reach 
 
 ## How to waive a returned payment or skip tracing fee
 
-Staff given **Loan Fee › Waived Amount** set to Update can waive some or all of a fee.
+Staff given **Loan Fee › Waived Amount** set to Update can waive some or all of a fee, and staff given **Loan Fee Waiver › Is Reversed** set to **U** can take a waiver back.
 
 1. In the same list, type the amount and the reason in the fee's row and click **Waive**.
-2. You can't waive more than is left of that fee. A waived amount is never charged again, and in this version a waiver can't be undone.
+2. You can't waive more than is left of that fee. A waived amount is never charged again unless you undo that waiver.
+3. Each waiver is listed under its fee. To take one back, type the reason in the box beside it and click **Undo**. The fee is owed again and the loan owes that much more. A waiver can be undone once, and the fee can then be waived again.
 
 ## How to record an SCRA benefit
 
