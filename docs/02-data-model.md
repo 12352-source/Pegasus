@@ -1968,6 +1968,73 @@ permission grid, stamped or audited). The application reads and writes it direct
 Keys are added, never changed or deleted. A new one is made about every 90 days; old ones stay so older values
 can still be read. Phase 9 replaces this with AWS KMS.
 
+## Service-obligation forgiveness ⚠ (R-100 – R-108, proposed 2026-11-20, Q-153 – Q-160)
+
+**Not built.** Every column below is a proposal. It is the first use of the forgiveness payment (R-73) and of grace as a deferment (R-89).
+
+**How a fellowship moves through Pegasus (proposed):**
+1. **Loaded** when the award is made, as a loan at the program's **0% rate**, in the deferred status (R-76) with **no terms and no disclosure**, so the service can be tracked from the first day. Its amount is the award (✅ Q-153a, answered 2026-11-20: loaded at the award).
+2. A university reports the **EPP status** (R-105). **Completed**: a 12-month grace begins, the **Completed letter** goes out, and the student is expected to **start teaching**. **Not completed**: the loan is **converted now**, a 6-month grace begins, the **Not completed letter** goes out.
+3. **Employment** periods are recorded and **verified**. Each verified period **credits service** (R-102) and posts a **Forgiveness** payment for its share.
+4. **Service met** (credited months ≥ required months): the rest is forgiven, status `FORGIVEN`, nothing owed.
+5. **Service not met** (✅ Q-154, answered in principle 2026-11-20: **the rules and who decides differ by client and are set by that client's state**, so the deadlines below are **settings on the loan program**, not code, and conversion is a staff action unless the program is set to convert by itself): the loan is **converted**. What is left (the awards less the service credit) is owed, at 0%, over up to **120 payments plus deferments**, and repayment starts when the grace ends, through the **existing deferment job** (terms made on the trigger date, disclosure, Q-159).
+6. A borrower **in repayment who starts teaching** has the loan **stopped** (R-103): bills, late fees, delinquency and payment letters pause. When the service is completed, the balance is forgiven and **the payments made are refunded** (Q-156).
+
+### LoanProgram (added columns)
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `ServiceObligationEnabled` | bit | ✔ | Default 0. Off = none of this applies to the program's loans |
+| `CriticalNeedServiceYears` | tinyint | | Years owed when teaching in a critical-needs district (3 here). Empty = no such rule |
+| `GraceMonthsEppCompleted` | tinyint | | 12 here |
+| `GraceMonthsEppNotCompleted` | tinyint | | 6 here |
+| `EppCompletedLetterTemplateCode` | varchar(20) FK | | → CorrespondenceTemplate (letter, channel `L`). The **Completed** letter (R-106). Empty = none is sent, and the update is recorded as "no letter" |
+| `EppNotCompletedLetterTemplateCode` | varchar(20) FK | | The **Not completed** letter |
+| `EmploymentFormTemplateCode` | varchar(20) FK | | The **Employment Verification form** (a fillable PDF, as R-96); printed with the Completed letter |
+
+The program's rate is **0** (a rate of 0 must work in the interest calculation, with no interest rows made) and its maximum number of payments is **120**; neither is new.
+
+### ServiceObligationRule (new, control table)
+One row per program and years of funding: `LoanProgramId`, `FundingYears` (tinyint, 1–?), `ServiceYears` (tinyint). Unique on both. For the sample program: 1→3, 2→4, 3→5. Edited on the Loan Programs page, as the late schedule is.
+
+### LoanServiceObligation (new, one per loan with a service duty)
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `LoanServiceObligationId` | int identity PK | ✔ | |
+| `LoanId` | int FK, unique | ✔ | |
+| `FundingYears` | tinyint | ✔ | Years of funding the student received. ✅ (Q-153c, 2026-11-20) **Counted from the awards**: the number of different academic years among the loan's award disbursements (each award is sent with its **academic year**, a new optional field on the load, e.g. `2026-2027`). Staff can **correct** it with a recorded reason. Recalculated as each award arrives, and `ServiceYearsRequired` with it, until the last funded year |
+| `FundingYearsCorrected` | bit | ✔ | Default 0. Set when staff typed the number: the count then stops following the awards until staff clear it |
+| `ServiceYearsRequired` | decimal(5,2) | ✔ | From the rule, or the critical-needs years; **kept**, so a later rule change doesn't change a student's duty |
+| `RequiredBasis` | char(1) | ✔ | `F` funding table, `C` critical-needs district |
+| `EppStatus` | varchar(12) | ✔ | `INPROGRESS`, `COMPLETED`, `NOTCOMPLETED` |
+| `EppStatusDate` | date | | The day the university reported it |
+| `Status` | varchar(12) | ✔ | `PENDING` (before service), `SERVING`, `STOPPED` (R-103), `MET`, `CONVERTED` |
+| `ConvertedDate` | date | | When the award became a loan |
+| `ServiceMonthsCredited` | decimal(6,2) | ✔ | Default 0; the sum of verified employment, kept by the program |
+| `OriginalAwardAmount` | decimal(19,2) | ✔ | The awards the loan stands for, before any service credit |
+
+### ServiceEmployment (new, append-only except verification)
+`ServiceEmploymentId`, `LoanId`, `EmployerName`, `SchoolOrDistrict`, `EmployerType` (`PUBLIC`, `NONPUBLIC`, `PUBLICPRE`, `NONPUBLICPRE`), `CriticalNeedDistrict` (bit), `SchoolAddress`, `SchoolPhone`, `PositionHeld`, `StartDate`, `EndDate` (empty while teaching), `PercentOfSchoolYear` (tinyint: **0, 25, 50, 75 or 100**, as the form's boxes; ✅ added 2026-11-20 from the sample form), `FmlaLeaveUsed` (bit), `FmlaLeaveFrom` and `FmlaLeaveTo` (dates, when leave was used; what it does to the credit is Q-161), `VerifiedDate` (the day the Employment Verification form was received and accepted; **only verified periods earn credit**), `MonthsCredited` (decimal(5,2), set at verification; proposed: the months from `StartDate` to `EndDate` × `PercentOfSchoolYear`, Q-155c), `Notes`. A period can be **corrected** only before verification; a verification can be **reversed** (its forgiveness reversed with it, as R-73 allows).
+
+### Posting
+- **Forgiveness payment**: a payment code `FORGIVE` (application method principal only, **no cash**, does not move the due date), reason `SERVICE`, amount **= the award × months credited by this period ÷ months required** (proposed, Q-155a; rounded to the cent, the last period takes the remainder so the total is exact). Appears in the journal and in the **non-cash** side of the cash / non-cash report; the end-of-day check covers it (R-73).
+- **Conversion** is a **status change**, not a money movement when the loan was loaded at the award (Q-153a). If instead the loan is created at conversion, the load carries the awards and the service already credited.
+- **Refund** (R-103): a `REFUND` journal type (cash **out**) and a `LoanRefund` row (`LoanRefundId`, `LoanId`, `Amount` decimal(19,2), `DueDate`, `PaidDate`, `Reference`, `Reason`). Pegasus **works out and records what is owed back**; **paying it** (a check, ACH, or a file for the agency's accounts payable) is Q-156. Refunds are never deleted, only voided with a reason.
+
+### Letters and the update (R-105, R-106)
+- An **EPP update** is a row in a new `EppStatusUpdate` (`LoanId`, `Status`, `ReportedDate`, `Source`, `ReportedBy`, `LetterGeneratedLetterId`), **append-only**. Saving one sets `EppStatus` and, in the same save, queues the program's matching letter for the nightly letter run (the repayment-disclosure mechanism, 6f), so a letter goes out **once per update** and a **correction** is a new update (Q-158d).
+- The letters use the **GeneratedLetter** table and PDF filler (docs: CorrespondenceTemplate). New merge fields: grace months, grace end date, amount converted, service credited, service still owed, the loan's term and payment (after the terms are made).
+- The **repayment disclosure** (R-37) is **not sent when the loan loads** for a program with a service duty. Whether it is sent when repayment starts is Q-159.
+
+### Pages and permissions (proposed)
+- **Loan Programs**: a **Service obligation** section (the table, the grace months, the three templates).
+- **Loans**: a **Service** tab: the duty, the years credited, the employment periods and their verification, the EPP updates, the stop button and the refund due. Buttons: **Record EPP status**, **Add employment**, **Verify employment**, **Convert to loan**, **Stop loan for service**, **Record refund paid**.
+- **Service Obligations** report (R-104), with PDF and CSV like the other reports (docs/09).
+- Field permissions in the catalog: Loan Service Obligation (all fields), Service Employment (Verified Date apart, so the person who enters a job isn't always the one who verifies), Loan Refund. **Verify**, **Convert**, **Stop** and **Refund** each get their own permission.
+- Timeline events: `EPP_REPORTED`, `SERVICE_VERIFIED`, `SERVICE_CONVERTED`, `SERVICE_STOPPED`, `SERVICE_MET`, `REFUND_DUE`, `REFUND_PAID`, and `FORGIVEN` (already in the list).
+
+### Worked example (proposed formula, to confirm)
+Awards of **$10,000 for each of 2 years** = **$20,000**; 2 years of funding = **4 years of service owed**. The student completes the EPP, teaches **1 year** (not critical-needs), then stops teaching. Credit = 1 ÷ 4 = 25% = **$5,000 forgiven** by the one verified period. The loan converts at **$15,000, 0%, 120 payments of $125.00**, repayment beginning after the 12-month grace. If the student teaches **in a critical-needs district**, the duty is **3 years**, so the same year is worth 1 ÷ 3 = $6,666.67 forgiven and $13,333.33 owed.
+
 ## Relationship summary
 
 ```

@@ -77,6 +77,12 @@ The top bar shows the signed-in user.
   works with the sound off too. Recorded by `tools/UiCheck` with sample data only (README, "Walk-through videos"),
   so a changed page is re-recorded instead of re-filmed. Videos aren't in the PDFs and are hidden when printing.
 
+## Service obligation (teaching fellowship) ⚠ (R-100 – R-108, proposed 2026-11-20, nothing built)
+- **Loan Programs**: a *Service obligation* section: the funding-years table (1→3, 2→4, 3→5), the critical-needs years, the grace months (12 and 6) and the three templates (Completed letter, Not completed letter, Employment Verification form).
+- **Loans › Service tab**: the years owed and credited, the employment periods (add, verify), the EPP updates, **Record EPP status**, **Convert to loan**, **Stop loan for service** and **Record refund paid**.
+- **Reports › Service Obligations**: who is owed a verification, who is near a deadline, who has converted (PDF and CSV).
+- Every new page, tab and form state passes `tools/UiCheck a11y` before it counts as done (R-99).
+
 ## Look and feel
 
 Plain internal business app: readable, keyboard friendly, works with screen readers (WCAG 2.1 AA).
