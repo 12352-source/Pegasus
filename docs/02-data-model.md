@@ -678,7 +678,7 @@ written once those features exist (the rate schedule job, forgiveness R-72). `FE
 
 ### LoanFee: fees other than late fees (R-86 – R-88, answered 2026-11-19, Q-137 – Q-139)
 
-✅ **Built 2026-11-19** in two steps: step 1 (fee table, balances, program settings, charging a skip tracing fee, waivers) and step 2 (the payment order, the payment columns, the reversal reason and the returned payment fee, payoff and the end-of-day check). Built 2026-11-20: undoing a fee waiver. Not built yet: the ACH return file (Phase 7b) and the fee balances in the bill, the disclosure and the payment term plan (they still count only principal, interest and late fees).
+✅ **Built 2026-11-19** in two steps: step 1 (fee table, balances, program settings, charging a skip tracing fee, waivers) and step 2 (the payment order, the payment columns, the reversal reason and the returned payment fee, payoff and the end-of-day check). Built 2026-11-20: undoing a fee waiver, and the fee balances in the bill, the disclosure and the payment term plan (the bill's "late fees" figure is every fee owed; late notices have a separate `OtherFeesAmount`). Not built yet: the ACH return file (Phase 7b) and a returned payment reversal reason for group payments.
 
 Beyond the late fee (R-12, per missed installment, LoanLateFee), lenders charge two more fees: a **returned payment
 fee** (a bounced check, or an ACH debit the bank returned) and a **skip tracing fee**, charged for the work of finding
@@ -1088,7 +1088,7 @@ doesn't have are left blank.
 | `Bill.Summary.LastPaymentDate` | `LastPaymentDate` (blank if none) |
 | `Bill.Summary.PrincipalPaid`, `.InterestPaid`, `.FeesPaid`, `.PaymentsReceived` | The payment summary since the previous bill |
 | `Bill.Summary.BillType` | `AUTOMATIC DEBIT` or `PAPER BILL` |
-| `Bill.Summary.AmountPastDue`, `.CurrentDue`, `.LateFees` | The bill's totals |
+| `Bill.Summary.AmountPastDue`, `.CurrentDue`, `.LateFees` | The bill's totals. **`.LateFees` is every fee the loan owes** (late fees plus returned payment and skip tracing fees, ✅ 2026-11-20), so the total due adds up and existing templates stay correct; the label printed beside it can say "Fees" |
 | `Bill.Summary.PrincipalInterestDue` | `AmountPastDue + CurrentDue` |
 | `Bill.Summary.TotalAmountDue` | `TotalDue` |
 | `Bill.Loans.Loan1` … `Loan8` `.LoanNumber` | The loan number (*LN NBR*) |
@@ -1449,7 +1449,7 @@ rule of Q-86 above. `CALL` steps create their action row as `PENDING` and wait f
 
 **Late-letter and email merge fields.** The names in the list under CorrespondenceTemplate. A late-letter PDF uploaded with a field
 name not on that list is refused; an email template with an unknown `{name}` is refused. Each must include `AccountNumber`,
-`LoanNumber` and `RoleCode`. `LateFeeAmount` is the late fees the loan still owes (assessed less paid); `ScheduledPayment` is the
+`LoanNumber` and `RoleCode`. `LateFeeAmount` is the late fees the loan still owes (assessed less paid and waived), `OtherFeesAmount` the returned payment and skip tracing fees it owes (✅ 2026-11-20); `ScheduledPayment` is the
 payment for the next due date; `BorrowerCallCenterPhone` is the lender's.
 
 ### Call queue ✅ (decided 2026-11-18, Q-87, Q-150; built the same day)
@@ -1815,7 +1815,7 @@ Rules:
 **Merge field names** (the same names are used in email `{braces}` and as PDF field names):
 `AccountNumber`, `LoanNumber`, `RoleCode`, `SourceAccountNumber` (blank if the agency didn't send one), `FirstName`, `MiddleInitial`, `LastName`, `AddressLine1`–`3`,
 `City`, `StateProvince`, `PostalCode`, `Country`, `LenderName`, `BorrowerCallCenterPhone`,
-`NextPaymentDueDate`, `ScheduledPayment`, `AmountPastDue`, `DaysPastDue`, `LateFeeAmount`,
+`NextPaymentDueDate`, `ScheduledPayment`, `AmountPastDue`, `DaysPastDue`, `LateFeeAmount`, `OtherFeesAmount`,
 `PrincipalBalance`, `InterestAccrued`, `TodayDate`. The list can grow. Adding a name is a small code change.
 
 ## GeneratedLetter

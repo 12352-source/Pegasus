@@ -90,7 +90,7 @@ information page; `.Coupon` is the payment coupon.
 | Summary | `Bill.Summary.LastPaymentDate` | Latest payment date since the last bill (blank if none) |
 | Summary | `Bill.Summary.PrincipalPaid`, `.InterestPaid`, `.FeesPaid`, `.PaymentsReceived` | Payments since the last bill |
 | Summary | `Bill.Summary.BillType` | AUTOMATIC DEBIT or PAPER BILL |
-| Summary | `Bill.Summary.AmountPastDue`, `.CurrentDue`, `.LateFees` | The bill's totals |
+| Summary | `Bill.Summary.AmountPastDue`, `.CurrentDue`, `.LateFees` | The bill's totals. `.LateFees` is **every fee owed**: late fees plus returned payment and skip tracing fees |
 | Summary | `Bill.Summary.PrincipalInterestDue` | Past due + current due |
 | Summary | `Bill.Summary.TotalAmountDue` ✔ | Total due |
 | Loan rows | `Bill.Loans.Loan1.LoanNumber` ✔ … `Bill.Loans.Loan8.LoanNumber` | Loan number |
@@ -172,6 +172,6 @@ returned mail, gets no letter, and the reason is recorded. The letters are writt
 
 **Late letter field names:** AccountNumber, LoanNumber, RoleCode, SourceAccountNumber, FirstName, MiddleInitial, LastName,
 AddressLine1, AddressLine2, AddressLine3, City, StateProvince, PostalCode, Country, LenderName, BorrowerCallCenterPhone,
-NextPaymentDueDate, ScheduledPayment, AmountPastDue, DaysPastDue, LateFeeAmount, PrincipalBalance, InterestAccrued, TodayDate.
+NextPaymentDueDate, ScheduledPayment, AmountPastDue, DaysPastDue, LateFeeAmount, OtherFeesAmount, PrincipalBalance, InterestAccrued, TodayDate.
 
 Late emails are written on the **Email Templates** page, not here.

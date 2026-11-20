@@ -232,7 +232,7 @@ public class BillingService(
             var schedule = schedules[loan.LoanId];
             var active = loan.LoanStatus == LoanStatuses.Active;
             var figures = active
-                ? BillRules.FiguresFor(schedule, dueDate, loan.NextPaymentDueDate.Value, loan.PartialPaymentAmount, loan.LateFeeAssessed - loan.LateFeePaid - loan.LateFeeWaived)
+                ? BillRules.FiguresFor(schedule, dueDate, loan.NextPaymentDueDate.Value, loan.PartialPaymentAmount, loan.AllFeesOwed)
                 : new BillRules.LoanFigures(0m, 0m, 0m, 0m);
             var paid = payments.Where(p => p.LoanId == loan.LoanId).ToList();
             bill.Loans.Add(new BillingStatementLoan
@@ -241,8 +241,8 @@ public class BillingService(
                 AmountPastDue = figures.PastDue, CurrentDue = figures.Current, LateFeesDue = figures.LateFees, TotalDue = figures.Total,
                 InterestRate = loan.CurrentInterestRate, PrincipalBalance = loan.PrincipalBalance,
                 InterestAccrued = Math.Max(0m, InterestMath.ToCents(loan.InterestAccrued)), NextPaymentDueDate = loan.NextPaymentDueDate!.Value,
-                PaymentsReceived = paid.Sum(p => p.InterestAmount + p.LateFeeAmount + p.PrincipalAmount),
-                PrincipalPaid = paid.Sum(p => p.PrincipalAmount), InterestPaid = paid.Sum(p => p.InterestAmount), FeesPaid = paid.Sum(p => p.LateFeeAmount),
+                PaymentsReceived = paid.Sum(p => p.InterestAmount + p.LateFeeAmount + p.ReturnedFeeAmount + p.SkipTraceFeeAmount + p.PrincipalAmount),
+                PrincipalPaid = paid.Sum(p => p.PrincipalAmount), InterestPaid = paid.Sum(p => p.InterestAmount), FeesPaid = paid.Sum(p => p.LateFeeAmount + p.ReturnedFeeAmount + p.SkipTraceFeeAmount),
             });
         }
         bill.AmountPastDue = bill.Loans.Sum(l => l.AmountPastDue);

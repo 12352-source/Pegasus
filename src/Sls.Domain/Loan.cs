@@ -34,6 +34,12 @@ public class Loan : AuditableEntity
     public decimal InterestPaid { get; set; }
     [NotAudited] public DateOnly? LastAccrualDate { get; set; }
     public DateOnly? DateLastPaid { get; set; }
+    /// <summary>Late fees owed now (assessed − paid − waived).</summary>
+    public decimal LateFeesOwed => LateFeeAssessed - LateFeePaid - LateFeeWaived;
+    /// <summary>Returned payment and skip tracing fees owed now (each balance is assessed − paid − waived; Q-138). Not stored: worked out from the six columns.</summary>
+    public decimal OtherFeesOwed => ReturnedFeeAssessed - ReturnedFeePaid - ReturnedFeeWaived + SkipTraceFeeAssessed - SkipTraceFeePaid - SkipTraceFeeWaived;
+    /// <summary>Every fee owed now: what a payment pays first, so the bill, the payoff and the term plan count it all.</summary>
+    public decimal AllFeesOwed => LateFeesOwed + OtherFeesOwed;
     public decimal LateFeeAssessed { get; set; }
     public decimal LateFeePaid { get; set; }
     /// <summary>Late fees staff have waived (Q-34, Q-113): the late fee balance is assessed − paid − waived. Changes only through a FEEWAIVE journal row.</summary>

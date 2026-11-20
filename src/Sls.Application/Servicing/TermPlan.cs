@@ -25,7 +25,7 @@ internal sealed class TermPlan
     /// <summary>What the borrower owes now, from the day interest hasn't been charged for yet.</summary>
     public static PayoffCalculator.Start StartFor(Loan loan, DateOnly today) =>
         new(loan.LastAccrualDate?.AddDays(1) ?? loan.InterestStartDate, today, loan.PrincipalBalance, loan.InterestAccrued,
-            loan.LateFeeAssessed - loan.LateFeePaid - loan.LateFeeWaived);
+            loan.AllFeesOwed);
 
     public static TermPlan Build(IEnumerable<PaymentTerm> terms, DateOnly nextDue, PayoffCalculator.Start start, decimal rate) =>
         Build(terms.Select(Step), nextDue, start, rate);

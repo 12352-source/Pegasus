@@ -155,6 +155,22 @@ public class BillingTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task Returned_payment_and_skip_tracing_fees_owed_are_in_the_bills_fees_and_total()
+    {
+        var s = await NewLenderAsync();
+        var loanId = await LoadLoanAsync(s);
+        await fixture.AsUser(System, async db =>
+        {
+            var loan = await db.Loans.SingleAsync(l => l.LoanId == loanId);
+            (loan.ReturnedFeeAssessed, loan.ReturnedFeeWaived, loan.SkipTraceFeeAssessed) = (25m, 5m, 10m); // owes 20 + 10
+            await db.SaveChangesAsync();
+        });
+        await RunAsync(D(10, 11));
+        var bill = Assert.Single(await BillsForAsync(loanId));
+        Assert.Equal((30m, 100m, 130m), (bill.LateFeesDue, bill.CurrentDue, bill.TotalDue));
+    }
+
+    [Fact]
     public async Task A_billing_group_gets_one_bill_and_an_ach_group_shows_the_debit()
     {
         var s = await NewLenderAsync();

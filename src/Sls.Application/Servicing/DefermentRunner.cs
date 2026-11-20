@@ -131,7 +131,7 @@ public class DefermentRunner(IDbContextFactory<SlsDbContext> dbFactory, BillingG
             ["City"] = address?.City, ["StateProvince"] = address?.StateProvince, ["PostalCode"] = address?.PostalCode, ["Country"] = address?.CountryCode,
             ["LenderName"] = lender.LenderName, ["BorrowerCallCenterPhone"] = lender.BorrowerCallCenterPhone,
             ["NextPaymentDueDate"] = BillRules.Date(term.FirstPaymentDueDate), ["ScheduledPayment"] = BillRules.Money(term.ExpectedPaymentAmount),
-            ["AmountPastDue"] = BillRules.Money(0m), ["DaysPastDue"] = "0", ["LateFeeAmount"] = BillRules.Money(0m),
+            ["AmountPastDue"] = BillRules.Money(0m), ["DaysPastDue"] = "0", ["LateFeeAmount"] = BillRules.Money(0m), ["OtherFeesAmount"] = BillRules.Money(0m),
             ["PrincipalBalance"] = BillRules.Money(loan.PrincipalBalance), ["InterestAccrued"] = BillRules.Money(InterestMath.ToCents(loan.InterestAccrued)),
             ["TodayDate"] = BillRules.Date(asOf),
         };

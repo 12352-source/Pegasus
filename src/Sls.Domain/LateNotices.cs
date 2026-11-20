@@ -12,7 +12,7 @@ public static partial class LateNoticeRules
     [
         "AccountNumber", "LoanNumber", "RoleCode", "SourceAccountNumber", "FirstName", "MiddleInitial", "LastName",
         "AddressLine1", "AddressLine2", "AddressLine3", "City", "StateProvince", "PostalCode", "Country", "LenderName", "BorrowerCallCenterPhone",
-        "NextPaymentDueDate", "ScheduledPayment", "AmountPastDue", "DaysPastDue", "LateFeeAmount", "PrincipalBalance", "InterestAccrued", "TodayDate",
+        "NextPaymentDueDate", "ScheduledPayment", "AmountPastDue", "DaysPastDue", "LateFeeAmount", "OtherFeesAmount", "PrincipalBalance", "InterestAccrued", "TodayDate",
     ];
 
     public static readonly IReadOnlySet<string> TemplateFields = new HashSet<string>(Fields, StringComparer.Ordinal);
