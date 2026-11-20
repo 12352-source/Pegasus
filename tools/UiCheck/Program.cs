@@ -222,6 +222,18 @@ switch (args[0])
         Console.WriteLine("fees: a returned payment with its fee, a skip tracing fee, and $5 waived, on loan SMK-A");
         break;
     }
+    case "grouppay": // one payment to the first sample billing group, so the Payments video can show reversing a group payment
+    {
+        await using var sp = Services();
+        await using var scope = sp.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SlsDbContext>();
+        var groupId = await db.BillingGroups.Where(g => g.Loans.Any(l => l.SourceLoanId == "SMK-A")).Select(g => g.BillingGroupId).FirstAsync();
+        if (await db.GroupPayments.AnyAsync(g => g.BillingGroupId == groupId)) { Console.WriteLine("grouppay: already added"); break; }
+        var today = scope.ServiceProvider.GetRequiredService<Sls.Application.Servicing.BusinessClock>().Today;
+        await scope.ServiceProvider.GetRequiredService<Sls.Application.Servicing.BillingGroupService>().PostPaymentAsync(groupId, 60m, today, PaymentSources.Check, null);
+        Console.WriteLine("grouppay: $60.00 posted to billing group " + groupId);
+        break;
+    }
     case "bill":
     {
         await using var sp = Services();

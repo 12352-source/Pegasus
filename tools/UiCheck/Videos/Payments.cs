@@ -57,8 +57,8 @@ static partial class Video
             var why = list.Locator("select[id^='reverse-reason-']");
             if (await why.CountAsync() > 0)
             {
-                await t.Point(why, "...then say why: Returned, when the borrower's payment bounced, Error, when it was posted by mistake, or Other.");
-                await why.First.SelectOptionAsync(new SelectOptionValue { Label = "Returned" });
+                await t.Point(why, "...then say why: Returned (insufficient funds), when the borrower's payment bounced, Posted by mistake, or Other.");
+                await why.First.SelectOptionAsync(new SelectOptionValue { Value = "RETURNED" });
                 await t.Pause(900);
                 var fee = list.Locator("label:has-text('Charge the returned payment fee')");
                 if (await fee.CountAsync() > 0)
@@ -72,11 +72,15 @@ static partial class Video
         if (await piece.CountAsync() > 0)
             await t.Point(piece, "A piece of a group payment can't be reversed on its own. Its Reverse it there link opens the group's payments.");
 
+        var groupAccount = page.Locator("label:has-text('Borrower account') input");
+        await t.Point(groupAccount, "To post one payment to a whole billing group, type the borrower's account number here...");
+        await groupAccount.ClickAsync();
+        await t.Type(groupAccount, "0000000018", replace: true);
         var group = page.Locator("label:has-text('Billing group') input");
-        await t.Point(group, "To post one payment to a whole billing group, type the group number here...");
+        await t.Point(group, "...and the group number, which is 50 or higher...");
         await group.ClickAsync();
-        await t.Type(group, "1", replace: true);
-        await t.Click(page.GetByRole(AriaRole.Button, new() { Name = "Post to billing group" }), "...and click Post to billing group.");
+        await t.Type(group, "51", replace: true);
+        await t.Click(page.GetByRole(AriaRole.Button, new() { Name = "Post to billing group" }), "...then click Post to billing group.");
         await page.Locator("h2:has-text('Billing group')").WaitForAsync();
         await t.Pause(1200);
         await t.Point(page.Locator("table.grid").First, "You see the group's active loans, with each one's scheduled payment and Share.");
@@ -105,7 +109,7 @@ static partial class Video
                 if (await groupWhy.CountAsync() > 0)
                 {
                     await t.Point(groupWhy, "The reason is kept on every loan's piece. With Returned, one returned payment fee can be charged for the whole group payment, on the loan with the biggest piece.");
-                    await groupWhy.First.SelectOptionAsync(new SelectOptionValue { Label = "Returned" });
+                    await groupWhy.First.SelectOptionAsync(new SelectOptionValue { Value = "RETURNED" });
                     await t.Pause(900);
                     var groupFee = groupList.Locator("label:has-text('Charge one returned payment fee')");
                     if (await groupFee.CountAsync() > 0)
