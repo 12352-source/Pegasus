@@ -1,0 +1,300 @@
+@page "/ach-files"
+@inherits MaintenancePage
+@using Microsoft.AspNetCore.Components.Forms
+@using Sls.Application.Ach
+@using Sls.Application.Editing
+@inject AchFileService Files
+@inject IJSRuntime JS
+
+<PageTitle>ACH files · Pegasus</PageTitle>
+
+<div class="page-head"><h1>ACH files</h1><PageHelp Guide="ach-files" /></div>
+
+@if (!Loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!CanViewPage)
+{
+    <p class="notice">You don't have access to ACH files. Ask an administrator if you need it.</p>
+}
+else
+{
+    <p class="hint">
+        Every night Pegasus builds each lender's ACH debit file from the ACH bills and puts it in the folder the transmissions team collects from. The bank's return files come back
+        through another folder, and are loaded automatically. Here you can see both kinds, load a bank file by hand, and download a copy. Bank account numbers are never shown.
+    </p>
+    <Feedback Error="@Error" Message="@Message" Problems="@Problems" />
+
+    <section class="panel">
+        <h2>Files</h2>
+        <div class="form fields">
+            <label><span>Lender</span>
+                <select @bind="_lender">
+                    <option value="">All lenders</option>
+                    @foreach (var l in _lenders)
+                    {
+                        <option value="@l.LenderId">@l.LenderCode: @l.LenderName</option>
+                    }
+                </select>
+            </label>
+            <label><span>Show</span>
+                <select @bind="_direction">
+                    <option value="">Debit files and bank files</option>
+                    <option value="@AchFileDirections.Origination">Debit files built</option>
+                    <option value="@AchFileDirections.Return">Bank files loaded</option>
+                </select>
+            </label>
+            <button type="button" @onclick="SearchAsync">Show files</button>
+        </div>
+        @if (_files.Count == 0)
+        {
+            <p class="hint">No files yet.</p>
+        }
+        else
+        {
+            <div class="table-scroll">
+            <table class="grid">
+                <thead>
+                    <tr>
+                        <th scope="col">Made or loaded</th>
+                        <th scope="col">Lender</th>
+                        <th scope="col">Kind</th>
+                        <th scope="col">File name</th>
+                        <th scope="col">Effective date</th>
+                        <th scope="col" class="num">Entries</th>
+                        <th scope="col" class="num">Debits</th>
+                        <th scope="col">Status</th>
+                        <th scope="col"><span class="visually-hidden">Buttons</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var f in _files)
+                    {
+                        <tr>
+                            <td class="nowrap">@f.CreatedBusinessTime.ToString("yyyy-MM-dd HH:mm")</td>
+                            <td>@f.LenderCode</td>
+                            <td>@(f.Direction == AchFileDirections.Origination ? "Debit file built" : "Bank file loaded")</td>
+                            <td>@f.FileName</td>
+                            <td>@(f.EffectiveEntryDate?.ToString("yyyy-MM-dd"))</td>
+                            <td class="num">@f.EntryCount</td>
+                            <td class="num">@f.TotalDebit.ToString("C")</td>
+                            <td>@StatusText(f)</td>
+                            <td><button type="button" class="small" @onclick="() => ShowAsync(f.AchFileId)" aria-label="@($"Show file {f.FileName}")">Show</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        }
+    </section>
+
+    @if (_detail is { } d)
+    {
+        <section class="panel">
+            <h2>@d.File.FileName</h2>
+            <dl class="facts">
+                <dt>Lender</dt><dd>@d.File.LenderCode</dd>
+                <dt>Kind</dt><dd>@(d.File.Direction == AchFileDirections.Origination ? "Debit file built" : "Bank file loaded")</dd>
+                <dt>Status</dt><dd>@StatusText(d.File)</dd>
+                @if (d.File.EffectiveEntryDate is { } effective)
+                {
+                    <dt>Effective entry date</dt><dd>@effective.ToString("yyyy-MM-dd")</dd>
+                }
+                <dt>Entries</dt><dd>@d.File.EntryCount</dd>
+                <dt>@(d.File.Direction == AchFileDirections.Origination ? "Debits" : "Returned")</dt><dd>@d.File.TotalDebit.ToString("C")</dd>
+            </dl>
+            @if (d.File.Problem is { } problem)
+            {
+                <p class="notice">@problem</p>
+            }
+            @if (d.CanDownload)
+            {
+                <div class="actions">
+                    <button type="button" @onclick="() => DownloadAsync(d.File)">Download a copy</button>
+                    <span class="hint">The file holds bank account numbers. Keep the copy safe and delete it when you are done.</span>
+                </div>
+            }
+
+            @if (d.File.Direction == AchFileDirections.Origination)
+            {
+                <h3>Entries</h3>
+                @if (d.Entries.Count == 0)
+                {
+                    <p class="hint">This file has no entries.</p>
+                }
+                else
+                {
+                <div class="table-scroll">
+                <table class="grid">
+                    <thead>
+                        <tr>
+                            <th scope="col">Debits</th>
+                            <th scope="col">Trace number</th>
+                            <th scope="col">Class</th>
+                            <th scope="col">Code</th>
+                            <th scope="col" class="num">Amount</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Problem</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var e in d.Entries)
+                        {
+                            <tr>
+                                <td>@e.For</td>
+                                <td class="nowrap">@e.TraceNumber</td>
+                                <td>@e.EntryClass</td>
+                                <td>@e.TransactionCode</td>
+                                <td class="num">@e.Amount.ToString("C")</td>
+                                <td>@EntryStatusText(e.Status)</td>
+                                <td>@e.Problem</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                </div>
+                }
+            }
+            else
+            {
+                <p>
+                    @d.Returns returned @(d.Returns == 1 ? "entry" : "entries"): @d.Reversed reversed, @d.Unmatched with no matching debit, @d.ForReview for review.
+                    @d.Notices @(d.Notices == 1 ? "notification" : "notifications") of change.
+                    The ones that need a person are on the <a href="ach-exceptions">ACH exceptions</a> page.
+                </p>
+            }
+        </section>
+    }
+
+    @if (Perms.CanCreate(nameof(AchFile)))
+    {
+        <section class="panel">
+            <h2>Load a bank file by hand</h2>
+            <p class="hint">
+                Files the transmissions team drops in the inbound folder are loaded for you every few minutes. Use this for a file that came another way. A file already loaded is
+                recognised and nothing is applied twice.
+            </p>
+            <div class="form fields">
+                <label><span>Bank file (return or notification of change)</span><InputFile OnChange="PickAsync" /></label>
+                <button type="button" class="primary" disabled="@(_picked is null)" @onclick="LoadAsync_">Load the file</button>
+            </div>
+            @if (_result is { } r)
+            {
+                <h3>What happened to @r.FileName</h3>
+                @if (r.DuplicateFile)
+                {
+                    <p>This file was already loaded. Nothing was applied again.</p>
+                }
+                else if (r.Refused is { } refused)
+                {
+                    <p class="notice">The file was refused and nothing in it was applied: @refused</p>
+                }
+                else
+                {
+                    <p>
+                        @r.Returns returned @(r.Returns == 1 ? "entry" : "entries"): @r.Reversed reversed, @r.Noted noted (the debit had not been posted),
+                        @r.Unmatched with no matching debit, @r.Review for review, @r.Duplicates already applied.
+                        @r.Notices @(r.Notices == 1 ? "notification" : "notifications") of change waiting for review.
+                    </p>
+                }
+                @if (r.Notes.Count > 0)
+                {
+                    <ul>
+                        @foreach (var note in r.Notes)
+                        {
+                            <li>@note</li>
+                        }
+                    </ul>
+                }
+            }
+        </section>
+    }
+}
+
+@code {
+    protected override string PageName => FieldCatalog.AchFilesPage;
+
+    private List<AchLenderChoice> _lenders = [];
+    private List<AchFileRow> _files = [];
+    private AchFileDetail? _detail;
+    private string? _lender, _direction;
+    private string? _pickedName;
+    private byte[]? _picked;
+    private AchLoadResult? _result;
+
+    protected override async Task LoadAsync()
+    {
+        _lenders = await Files.LendersAsync();
+        await SearchAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        ClearFeedback();
+        await Run(async () =>
+            _files = await Files.ListAsync(int.TryParse(_lender, out var id) ? id : null, string.IsNullOrEmpty(_direction) ? null : _direction));
+    }
+
+    private async Task ShowAsync(int fileId)
+    {
+        ClearFeedback();
+        await Run(async () => _detail = await Files.GetAsync(fileId));
+    }
+
+    private static string StatusText(AchFileRow f) => f.Status switch
+    {
+        AchFileStatuses.Built => "Built",
+        AchFileStatuses.Downloaded => "Built, downloaded",
+        AchFileStatuses.Loaded => "Loaded",
+        AchFileStatuses.Rejected => f.Resolved ? "Refused, handled" : "Refused",
+        _ => f.Status,
+    };
+
+    private static string EntryStatusText(string status) => status switch
+    {
+        AchEntryStatuses.Built => "Built",
+        AchEntryStatuses.Posted => "Posted as a payment",
+        AchEntryStatuses.Returned => "Returned by the bank",
+        AchEntryStatuses.Problem => "Problem",
+        _ => status,
+    };
+
+    private async Task DownloadAsync(AchFileRow f)
+    {
+        (string FileName, byte[] Content)? file = null;
+        if (!await Run(async () => file = await Files.DownloadAsync(f.AchFileId))) return;
+        using var stream = new DotNetStreamReference(new MemoryStream(file!.Value.Content));
+        await JS.InvokeVoidAsync("slsDownload", file.Value.FileName, "text/plain", stream);
+        await ShowAsync(f.AchFileId);
+        await SearchAsync();
+    }
+
+    private async Task PickAsync(InputFileChangeEventArgs e)
+    {
+        ClearFeedback();
+        _picked = null;
+        _result = null;
+        if (e.File.Size > AchFileService.MaxFileBytes)
+        {
+            Error = "That file is more than 20 MB. A return file is usually well under 1 MB.";
+            return;
+        }
+        using var stream = new MemoryStream();
+        await e.File.OpenReadStream(AchFileService.MaxFileBytes).CopyToAsync(stream);
+        _picked = stream.ToArray();
+        _pickedName = e.File.Name;
+    }
+
+    private async Task LoadAsync_()
+    {
+        AchLoadResult? result = null;
+        if (await Run(async () => result = await Files.LoadAsync(_pickedName ?? "bank-file.ach", _picked!)))
+        {
+            _result = result;
+            _picked = null;
+            await SearchAsync();
+            Message = result!.Refused is null ? $"{result.FileName} was read." : null;
+        }
+    }
+}

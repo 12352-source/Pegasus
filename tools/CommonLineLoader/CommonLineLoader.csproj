@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Stand-alone demo tool, NOT part of Pegasus or its solution. Reads a NCHELP CommonLine 4 Application Send file and
+       sends the loans to Pegasus through the public Loan Load API (docs/04-loan-load-api.md). It references no Pegasus code,
+       so it behaves exactly like an outside system. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>CommonLineLoader</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Update="routing.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

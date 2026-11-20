@@ -23,13 +23,32 @@ public sealed record AchLoadResult(string FileName, int AchFileId, bool Duplicat
 /// A notification of change never touches a payment: it waits for staff to apply or reject it. Runs as SYSTEM from the pickup job, or as staff on the ACH Files page.
 /// </summary>
 public class AchReturnService(IDbContextFactory<SlsDbContext> dbFactory, ISensitiveDataProtector protector, BusinessClock business, PaymentService payments, BillingGroupService groups,
-    LoanService loans, IFieldPermissionService permissions, ICurrentUser currentUser)
+    LoanService loans, IFieldPermissionService permissions, ICurrentUser currentUser, SaveAllowances allowances)
 {
     public const int MaxReasonLength = 500;
+    /// <summary>What loading a file writes, allowed for the save whoever loads it: the rows are made by the loader, never typed in (the loader's own checks and the permissions of what it reverses still apply).</summary>
+    internal static readonly FieldKey[] LoadKeys =
+    [
+        new(nameof(AchFile), FieldCatalog.CreateField), new(nameof(AchReturn), FieldCatalog.CreateField), new(nameof(AchNotificationOfChange), FieldCatalog.CreateField),
+        new(nameof(AchEntry), nameof(AchEntry.Status)),
+    ];
+
+    private static readonly FieldKey[] ReviewKeys =
+    [
+        new(nameof(AchNotificationOfChange), nameof(AchNotificationOfChange.ReviewedByUserId)), new(nameof(AchNotificationOfChange), nameof(AchNotificationOfChange.ReviewedDate)),
+        new(nameof(AchNotificationOfChange), nameof(AchNotificationOfChange.ReviewNote)),
+    ];
+
 
     // ---- loading a file ----
 
     public async Task<AchLoadResult> LoadAsync(string fileName, byte[] content, CancellationToken ct = default)
+    {
+        using (allowances.Allow(LoadKeys))
+            return await LoadCoreAsync(fileName, content, ct);
+    }
+
+    private async Task<AchLoadResult> LoadCoreAsync(string fileName, byte[] content, CancellationToken ct)
     {
         if (content.Length == 0) throw new ValidationException("The file is empty.");
         var text = Encoding.ASCII.GetString(content);
@@ -144,7 +163,7 @@ public class AchReturnService(IDbContextFactory<SlsDbContext> dbFactory, ISensit
             else if (entry.Status == AchEntryStatuses.Built) record.Problem = "The debit had not been posted, so there was no payment to reverse.";
             else problem = "The debit's posting had a problem earlier, so no payment was reversed.";
         }
-        catch (ValidationException ex)
+        catch (Exception ex) when (ex is ValidationException or FieldPermissionException)
         {
             problem = ex.Message; // e.g. staff already reversed it by hand
         }
@@ -270,7 +289,8 @@ public class AchReturnService(IDbContextFactory<SlsDbContext> dbFactory, ISensit
         var again = await db2.AchNotifications.SingleAsync(n => n.AchNotificationId == notificationId, ct);
         db2.Entry(again).Property(n => n.RowVersion).OriginalValue = rowVersion;
         (again.Status, again.ReviewedByUserId, again.ReviewedDate, again.ReviewNote) = (AchNotificationStatuses.Applied, currentUser.UserId, business.Today, text);
-        await db2.SaveChangesAsync(ct);
+        using (allowances.Allow(ReviewKeys))
+            await db2.SaveChangesAsync(ct);
     }
 
     public async Task RejectNotificationAsync(int notificationId, byte[] rowVersion, string? note, CancellationToken ct = default)
@@ -286,6 +306,7 @@ public class AchReturnService(IDbContextFactory<SlsDbContext> dbFactory, ISensit
         if (notice.Status != AchNotificationStatuses.Pending) throw new ValidationException($"This notification was already {notice.Status.ToLowerInvariant()}.");
         db.Entry(notice).Property(n => n.RowVersion).OriginalValue = rowVersion;
         (notice.Status, notice.ReviewedByUserId, notice.ReviewedDate, notice.ReviewNote) = (AchNotificationStatuses.Rejected, currentUser.UserId, business.Today, text);
-        await db.SaveChangesAsync(ct);
+        using (allowances.Allow(ReviewKeys))
+            await db.SaveChangesAsync(ct);
     }
 }

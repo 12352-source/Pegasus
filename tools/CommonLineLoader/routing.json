@@ -1,0 +1,9 @@
+{
+  "_comment": "Used only when a loan has no @2 PG routing record. First match wins. Codes must exist in Pegasus (Lenders and Loan Programs pages).",
+  "routes": [
+    { "lenderId": "812089", "alternativeProgramTypeCode": "FWD", "lenderCode": "DEMO", "loanTypeCode": "DEMOFIX" },
+    { "lenderId": "812089", "alternativeProgramTypeCode": "FWV", "lenderCode": "DEMO", "loanTypeCode": "DEMOVAR" }
+  ],
+  "defaultLenderCode": null,
+  "defaultLoanTypeCode": null
+}

@@ -185,6 +185,16 @@ static class Accessibility
                     await page.WaitForTimeoutAsync(1000);
                     await Scan($"{label} › after \"{name}\"");
                 }
+
+                // The detail panel under a list ("Show file ...").
+                var showButtons = page.GetByRole(AriaRole.Button, new() { NameRegex = new Regex(@"^Show file ") });
+                if (await showButtons.CountAsync() > 0)
+                {
+                    await Open(path);
+                    await page.GetByRole(AriaRole.Button, new() { NameRegex = new Regex(@"^Show file ") }).First.ClickAsync();
+                    await page.WaitForTimeoutAsync(1200);
+                    await Scan($"{label} › a file's details");
+                }
                 Console.WriteLine($"{(findings.Count == before ? "OK  " : "FAIL")} {label}{(tabs.Count > 0 ? $" ({tabs.Count} tabs)" : "")}");
             }
             catch (Exception ex)

@@ -1,0 +1,165 @@
+@page "/ach-return-rules"
+@inherits MaintenancePage
+@using Sls.Application.Ach
+@inject AchReturnRuleService Rules
+
+<PageTitle>ACH return rules · Pegasus</PageTitle>
+
+<div class="page-head"><h1>ACH return rules</h1><PageHelp Guide="ach-return-rules" /></div>
+
+@if (!Loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!CanViewPage)
+{
+    <p class="notice">You don't have access to any ACH return rule fields. Ask an administrator if you need it.</p>
+}
+else
+{
+    <p class="hint">
+        When the bank returns an ACH debit, it gives a return code such as R01. This table says what Pegasus does for each code. In every case the payment is reversed as
+        Returned and the bank's code is kept. <strong>Retry</strong> leaves the borrower on ACH. <strong>Stop ACH</strong> takes the loan or billing group off ACH and puts the
+        rate discount back. <strong>Review</strong> does that and also lists the return on the ACH Exceptions page. A code that isn't in the table is treated as Review.
+    </p>
+    <Feedback Error="@Error" Message="@Message" Problems="@Problems" />
+    <section class="panel">
+        <div class="table-scroll">
+        <table class="grid">
+            <thead>
+                <tr>
+                    <th scope="col">Code<HelpTip Entity="@nameof(AchReturnRule)" Field="@nameof(AchReturnRule.ReasonCode)" /></th>
+                    <th scope="col">Description<HelpTip Entity="@nameof(AchReturnRule)" Field="@nameof(AchReturnRule.Description)" /></th>
+                    <th scope="col">What happens<HelpTip Entity="@nameof(AchReturnRule)" Field="@nameof(AchReturnRule.Action)" /></th>
+                    <th scope="col">Retries<HelpTip Entity="@nameof(AchReturnRule)" Field="@nameof(AchReturnRule.MaxRetries)" /></th>
+                    <th scope="col">Charge returned fee<HelpTip Entity="@nameof(AchReturnRule)" Field="@nameof(AchReturnRule.ChargeReturnedFee)" /></th>
+                    <th scope="col">Active<HelpTip Entity="@nameof(AchReturnRule)" Field="@nameof(AchReturnRule.IsActive)" /></th>
+                    <th scope="col"><span class="visually-hidden">Buttons</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in _rows)
+                {
+                    var isNew = ReferenceEquals(r, _new);
+                    var a = new EditAccess(Perms, nameof(AchReturnRule), isNew);
+                    var label = isNew ? "new rule" : $"rule {r.ReasonCode}";
+                    <tr>
+                        <td>
+                            @if (isNew)
+                            {
+                                <input @bind="r.ReasonCode" maxlength="3" class="short" aria-label="Return code, like R01" />
+                            }
+                            else
+                            {
+                                <strong>@r.ReasonCode</strong>
+                            }
+                        </td>
+                        <td>
+                            @if (a.Visible(nameof(AchReturnRule.Description)))
+                            {
+                                <input @bind="r.Description" maxlength="100" aria-label="@($"Description of {label}")" readonly="@(!a.Editable(nameof(AchReturnRule.Description)))" />
+                            }
+                        </td>
+                        <td>
+                            @if (a.Visible(nameof(AchReturnRule.Action)))
+                            {
+                                <select @bind="r.Action" aria-label="@($"What happens for {label}")" disabled="@(!a.Editable(nameof(AchReturnRule.Action)))">
+                                    @foreach (var action in AchReturnActions.All)
+                                    {
+                                        <option value="@action">@AchReturnRuleService.ActionText(action)</option>
+                                    }
+                                </select>
+                            }
+                        </td>
+                        <td>
+                            @if (a.Visible(nameof(AchReturnRule.MaxRetries)) && r.Action == AchReturnActions.Retry)
+                            {
+                                <input type="number" min="1" max="9" @bind="r.MaxRetries" class="short" aria-label="@($"Retries for {label}")" readonly="@(!a.Editable(nameof(AchReturnRule.MaxRetries)))" />
+                            }
+                        </td>
+                        <td>
+                            @if (a.Visible(nameof(AchReturnRule.ChargeReturnedFee)))
+                            {
+                                <input type="checkbox" @bind="r.ChargeReturnedFee" aria-label="@($"Charge the returned payment fee for {label}")" disabled="@(!a.Editable(nameof(AchReturnRule.ChargeReturnedFee)))" />
+                            }
+                        </td>
+                        <td>
+                            @if (a.Visible(nameof(AchReturnRule.IsActive)))
+                            {
+                                <input type="checkbox" @bind="r.IsActive" aria-label="@($"Active: {label}")" disabled="@(!a.Editable(nameof(AchReturnRule.IsActive)))" />
+                            }
+                        </td>
+                        <td class="nowrap">
+                            @if (a.CanSave)
+                            {
+                                <button type="button" class="small" @onclick="() => SaveAsync(r, isNew)">@(isNew ? "Add" : "Save")</button>
+                            }
+                            @if (isNew)
+                            {
+                                <button type="button" class="small" @onclick="Cancel">Cancel</button>
+                            }
+                            else if (Perms.CanDelete(nameof(AchReturnRule)))
+                            {
+                                <button type="button" class="small" @onclick="() => DeleteAsync(r)">Delete</button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+        @if (_rows.Count == 0)
+        {
+            <p class="hint">No rules yet: every return is treated as a review.</p>
+        }
+        @if (_new is null && Perms.CanCreate(nameof(AchReturnRule)))
+        {
+            <button type="button" @onclick="Add">Add a return rule</button>
+        }
+    </section>
+}
+
+@code {
+    protected override string PageName => FieldCatalog.AchReturnRulesPage;
+
+    private List<AchReturnRule> _rows = [];
+    private AchReturnRule? _new;
+
+    protected override async Task LoadAsync()
+    {
+        _rows = await Rules.ListAsync();
+        _new = null;
+    }
+
+    private void Add()
+    {
+        ClearFeedback();
+        _new = new AchReturnRule { Action = AchReturnActions.Review };
+        _rows.Insert(0, _new);
+    }
+
+    private void Cancel()
+    {
+        ClearFeedback();
+        if (_new is not null) _rows.Remove(_new);
+        _new = null;
+    }
+
+    private async Task SaveAsync(AchReturnRule r, bool isNew)
+    {
+        if (await Run(() => Rules.SaveAsync(r, isNew)))
+        {
+            await LoadAsync();
+            Message = $"Return rule {r.ReasonCode} saved.";
+        }
+    }
+
+    private async Task DeleteAsync(AchReturnRule r)
+    {
+        if (await Run(() => Rules.DeleteAsync(r.ReasonCode, r.RowVersion)))
+        {
+            await LoadAsync();
+            Message = $"Return rule {r.ReasonCode} deleted. Returns with that code are now treated as a review.";
+        }
+    }
+}

@@ -77,12 +77,11 @@ The top bar shows the signed-in user.
   works with the sound off too. Recorded by `tools/UiCheck` with sample data only (README, "Walk-through videos"),
   so a changed page is re-recorded instead of re-filmed. Videos aren't in the PDFs and are hidden when printing.
 
-## ACH files, returns and notifications of change ⚠ (R-109 – R-116, proposed 2026-11-20, nothing built)
-- **ACH Files**: per lender, the debit files built (download, with a note that the file holds bank data) and a button to **load a return file by hand** (files normally arrive in the watched folder and a job loads them); each file's entries, returns and problems.
-- **ACH Exceptions**: returns and notices that couldn't be matched, refused files, returns needing review, and **notifications of change waiting for review**, oldest first.
-- **ACH Return Rules** (administrators): what happens after each return code: retry, take off ACH, review, and whether the returned payment fee is charged.
-- **Loans › ACH tab**: the loan's entries and returns (last 4 of the account only).
-- Every new page, tab and form state passes `tools/UiCheck a11y` before it counts as done (R-99).
+## ACH files, returns and notifications of change ✅ (R-109 – R-116, built 2026-11-20)
+- **ACH Files** (menu: Billing): per lender, the debit files built and the bank files loaded, newest 100, each with its details (a debit file's entries by loan or billing group and trace number, never a bank number; a bank file's counts of reversed, unmatched and review returns). **Download a copy** of a debit file needs **Ach File › Content** (and marks it downloaded). **Load a bank file by hand** needs **Ach File › Add new records** and the reversal permissions.
+- **ACH Exceptions** (menu: Billing): everything that needs a person, **oldest first**, each with its age in days: returns to look at (no matching debit, a different amount, a review code), **notifications of change** (apply or reject), debits that couldn't be posted, and files with a problem (a refused bank file, a debit file that couldn't be written to the outbound folder). Each is marked handled with a note (**Resolved Date**), and leaves the list.
+- **ACH Return Rules** (menu: Controls): what happens after each return code (retry, stop ACH, review, none), whether the returned payment fee is charged, and the retries. A code is fixed once added.
+- Each has a how-to guide (`ach-files`, `ach-exceptions`, `ach-return-rules`). Every page, tab and form state passes `tools/UiCheck a11y` (R-99); the scan has an `ach` step that adds sample files, returns and notices to its throwaway database.
 
 ## Service obligation (teaching fellowship) ⚠ (R-100 – R-108, proposed 2026-11-20, nothing built)
 - **Loan Programs**: a *Service obligation* section: the funding-years table (1→3, 2→4, 3→5), the critical-needs years, the grace months (12 and 6) and the three templates (Completed letter, Not completed letter, Employment Verification form).

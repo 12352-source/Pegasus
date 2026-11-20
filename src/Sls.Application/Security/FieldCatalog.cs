@@ -80,7 +80,7 @@ public static partial class FieldCatalog
         (typeof(LoanFee), "Delinquency Actions", Kind.AppendOnly), // Q-137 – Q-139: charging a skip tracing fee needs Add new records; waiving needs Waived Amount = U
         (typeof(LoanFeeWaiver), "Delinquency Actions", Kind.AppendOnly), // undoing a returned payment or skip tracing fee waiver needs Is Reversed = U
         // R-109 - R-116: built and loaded by the ACH jobs; staff can view them. The page and its permissions come with the ACH pages.
-        (typeof(AchFile), AchFilesPage, Kind.SystemMaintained),
+        (typeof(AchFile), AchFilesPage, Kind.AppendOnly), // Add new records = loading a bank file by hand; Content = downloading a file; the jobs write the rest
         (typeof(AchEntry), AchFilesPage, Kind.SystemMaintained),
         (typeof(AchReturn), AchExceptionsPage, Kind.SystemMaintained),
         (typeof(AchNotificationOfChange), AchExceptionsPage, Kind.SystemMaintained), // staff apply or reject one: Status = U (R-114)
@@ -110,6 +110,9 @@ public static partial class FieldCatalog
         new(nameof(LoanLateFeeWaiver), nameof(LoanLateFeeWaiver.IsReversed)),     // undoing a late fee waiver (Q-34, Q-151)
         new(nameof(LoanFeeWaiver), nameof(LoanFeeWaiver.IsReversed)),               // undoing a returned payment or skip tracing fee waiver
         new(nameof(AchNotificationOfChange), nameof(AchNotificationOfChange.Status)),  // applying or rejecting a bank's notification of change (R-114)
+        new(nameof(AchReturn), nameof(AchReturn.ResolvedDate)),                       // staff mark an exception handled (R-115)
+        new(nameof(AchEntry), nameof(AchEntry.ResolvedDate)),
+        new(nameof(AchFile), nameof(AchFile.ResolvedDate)),
         new(nameof(LoanFee), nameof(LoanFee.WaivedAmount)),                       // waiving a returned payment or skip tracing fee (Q-137, Q-139)
         new(nameof(LoanScraBenefit), nameof(LoanScraBenefit.EndDate)),            // ending an SCRA benefit (Q-152)
         new(nameof(LoanScraBenefit), nameof(LoanScraBenefit.IsCancelled)),        // cancelling one entered by mistake

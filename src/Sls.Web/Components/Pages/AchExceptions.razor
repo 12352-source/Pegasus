@@ -1,0 +1,273 @@
+@page "/ach-exceptions"
+@inherits MaintenancePage
+@using Sls.Application.Ach
+@using Sls.Application.Editing
+@inject AchExceptionService Exceptions
+@inject AchReturnService NoticeData
+
+<PageTitle>ACH exceptions · Pegasus</PageTitle>
+
+<div class="page-head"><h1>ACH exceptions</h1><PageHelp Guide="ach-exceptions" /></div>
+
+@if (!Loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!CanViewPage)
+{
+    <p class="notice">You don't have access to ACH exceptions. Ask an administrator if you need it.</p>
+}
+else if (_data is null)
+{
+    <p class="hint">Loading…</p>
+}
+else
+{
+    <p class="hint">
+        Everything from the ACH jobs that needs a person, oldest first. Each item leaves this list when it is handled: type what was done and click the button. Nothing here is
+        a surprise payment or a lost one: a returned payment is already reversed, and a new debit is never made for you.
+    </p>
+    <Feedback Error="@Error" Message="@Message" Problems="@Problems" />
+    @if (_data.Total == 0)
+    {
+        <p class="notice">There is nothing that needs a person.</p>
+    }
+
+    @if (_data.Returns.Count > 0)
+    {
+        <section class="panel">
+            <h2>Returns to look at (@_data.Returns.Count)</h2>
+            <p class="hint">The bank returned these debits and the return rule says a person must look, or Pegasus couldn't match or reverse them.</p>
+            <div class="table-scroll">
+            <table class="grid">
+                <thead>
+                    <tr>
+                        <th scope="col" class="num">Days</th>
+                        <th scope="col">Lender</th>
+                        <th scope="col">Code</th>
+                        <th scope="col">Debit</th>
+                        <th scope="col" class="num">Amount</th>
+                        <th scope="col">Why it is here</th>
+                        <th scope="col">Handled</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in _data.Returns)
+                    {
+                        <tr>
+                            <td class="num">@r.AgeDays</td>
+                            <td>@r.LenderCode</td>
+                            <td>@r.ReasonCode: @r.ReasonText</td>
+                            <td>@r.For<br /><span class="hint">trace @r.OriginalTraceNumber</span></td>
+                            <td class="num">@r.Amount.ToString("C")</td>
+                            <td>@(r.Problem ?? WhyReturn(r))</td>
+                            <td>
+                                @if (_data.CanResolve)
+                                {
+                                    var entry = EntryFor("r" + r.AchReturnId);
+                                    <div class="row-actions">
+                                        <input @bind="entry.Note" maxlength="@AchExceptionService.MaxNoteLength" placeholder="What was done" aria-label="@($"What was done about return {r.ReasonCode} of trace {r.OriginalTraceNumber}")" />
+                                        <button type="button" class="small" @onclick="() => ResolveReturnAsync(r, entry)">Mark handled</button>
+                                    </div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        </section>
+    }
+
+    @if (_data.Notices.Count > 0)
+    {
+        <section class="panel">
+            <h2>Notifications of change (@_data.Notices.Count)</h2>
+            <p class="hint">
+                The bank went through with these debits, and says the borrower's bank details should change for the next ones. Nothing changes until you apply one. Pegasus can apply a
+                corrected account number, routing number, both, or checking or savings. For any other change, update the details by hand and reject the notification with a note.
+            </p>
+            <div class="table-scroll">
+            <table class="grid">
+                <thead>
+                    <tr>
+                        <th scope="col" class="num">Days</th>
+                        <th scope="col">Lender</th>
+                        <th scope="col">Change</th>
+                        <th scope="col">Debit</th>
+                        <th scope="col">Decision</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var n in _data.Notices)
+                    {
+                        <tr>
+                            <td class="num">@n.AgeDays</td>
+                            <td>@n.LenderCode</td>
+                            <td>@n.ChangeCode: @n.ChangeText</td>
+                            <td>@n.For<br /><span class="hint">trace @n.OriginalTraceNumber</span></td>
+                            <td>
+                                @if (_data.CanReviewNotices)
+                                {
+                                    var entry = EntryFor("n" + n.AchNotificationId);
+                                    <div class="row-actions">
+                                        <input @bind="entry.Note" maxlength="@AchReturnService.MaxReasonLength" placeholder="Note" aria-label="@($"Note for change {n.ChangeCode} of trace {n.OriginalTraceNumber}")" />
+                                        @if (n.CanApply)
+                                        {
+                                            <button type="button" class="small primary" @onclick="() => ApplyAsync(n, entry)">Apply</button>
+                                        }
+                                        <button type="button" class="small" @onclick="() => RejectAsync(n, entry)">Reject</button>
+                                    </div>
+                                    @if (!n.CanApply)
+                                    {
+                                        <p class="hint">Pegasus doesn't apply this code. Update the details by hand, then reject this with a note.</p>
+                                    }
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        </section>
+    }
+
+    @if (_data.Entries.Count > 0)
+    {
+        <section class="panel">
+            <h2>Debits that couldn't be posted (@_data.Entries.Count)</h2>
+            <p class="hint">The bank was sent these debits, but Pegasus couldn't post them as payments, for example because the loan was paid another way first.</p>
+            <div class="table-scroll">
+            <table class="grid">
+                <thead>
+                    <tr>
+                        <th scope="col" class="num">Days</th>
+                        <th scope="col">Lender</th>
+                        <th scope="col">Debit</th>
+                        <th scope="col" class="num">Amount</th>
+                        <th scope="col">Effective</th>
+                        <th scope="col">Problem</th>
+                        <th scope="col">Handled</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var e in _data.Entries)
+                    {
+                        <tr>
+                            <td class="num">@e.AgeDays</td>
+                            <td>@e.LenderCode</td>
+                            <td>@e.For<br /><span class="hint">trace @e.TraceNumber</span></td>
+                            <td class="num">@e.Amount.ToString("C")</td>
+                            <td>@(e.EffectiveDate?.ToString("yyyy-MM-dd"))</td>
+                            <td>@e.Problem</td>
+                            <td>
+                                @if (_data.CanResolve)
+                                {
+                                    var entry = EntryFor("e" + e.AchEntryId);
+                                    <div class="row-actions">
+                                        <input @bind="entry.Note" maxlength="@AchExceptionService.MaxNoteLength" placeholder="What was done" aria-label="@($"What was done about the debit with trace {e.TraceNumber}")" />
+                                        <button type="button" class="small" @onclick="() => ResolveEntryAsync(e, entry)">Mark handled</button>
+                                    </div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        </section>
+    }
+
+    @if (_data.Files.Count > 0)
+    {
+        <section class="panel">
+            <h2>Files with a problem (@_data.Files.Count)</h2>
+            <p class="hint">A bank file that was refused whole (nothing in it was applied), or a debit file that was built but couldn't be written to the outbound folder.</p>
+            <div class="table-scroll">
+            <table class="grid">
+                <thead>
+                    <tr>
+                        <th scope="col" class="num">Days</th>
+                        <th scope="col">Lender</th>
+                        <th scope="col">Kind</th>
+                        <th scope="col">File</th>
+                        <th scope="col">Problem</th>
+                        <th scope="col">Handled</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var f in _data.Files)
+                    {
+                        <tr>
+                            <td class="num">@f.AgeDays</td>
+                            <td>@f.LenderCode</td>
+                            <td>@(f.Direction == AchFileDirections.Origination ? "Debit file built" : "Bank file refused")</td>
+                            <td>@f.FileName</td>
+                            <td>@f.Problem</td>
+                            <td>
+                                @if (_data.CanResolve)
+                                {
+                                    var entry = EntryFor("f" + f.AchFileId);
+                                    <div class="row-actions">
+                                        <input @bind="entry.Note" maxlength="@AchExceptionService.MaxNoteLength" placeholder="What was done" aria-label="@($"What was done about file {f.FileName}")" />
+                                        <button type="button" class="small" @onclick="() => ResolveFileAsync(f, entry)">Mark handled</button>
+                                    </div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        </section>
+    }
+}
+
+@code {
+    private sealed class Entry
+    {
+        public string? Note { get; set; }
+    }
+
+    protected override string PageName => FieldCatalog.AchExceptionsPage;
+
+    private AchExceptionList? _data;
+    private readonly Dictionary<string, Entry> _entries = [];
+
+    protected override async Task LoadAsync() => _data = await Exceptions.ListAsync();
+
+    private Entry EntryFor(string key)
+    {
+        if (!_entries.TryGetValue(key, out var entry)) _entries[key] = entry = new Entry();
+        return entry;
+    }
+
+    private static string WhyReturn(AchReturnException r) => r.Disposition == AchReturnDispositions.Unmatched
+        ? "No debit Pegasus built has this trace number."
+        : r.Action == AchReturnActions.Review ? "The return rule for this code says a person looks at it. The payment was reversed and the borrower taken off ACH." : "Needs a person.";
+
+    private async Task Done(Func<Task> action, string message, string key)
+    {
+        if (await Run(action))
+        {
+            _entries.Remove(key);
+            await LoadAsync();
+            Message = message;
+        }
+    }
+
+    private Task ResolveReturnAsync(AchReturnException r, Entry entry) =>
+        Done(() => Exceptions.ResolveReturnAsync(r.AchReturnId, r.RowVersion, entry.Note), $"The {r.ReasonCode} return of trace {r.OriginalTraceNumber} is marked handled.", "r" + r.AchReturnId);
+
+    private Task ResolveEntryAsync(AchEntryException e, Entry entry) =>
+        Done(() => Exceptions.ResolveEntryAsync(e.AchEntryId, e.RowVersion, entry.Note), $"The debit with trace {e.TraceNumber} is marked handled.", "e" + e.AchEntryId);
+
+    private Task ResolveFileAsync(AchFileException f, Entry entry) =>
+        Done(() => Exceptions.ResolveFileAsync(f.AchFileId, f.RowVersion, entry.Note), $"{f.FileName} is marked handled.", "f" + f.AchFileId);
+
+    private Task ApplyAsync(AchNoticeRow n, Entry entry) =>
+        Done(() => NoticeData.ApplyNotificationAsync(n.AchNotificationId, n.RowVersion, entry.Note), $"Change {n.ChangeCode} was applied. The bank details were updated.", "n" + n.AchNotificationId);
+
+    private Task RejectAsync(AchNoticeRow n, Entry entry) =>
+        Done(() => NoticeData.RejectNotificationAsync(n.AchNotificationId, n.RowVersion, entry.Note), $"Change {n.ChangeCode} was rejected.", "n" + n.AchNotificationId);
+}

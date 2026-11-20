@@ -20,6 +20,7 @@ public class AchFileConfiguration : IEntityTypeConfiguration<AchFile>
         b.Property(f => f.Status).Code(12);
         b.CheckIn(nameof(AchFile.Status), AchFileStatuses.All);
         b.Property(f => f.Problem).HasMaxLength(500);
+        b.Property(f => f.ResolutionNote).HasMaxLength(500);
         b.HasIndex(f => new { f.LenderId, f.Direction, f.ContentHash }).IsUnique(); // the same bytes are never built or loaded twice
         b.HasIndex(f => new { f.LenderId, f.EffectiveEntryDate });
     }
@@ -48,6 +49,7 @@ public class AchEntryConfiguration : IEntityTypeConfiguration<AchEntry>
         b.Property(e => e.Status).Code(10);
         b.CheckIn(nameof(AchEntry.Status), AchEntryStatuses.All);
         b.Property(e => e.Problem).HasMaxLength(300);
+        b.Property(e => e.ResolutionNote).HasMaxLength(500);
         b.HasIndex(e => e.AchFileId);
         b.HasIndex(e => e.BillingStatementId).IsUnique().HasFilter("[BillingStatementId] IS NOT NULL"); // one entry per bill, ever
         b.HasIndex(e => e.LoanId);
@@ -73,6 +75,7 @@ public class AchReturnConfiguration : IEntityTypeConfiguration<AchReturn>
         b.CheckIn(nameof(AchReturn.Disposition), AchReturnDispositions.All);
         b.Property(r => r.ReturnRuleAction).Code(8);
         b.Property(r => r.Problem).HasMaxLength(300);
+        b.Property(r => r.ResolutionNote).HasMaxLength(500);
         b.HasIndex(r => r.AchFileId);
         b.HasIndex(r => r.AchEntryId);
         b.HasIndex(r => r.OriginalTraceNumber);

@@ -59,6 +59,10 @@ public class AchFile : AuditableEntity
     [NotAudited] public byte[] Content { get; set; } = [];
     public string Status { get; set; } = AchFileStatuses.Built;
     public string? Problem { get; set; }
+    /// <summary>Set by staff when a refused file or a failed write has been dealt with (it then leaves the exceptions list).</summary>
+    public DateOnly? ResolvedDate { get; set; }
+    public int? ResolvedByUserId { get; set; }
+    public string? ResolutionNote { get; set; }
 }
 
 /// <summary>
@@ -85,6 +89,9 @@ public class AchEntry : AuditableEntity
     public int? GroupPaymentId { get; set; }
     public string Status { get; set; } = AchEntryStatuses.Built;
     public string? Problem { get; set; }
+    public DateOnly? ResolvedDate { get; set; }
+    public int? ResolvedByUserId { get; set; }
+    public string? ResolutionNote { get; set; }
 }
 
 /// <summary>
@@ -202,6 +209,9 @@ public class AchReturn : AuditableEntity
     public string Disposition { get; set; } = AchReturnDispositions.Reversed;
     public string? ReturnRuleAction { get; set; }
     public string? Problem { get; set; }
+    public DateOnly? ResolvedDate { get; set; }
+    public int? ResolvedByUserId { get; set; }
+    public string? ResolutionNote { get; set; }
     public DateTime? ProcessedAtUtc { get; set; }
 }
 

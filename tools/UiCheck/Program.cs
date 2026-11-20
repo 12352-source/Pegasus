@@ -234,6 +234,60 @@ switch (args[0])
         Console.WriteLine("grouppay: $60.00 posted to billing group " + groupId);
         break;
     }
+    case "ach": // sample ACH files, a returned debit for review, an unmatched return, notices of change and a refused file, for the ACH pages' accessibility scan and pictures
+    {
+        await using var sp = Services();
+        await using var scope = sp.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SlsDbContext>();
+        var protector = scope.ServiceProvider.GetRequiredService<ISensitiveDataProtector>();
+        var lender = await db.Lenders.SingleAsync(l => l.LenderCode == DevDataSeeder.LenderCode);
+        if (await db.AchFiles.AnyAsync(f => f.LenderId == lender.LenderId)) { Console.WriteLine("ach: already added"); break; }
+        var loan = await db.Loans.AsNoTracking().SingleAsync(l => l.SourceLoanId == "SMK-A");
+        var today = scope.ServiceProvider.GetRequiredService<Sls.Application.Servicing.BusinessClock>().Today;
+
+        AchFile File(string direction, string name, string status, int entries, decimal total, string? problem = null) => new()
+        {
+            LenderId = lender.LenderId, Direction = direction, FileName = name, FileIdModifier = direction == AchFileDirections.Origination ? "A" : null,
+            EffectiveEntryDate = direction == AchFileDirections.Origination ? today : null, EntryCount = entries, TotalDebit = total,
+            ContentHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name))).ToLowerInvariant(),
+            Content = protector.Protect("sample"), Status = status, Problem = problem,
+        };
+        AchEntry Entry(AchFile file, string trace, decimal amount, string status, string? problem = null) => new()
+        {
+            AchFile = file, LoanId = loan.LoanId, TraceNumber = trace, EntryClass = AchEntryClasses.Ppd, TransactionCode = AchTransactionCodes.CheckingDebit, Amount = amount, Status = status, Problem = problem,
+        };
+
+        var built = File(AchFileDirections.Origination, $"{lender.LenderCode}_ACH_{today:yyyyMMdd}_A.ach", AchFileStatuses.Built, 3, 340m);
+        var returned = Entry(built, "091000010000101", 125m, AchEntryStatuses.Returned);
+        var chosen = Entry(built, "091000010000102", 100m, AchEntryStatuses.Problem, "The loan was paid off before the debit could be posted.");
+        var waiting = Entry(built, "091000010000103", 115m, AchEntryStatuses.Built);
+        var loaded = File(AchFileDirections.Return, $"{lender.LenderCode}_RETURN_{today:yyyyMMdd}.ach", AchFileStatuses.Loaded, 3, 125m);
+        var refused = File(AchFileDirections.Return, "bad-bank-file.ach", AchFileStatuses.Rejected, 0, 0m, "The file control's debit total is wrong.");
+        var failedWrite = File(AchFileDirections.Origination, $"{lender.LenderCode}_ACH_{today.AddDays(-1):yyyyMMdd}_A.ach", AchFileStatuses.Built, 0, 0m,
+            "The file is saved but could not be written to the outbound folder: the network path was not found.");
+        db.AddRange(built, returned, chosen, waiting, loaded, refused, failedWrite);
+        await db.SaveChangesAsync();
+
+        db.AchReturns.Add(new AchReturn
+        {
+            AchFileId = loaded.AchFileId, AchEntryId = returned.AchEntryId, OriginalTraceNumber = returned.TraceNumber, ReturnTraceNumber = "021000020000501", ReasonCode = "R10", Amount = 125m,
+            RawRecords = protector.Protect("sample"), DuplicateKey = new string('a', 64), Disposition = AchReturnDispositions.Review, ReturnRuleAction = AchReturnActions.Review, ProcessedAtUtc = DateTime.UtcNow,
+        });
+        db.AchReturns.Add(new AchReturn
+        {
+            AchFileId = loaded.AchFileId, OriginalTraceNumber = "091000019999990", ReturnTraceNumber = "021000020000502", ReasonCode = "R01", Amount = 80m, RawRecords = protector.Protect("sample"),
+            DuplicateKey = new string('b', 64), Disposition = AchReturnDispositions.Unmatched, ReturnRuleAction = AchReturnActions.Retry, Problem = "No debit Pegasus built has this trace number.", ProcessedAtUtc = DateTime.UtcNow,
+        });
+        foreach (var (code, key) in new[] { ("C01", 'c'), ("C07", 'd') })
+            db.AchNotifications.Add(new AchNotificationOfChange
+            {
+                AchFileId = loaded.AchFileId, AchEntryId = waiting.AchEntryId, OriginalTraceNumber = waiting.TraceNumber, NoticeTraceNumber = "021000020000" + (key == 'c' ? "601" : "602"), ChangeCode = code,
+                CorrectedData = protector.Protect("987654321"), RawRecords = protector.Protect("sample"), DuplicateKey = new string(key, 64), Status = AchNotificationStatuses.Pending,
+            });
+        await db.SaveChangesAsync();
+        Console.WriteLine("ach: 3 sample files with 3 debits, 2 returns, 2 notices of change and 2 files with a problem");
+        break;
+    }
     case "bill":
     {
         await using var sp = Services();

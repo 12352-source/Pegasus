@@ -54,6 +54,9 @@ public static class DependencyInjection
         services.AddScoped<Ach.AchOriginationService>();
         services.AddScoped<Ach.AchReturnService>();
         services.AddScoped<Ach.AchReturnPickup>();
+        services.AddScoped<Ach.AchFileService>();
+        services.AddScoped<Ach.AchExceptionService>();
+        services.AddScoped<Ach.AchReturnRuleService>();
         services.AddScoped<LoanTimelineService>();
         services.AddScoped<LoanTimelineBackfill>();
         services.AddScoped<ScraBenefitService>();
