@@ -27,7 +27,8 @@ if (string.IsNullOrWhiteSpace(connectionString))
     Console.Error.WriteLine("Connection string 'Sls' is not configured.");
     return 2;
 }
-builder.Services.AddSlsInfrastructure(connectionString);
+// Shared encryption key ring (the email password is encrypted with it); run-job.ps1 sets DataProtection__CertificateThumbprint.
+builder.Services.AddSlsInfrastructure(connectionString, SharedKeyRing.LoadCertificate(builder.Configuration, required: false));
 builder.Services.AddSlsApplication();
 using var host = builder.Build();
 

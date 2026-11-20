@@ -18,6 +18,10 @@ if ($Target -eq 'Dev') {
     $env:Billing__PrintFolder = Join-Path $root 'print\bills'
     $env:Letters__PrintFolder = Join-Path $root 'print\letters'
 }
+# The shared encryption key ring (the email password is encrypted with it): the same certificate the site uses, in the machine store.
+$keyRing = Get-ChildItem Cert:\LocalMachine\My | Where-Object { $_.Subject -eq 'CN=Scholarship Loan Servicing key ring' -and $_.HasPrivateKey } |
+    Sort-Object NotAfter -Descending | Select-Object -First 1
+if ($keyRing) { $env:DataProtection__CertificateThumbprint = $keyRing.Thumbprint }
 $output = & (Join-Path $root "$Job\Sls.Jobs.$Job.exe") --environment Test 2>&1
 $code = $LASTEXITCODE
 # The end-of-day job runs every 15 minutes and usually has nothing to do; only its real runs are logged.
