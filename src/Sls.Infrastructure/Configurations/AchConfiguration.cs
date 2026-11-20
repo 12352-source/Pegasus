@@ -53,3 +53,62 @@ public class AchEntryConfiguration : IEntityTypeConfiguration<AchEntry>
         b.HasIndex(e => e.LoanId);
     }
 }
+
+public class AchReturnConfiguration : IEntityTypeConfiguration<AchReturn>
+{
+    public void Configure(EntityTypeBuilder<AchReturn> b)
+    {
+        b.HasKey(r => r.AchReturnId);
+        b.HasOne(r => r.AchFile).WithMany().HasForeignKey(r => r.AchFileId);
+        b.HasOne<AchEntry>().WithMany().HasForeignKey(r => r.AchEntryId).OnDelete(DeleteBehavior.NoAction);
+        b.Property(r => r.OriginalTraceNumber).Code(15, fixedLength: true);
+        b.Property(r => r.ReturnTraceNumber).Code(15, fixedLength: true);
+        b.Property(r => r.ReasonCode).Code(3, fixedLength: true);
+        b.Property(r => r.Amount).Money();
+        b.Property(r => r.AddendaInformation).HasMaxLength(44);
+        b.Property(r => r.RawRecords).HasColumnType("varbinary(max)");
+        b.Property(r => r.DuplicateKey).Code(64, fixedLength: true);
+        b.HasIndex(r => r.DuplicateKey).IsUnique();
+        b.Property(r => r.Disposition).Code(10);
+        b.CheckIn(nameof(AchReturn.Disposition), AchReturnDispositions.All);
+        b.Property(r => r.ReturnRuleAction).Code(8);
+        b.Property(r => r.Problem).HasMaxLength(300);
+        b.HasIndex(r => r.AchFileId);
+        b.HasIndex(r => r.AchEntryId);
+        b.HasIndex(r => r.OriginalTraceNumber);
+    }
+}
+
+public class AchNotificationOfChangeConfiguration : IEntityTypeConfiguration<AchNotificationOfChange>
+{
+    public void Configure(EntityTypeBuilder<AchNotificationOfChange> b)
+    {
+        b.HasKey(n => n.AchNotificationId);
+        b.HasOne(n => n.AchFile).WithMany().HasForeignKey(n => n.AchFileId);
+        b.HasOne<AchEntry>().WithMany().HasForeignKey(n => n.AchEntryId).OnDelete(DeleteBehavior.NoAction);
+        b.Property(n => n.OriginalTraceNumber).Code(15, fixedLength: true);
+        b.Property(n => n.NoticeTraceNumber).Code(15, fixedLength: true);
+        b.Property(n => n.ChangeCode).Code(3, fixedLength: true);
+        b.Property(n => n.CorrectedData).HasColumnType("varbinary(max)");
+        b.Property(n => n.RawRecords).HasColumnType("varbinary(max)");
+        b.Property(n => n.DuplicateKey).Code(64, fixedLength: true);
+        b.HasIndex(n => n.DuplicateKey).IsUnique();
+        b.Property(n => n.Status).Code(10);
+        b.CheckIn(nameof(AchNotificationOfChange.Status), AchNotificationStatuses.All);
+        b.Property(n => n.ReviewNote).HasMaxLength(500);
+        b.HasIndex(n => n.AchFileId);
+        b.HasIndex(n => n.AchEntryId);
+    }
+}
+
+public class AchReturnRuleConfiguration : IEntityTypeConfiguration<AchReturnRule>
+{
+    public void Configure(EntityTypeBuilder<AchReturnRule> b)
+    {
+        b.HasKey(r => r.ReasonCode);
+        b.Property(r => r.ReasonCode).Code(3, fixedLength: true);
+        b.Property(r => r.Description).HasMaxLength(100);
+        b.Property(r => r.Action).Code(8);
+        b.CheckIn(nameof(AchReturnRule.Action), AchReturnActions.All);
+    }
+}

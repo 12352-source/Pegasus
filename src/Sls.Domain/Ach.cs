@@ -147,3 +147,92 @@ public static class BankingDays
         return day;
     }
 }
+
+public static class AchReturnDispositions
+{
+    /// <summary>The payment was reversed.</summary>
+    public const string Reversed = "REVERSED";
+    /// <summary>The debit had not been posted yet, so there was nothing to reverse; the entry is marked returned.</summary>
+    public const string Noted = "NOTED";
+    /// <summary>No entry of ours has that trace number: listed as an exception (R-115).</summary>
+    public const string Unmatched = "UNMATCHED";
+    /// <summary>Needs a person: the amount differs, the payment can't be reversed, or the return rule says review.</summary>
+    public const string Review = "REVIEW";
+    /// <summary>The same return was already applied; nothing more was done.</summary>
+    public const string Duplicate = "DUPLICATE";
+    public static readonly string[] All = [Reversed, Noted, Unmatched, Review, Duplicate];
+}
+
+/// <summary>What a return code does (docs/02-data-model.md, "AchReturnRule", R-113).</summary>
+public static class AchReturnActions
+{
+    /// <summary>The borrower stays on ACH; the returned debit may be tried again (staff, not automatic).</summary>
+    public const string Retry = "RETRY";
+    /// <summary>The loan or billing group is taken off ACH (the rate discount put back).</summary>
+    public const string StopAch = "STOPACH";
+    /// <summary>As StopAch, and the return is listed for staff or Compliance.</summary>
+    public const string Review = "REVIEW";
+    public const string None = "NONE";
+    public static readonly string[] All = [Retry, StopAch, Review, None];
+}
+
+public static class AchNotificationStatuses
+{
+    public const string Pending = "PENDING", Applied = "APPLIED", Rejected = "REJECTED";
+    public static readonly string[] All = [Pending, Applied, Rejected];
+}
+
+/// <summary>One returned entry in a loaded bank file (docs/02-data-model.md, "AchReturn"). Kept for audit; the raw records are encrypted because they hold the account number.</summary>
+public class AchReturn : AuditableEntity
+{
+    public int AchReturnId { get; set; }
+    public int AchFileId { get; set; }
+    public AchFile AchFile { get; set; } = null!;
+    /// <summary>The debit it was matched to; empty = unmatched.</summary>
+    public int? AchEntryId { get; set; }
+    public string OriginalTraceNumber { get; set; } = "";
+    public string ReturnTraceNumber { get; set; } = "";
+    public string ReasonCode { get; set; } = "";
+    public decimal Amount { get; set; }
+    public string? AddendaInformation { get; set; }
+    public DateOnly? DateOfDeath { get; set; }
+    [NotAudited] public byte[] RawRecords { get; set; } = [];
+    /// <summary>SHA-256 of return trace + original trace + reason code + amount: a repeated item, even in another file, is applied once.</summary>
+    public string DuplicateKey { get; set; } = "";
+    public string Disposition { get; set; } = AchReturnDispositions.Reversed;
+    public string? ReturnRuleAction { get; set; }
+    public string? Problem { get; set; }
+    public DateTime? ProcessedAtUtc { get; set; }
+}
+
+/// <summary>A bank's correction for future debits (docs/02-data-model.md, "AchNotificationOfChange"). It never changes a payment. Applied only by staff, with the audit history.</summary>
+public class AchNotificationOfChange : AuditableEntity
+{
+    public int AchNotificationId { get; set; }
+    public int AchFileId { get; set; }
+    public AchFile AchFile { get; set; } = null!;
+    public int? AchEntryId { get; set; }
+    public string OriginalTraceNumber { get; set; } = "";
+    public string NoticeTraceNumber { get; set; } = "";
+    public string ChangeCode { get; set; } = "";
+    /// <summary>The corrected routing or account number: encrypted.</summary>
+    [NotAudited] public byte[] CorrectedData { get; set; } = [];
+    [NotAudited] public byte[] RawRecords { get; set; } = [];
+    public string DuplicateKey { get; set; } = "";
+    public string Status { get; set; } = AchNotificationStatuses.Pending;
+    public int? ReviewedByUserId { get; set; }
+    public DateOnly? ReviewedDate { get; set; }
+    public string? ReviewNote { get; set; }
+}
+
+/// <summary>What happens after a return code, as data staff keep, not code (docs/02-data-model.md, "AchReturnRule", R-113).</summary>
+public class AchReturnRule : AuditableEntity
+{
+    public string ReasonCode { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string Action { get; set; } = AchReturnActions.Review;
+    /// <summary>For Retry: how many times a debit may be retried (limited by the authorization and Nacha's reinitiation rules).</summary>
+    public byte? MaxRetries { get; set; }
+    public bool ChargeReturnedFee { get; set; }
+    public bool IsActive { get; set; } = true;
+}

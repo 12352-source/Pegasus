@@ -28,6 +28,9 @@ public class SlsDbContext(DbContextOptions<SlsDbContext> options) : DbContext(op
     public DbSet<LoanFeeWaiver> LoanFeeWaivers => Set<LoanFeeWaiver>();
     public DbSet<AchFile> AchFiles => Set<AchFile>();
     public DbSet<AchEntry> AchEntries => Set<AchEntry>();
+    public DbSet<AchReturn> AchReturns => Set<AchReturn>();
+    public DbSet<AchNotificationOfChange> AchNotifications => Set<AchNotificationOfChange>();
+    public DbSet<AchReturnRule> AchReturnRules => Set<AchReturnRule>();
     public DbSet<LoanFee> LoanFees => Set<LoanFee>();
     public DbSet<LoanScraBenefit> LoanScraBenefits => Set<LoanScraBenefit>();
     public DbSet<DefermentType> DefermentTypes => Set<DefermentType>();

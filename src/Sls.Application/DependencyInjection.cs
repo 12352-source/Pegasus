@@ -52,6 +52,8 @@ public static class DependencyInjection
         services.AddScoped<LoanFeeService>();
         services.AddSingleton<Ach.IAchFileStore, Ach.FolderAchFileStore>();
         services.AddScoped<Ach.AchOriginationService>();
+        services.AddScoped<Ach.AchReturnService>();
+        services.AddScoped<Ach.AchReturnPickup>();
         services.AddScoped<LoanTimelineService>();
         services.AddScoped<LoanTimelineBackfill>();
         services.AddScoped<ScraBenefitService>();

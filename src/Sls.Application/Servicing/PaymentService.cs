@@ -91,7 +91,8 @@ public class PaymentService(
 
     /// <param name="reason">Why (Q-137), one of <see cref="ReversalReasons"/>; Other when not given.</param>
     /// <param name="chargeReturnedFee">Only with the reason Returned: also charge the program's returned payment fee, in the same save. Needs Loan Fee › Add new records.</param>
-    public async Task ReverseAsync(int paymentId, byte[] paymentRowVersion, string? reason = null, bool chargeReturnedFee = false, CancellationToken ct = default)
+    /// <param name="achReturnCode">The bank's Nacha return code (R01, …) when an ACH debit was returned (R-112).</param>
+    public async Task ReverseAsync(int paymentId, byte[] paymentRowVersion, string? reason = null, bool chargeReturnedFee = false, string? achReturnCode = null, CancellationToken ct = default)
     {
         var set = await permissions.GetForCurrentUserAsync(ct);
         if (!set.CanUpdate(nameof(Payment), nameof(Payment.IsReversed))) throw new FieldPermissionException(["update Payment › Is Reversed"]);
@@ -120,6 +121,7 @@ public class PaymentService(
 
         var today = business.Today;
         payment.ReversalReason = why;
+        payment.AchReturnCode = achReturnCode;
         ledger.Recalculate(found.EffectiveDate, add: null, reverse: payment, today);
         ledger.WriteJournal(accrualRunId: null);
         if (chargeReturnedFee)

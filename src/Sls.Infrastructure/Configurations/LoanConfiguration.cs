@@ -122,6 +122,7 @@ public class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         b.Property(p => p.LateFeeAmount).Money();
         b.Property(p => p.ReturnedFeeAmount).Money();
         b.Property(p => p.SkipTraceFeeAmount).Money();
+        b.Property(p => p.AchReturnCode).Code(3, fixedLength: true);
         b.Property(p => p.ReversalReason).Code(10);
         b.CheckIn(nameof(Payment.ReversalReason), ReversalReasons.All, nullable: true);
         b.Property(p => p.PrincipalAmount).Money();

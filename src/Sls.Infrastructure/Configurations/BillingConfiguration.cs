@@ -35,6 +35,7 @@ public class GroupPaymentConfiguration : IEntityTypeConfiguration<GroupPayment>
         b.Property(p => p.TotalAmount).Money();
         b.Check("TotalAmount", "[TotalAmount] > 0");
         b.Property(p => p.PaymentSource).Code(1, fixedLength: true);
+        b.Property(p => p.AchReturnCode).Code(3, fixedLength: true);
         b.CheckIn(nameof(GroupPayment.PaymentSource), PaymentSources.All);
         b.Property(p => p.ApplicationCode).Code(10);
         b.HasOne<PaymentApplicationCode>().WithMany().HasForeignKey(p => p.ApplicationCode);

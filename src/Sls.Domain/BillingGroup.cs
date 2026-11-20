@@ -42,6 +42,7 @@ public class GroupPayment : AuditableEntity
     public string PaymentSource { get; set; } = PaymentSources.Check;
     public string? ApplicationCode { get; set; }   // copied to every piece; null = standard
     public bool IsReversed { get; set; }           // reverses every piece
+    public string? AchReturnCode { get; set; }       // the bank's return code when an ACH debit of the group came back (R-112)
 
     public List<Payment> Pieces { get; set; } = [];
 }

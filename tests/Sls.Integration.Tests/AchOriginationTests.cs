@@ -16,7 +16,7 @@ namespace Sls.Integration.Tests;
 /// is posted as a payment on its effective date. Loan: $1,000 at 5%, interest from 2026-10-01, first due 2026-11-01 (a Sunday), $100 a month.
 /// </summary>
 [Collection(DatabaseCollection.Name)]
-public class AchOriginationTests(DatabaseFixture fixture)
+public partial class AchOriginationTests(DatabaseFixture fixture)
 {
     private const int System = AppUser.SystemUserId;
     private static DateOnly D(int month, int day) => new(2026, month, day);
@@ -39,7 +39,7 @@ public class AchOriginationTests(DatabaseFixture fixture)
             if (achReady)
             {
                 (lender.AchImmediateDestination, lender.AchImmediateDestinationName, lender.AchImmediateOrigin, lender.AchImmediateOriginName) = ("091000019", "TEST BANK", "1234567890", "TEXAS SCHOLARSHIP");
-                (lender.AchOriginatingDfiId, lender.AchCompanyName, lender.AchCompanyId, lender.AchCompanyEntryDescription) = ("09100001", "TX SCHOLARSHIP", "1234567890", "LOAN PYMT");
+                (lender.AchOriginatingDfiId, lender.AchCompanyName, lender.AchCompanyId, lender.AchCompanyEntryDescription) = ("09100001", "TX SCHOLARSHIP", s.LenderCode, "LOAN PYMT");
             }
             if (balanced)
             {

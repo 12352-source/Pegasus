@@ -26,6 +26,8 @@ public static partial class FieldCatalog
     public const string RepaymentDisclosuresPage = "Repayment Disclosures";
     public const string ScraChecksPage = "SCRA Checks";
     public const string AchFilesPage = "ACH Files";
+    public const string AchExceptionsPage = "ACH Exceptions";
+    public const string AchReturnRulesPage = "ACH Return Rules";
 
     /// <summary>Only administrators can change these; they are not on the permission grid.</summary>
     public static readonly IReadOnlySet<string> AdminEntities = new HashSet<string>
@@ -80,6 +82,9 @@ public static partial class FieldCatalog
         // R-109 - R-116: built and loaded by the ACH jobs; staff can view them. The page and its permissions come with the ACH pages.
         (typeof(AchFile), AchFilesPage, Kind.SystemMaintained),
         (typeof(AchEntry), AchFilesPage, Kind.SystemMaintained),
+        (typeof(AchReturn), AchExceptionsPage, Kind.SystemMaintained),
+        (typeof(AchNotificationOfChange), AchExceptionsPage, Kind.SystemMaintained), // staff apply or reject one: Status = U (R-114)
+        (typeof(AchReturnRule), AchReturnRulesPage, Kind.Editable),                 // R-113: what happens after each return code
         (typeof(LoanScraBenefit), "Loans", Kind.AppendOnly), // Q-92: recording a benefit needs Add new records; ending or cancelling it needs End Date / Is Cancelled = U
         (typeof(LoanDeferment), "Loans", Kind.AppendOnly), // R-80, R-81: granting one needs Add new records (and Is Restricted Type = U for a restricted type); moving or ending it needs End Date = U
         (typeof(LoanDelinquencyDelivery), "Delinquency Actions", Kind.SystemMaintained), // 2026-11-18: who a late email or letter went to
@@ -104,6 +109,7 @@ public static partial class FieldCatalog
         new(nameof(GroupPayment), nameof(GroupPayment.IsReversed)),               // reversing a group payment (Q-96)
         new(nameof(LoanLateFeeWaiver), nameof(LoanLateFeeWaiver.IsReversed)),     // undoing a late fee waiver (Q-34, Q-151)
         new(nameof(LoanFeeWaiver), nameof(LoanFeeWaiver.IsReversed)),               // undoing a returned payment or skip tracing fee waiver
+        new(nameof(AchNotificationOfChange), nameof(AchNotificationOfChange.Status)),  // applying or rejecting a bank's notification of change (R-114)
         new(nameof(LoanFee), nameof(LoanFee.WaivedAmount)),                       // waiving a returned payment or skip tracing fee (Q-137, Q-139)
         new(nameof(LoanScraBenefit), nameof(LoanScraBenefit.EndDate)),            // ending an SCRA benefit (Q-152)
         new(nameof(LoanScraBenefit), nameof(LoanScraBenefit.IsCancelled)),        // cancelling one entered by mistake

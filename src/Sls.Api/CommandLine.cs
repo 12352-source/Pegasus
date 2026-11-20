@@ -55,6 +55,17 @@ public static class CommandLine
                     Console.WriteLine(line);
                 break;
 
+            case "--make-demo-return":
+            {
+                if (!app.Environment.IsDevelopment())
+                    throw new InvalidOperationException("A demo return file is made with the Development environment (and the connection string and keys of the copy it is for).");
+                string? Value(string name) => args.SkipWhile(a => a != name).Skip(1).FirstOrDefault();
+                var trace = Value("--trace") ?? throw new InvalidOperationException("--trace needs the trace number of a debit Pegasus built (see the AchEntries table).");
+                var outFolder = Value("--out") ?? throw new InvalidOperationException("--out needs the folder to write the file to, for example the Ach:InboundFolder.");
+                Console.WriteLine(await Sls.Application.Ach.DemoReturnFile.MakeAsync(services, trace, Value("--code") ?? "R01", outFolder));
+                break;
+            }
+
             case "--build-loan-timelines":
             {
                 var dry = args.Contains("--dry-run");
@@ -107,7 +118,7 @@ public static class CommandLine
     }
 
     private static readonly HashSet<string> Tasks =
-        ["--seed-dev-data", "--load-sample-loans", "--load-demo-scenarios", "--build-loan-timelines", "--create-api-key", "--list-api-keys", "--set-api-access", "--deactivate-api-key", "--move-keys-to-database"];
+        ["--seed-dev-data", "--load-sample-loans", "--load-demo-scenarios", "--make-demo-return", "--build-loan-timelines", "--create-api-key", "--list-api-keys", "--set-api-access", "--deactivate-api-key", "--move-keys-to-database"];
 
     private static string Required(string? value, string task) =>
         string.IsNullOrWhiteSpace(value) || value.StartsWith("--", StringComparison.Ordinal)

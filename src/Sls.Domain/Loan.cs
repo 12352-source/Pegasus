@@ -160,6 +160,8 @@ public class Payment : AuditableEntity
     public DateOnly ProcessedDate { get; set; }
     public string PaymentSource { get; set; } = PaymentSources.Check;
     public bool IsReversed { get; set; }
+    /// <summary>For a reversed ACH payment the bank returned: the Nacha return code, e.g. R01 (R-112).</summary>
+    public string? AchReturnCode { get; set; }
     /// <summary>Why it was reversed (Q-137): see <see cref="ReversalReasons"/>. Empty on a payment not reversed, or reversed before reasons were asked for.</summary>
     public string? ReversalReason { get; set; }
 

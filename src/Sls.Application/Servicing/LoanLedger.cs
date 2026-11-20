@@ -30,7 +30,7 @@ internal sealed class LoanLedger
         .. new[]
         {
             nameof(Payment.InterestAmount), nameof(Payment.LateFeeAmount), nameof(Payment.ReturnedFeeAmount), nameof(Payment.SkipTraceFeeAmount), nameof(Payment.PrincipalAmount), nameof(Payment.MonthsAdvanced),
-            nameof(Payment.DueDateBefore), nameof(Payment.DueDateAfter), nameof(Payment.PartialBefore), nameof(Payment.PartialAfter), nameof(Payment.ReversalReason),
+            nameof(Payment.DueDateBefore), nameof(Payment.DueDateAfter), nameof(Payment.PartialBefore), nameof(Payment.PartialAfter), nameof(Payment.ReversalReason), nameof(Payment.AchReturnCode),
         }.Select(f => new FieldKey(nameof(Payment), f)),
         .. new[]
         {

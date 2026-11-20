@@ -37,7 +37,7 @@ Write-Host "Installing from $PSScriptRoot"
 Write-Host "  $(if (Test-Path $buildInfo) { Get-Content $buildInfo } else { 'a package with no build label' })"
 
 # 1. Copy the programs, keeping the logs. A job that's running right now is waited for.
-foreach ($name in 'Interest accrual', 'Delinquency', 'Deferments', 'End of day', 'Monthly bills', 'ACH files', 'Repayment disclosures') {
+foreach ($name in 'Interest accrual', 'Delinquency', 'Deferments', 'End of day', 'Monthly bills', 'ACH files', 'ACH returns', 'Repayment disclosures') {
     $task = Get-ScheduledTask -TaskPath $taskPath -TaskName $name -ErrorAction SilentlyContinue
     if ($task) {
         $task | Disable-ScheduledTask | Out-Null
@@ -45,7 +45,7 @@ foreach ($name in 'Interest accrual', 'Delinquency', 'Deferments', 'End of day',
     }
 }
 New-Item -ItemType Directory -Force $installPath | Out-Null
-foreach ($job in 'Accrual', 'Delinquency', 'Deferment', 'EndOfDay', 'Billing', 'Ach', 'Letters') {
+foreach ($job in 'Accrual', 'Delinquency', 'Deferment', 'EndOfDay', 'Billing', 'Ach', 'AchReturns', 'Letters') {
     & robocopy (Join-Path $PSScriptRoot $job) (Join-Path $installPath $job) /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "Copying $job to $installPath failed (robocopy $LASTEXITCODE)." }
 }
@@ -96,6 +96,8 @@ $every15.Repetition = (New-ScheduledTaskTrigger -Once -At '00:05' -RepetitionInt
     -RepetitionDuration (New-TimeSpan -Hours 23 -Minutes 55)).Repetition
 Register-Job 'End of day' 'EndOfDay' $every15 `
     'Pegasus: once a business day has ended, snapshots balances and runs the cash/non-cash check. Does nothing otherwise.'
+Register-Job 'ACH returns' 'AchReturns' $every15 `
+    "Pegasus ($Target): loads the bank's return and notification files dropped in $installPath\ach\inbound (the transmissions team's folder, Q-162 c), reverses the returned payments and lists what needs a person. Does nothing when there is no new file."
 
 Write-Host ''
 Write-Host "Done. Logs: $installPath\logs. Run a job now with: Start-ScheduledTask -TaskPath $taskPath -TaskName 'Interest accrual'"

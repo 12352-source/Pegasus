@@ -431,7 +431,7 @@ public class BillingGroupService(
     /// <summary>Reverses a group payment: every loan's piece, saved together. An ACH return does the same.</summary>
     /// <param name="reason">Why (Q-137), one of <see cref="ReversalReasons"/>; Other when not given. Saved on every piece.</param>
     /// <param name="chargeReturnedFee">Only with the reason Returned: also charge one returned payment fee for the whole group payment, on the loan with the biggest piece. Needs Loan Fee › Add new records.</param>
-    public async Task ReversePaymentAsync(int groupPaymentId, byte[] rowVersion, string? reason = null, bool chargeReturnedFee = false, CancellationToken ct = default)
+    public async Task ReversePaymentAsync(int groupPaymentId, byte[] rowVersion, string? reason = null, bool chargeReturnedFee = false, string? achReturnCode = null, CancellationToken ct = default)
     {
         var set = await permissions.GetForCurrentUserAsync(ct);
         if (!set.CanUpdate(nameof(GroupPayment), nameof(GroupPayment.IsReversed))) throw new FieldPermissionException(["update Group Payment › Is Reversed"]);
@@ -464,6 +464,7 @@ public class BillingGroupService(
             var ledger = (await LoanLedger.LoadAsync(db, piece.LoanId, piece.EffectiveDate, ct))!;
             var payment = await db.Payments.SingleAsync(p => p.PaymentId == piece.PaymentId, ct); // the row the ledger loaded
             payment.ReversalReason = why;
+            payment.AchReturnCode = achReturnCode;
             ledger.Recalculate(piece.EffectiveDate, add: null, reverse: payment, business.Today);
             ledger.WriteJournal(accrualRunId: null);
             if (carrier is not null && piece.PaymentId == carrier.PaymentId)
@@ -471,8 +472,10 @@ public class BillingGroupService(
                     $"Group payment {groupPaymentId} was returned (this loan's piece of {payment.TotalAmount:C} was the biggest)", payment.PaymentId);
         }
         groupPayment.IsReversed = true;
+        groupPayment.AchReturnCode = achReturnCode;
         using (allowances.Allow(LoanLedger.ChangedFields))
         using (allowances.Allow(LoanFeeService.FeeChanges))
+        using (allowances.Allow([new FieldKey(nameof(GroupPayment), nameof(GroupPayment.AchReturnCode))]))
             await EntityEditing.SaveAsync(db, ct);
     }
 
