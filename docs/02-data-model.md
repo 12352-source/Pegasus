@@ -743,7 +743,7 @@ sends all the money to the late fee balance only, and a new `FEES` method is **n
 | `PaymentSource` | char(1) | ✔ | ✅ `A` ACH, `C` Check, `O` Other |
 | `IsReversed` | bit | ✔ | ✅ Payments are reversed, never deleted (for example a returned ACH payment) |
 | `ReversalReason` | varchar(10) | | ✅ (Q-137) Why it was reversed: `RETURNED` (returned for insufficient funds; offers the returned-payment fee), `ERROR` (posted wrongly), `OTHER`. Required with a reversal; a note may be added |
-| `AchReturnCode` | char(3) | | ✅ (R-28) For a reversed ACH payment the bank returned: the NACHA return code, e.g. `R01`. *Built with the NACHA phase* |
+| `AchReturnCode` | char(3) | | ✅ (R-28) For a reversed ACH payment the bank returned: the NACHA return code, e.g. `R01`. *Built with the NACHA phase*; set by the return file load (R-112), see "ACH files: origination, returns and notifications of change" |
 | `MonthsAdvanced` | int | ✔ | How many months this payment moved `NextPaymentDueDate` forward (0, 1, 2…) |
 | `DueDateBefore` | date | ✔ | `NextPaymentDueDate` before the payment. A reversal moves the date back to this |
 | `DueDateAfter` | date | ✔ | `NextPaymentDueDate` after the payment |
@@ -1974,6 +1974,118 @@ permission grid, stamped or audited). The application reads and writes it direct
 
 Keys are added, never changed or deleted. A new one is made about every 90 days; old ones stay so older values
 can still be read. Phase 9 replaces this with AWS KMS.
+
+## ACH files: origination, returns and notifications of change ⚠ (R-109 – R-116, proposed 2026-11-20, Q-162 – Q-167)
+
+**Not built.** Source: `Reference_Source_code/ACH_Loan_AutoDebit_and_Return_File_Layouts.pdf` (an implementation aid dated 2026-11-20, which itself says to validate against the current Nacha Operating Rules and the bank's implementation guide). The lender's NACHA settings (above) are unchanged; they supply the file and batch header values. Q-72 still holds: Pegasus **writes** the file and the bank's return files are **loaded** into it; sending is outside the system.
+
+**The flow.**
+1. **Build (nightly, per lender).** For every loan on ACH whose pull date (a program setting, R-25) is the file's effective entry date, one entry for the loan's scheduled payment, or **one entry per billing group** (R-41). Entries are grouped into debit-only batches by entry class (PPD and WEB apart), company ID, entry description and effective date. **Prenotes** go first when the lender sends them (R-26). The file is checked (R-111), written to a restricted folder and recorded.
+2. **Post.** Each debit is posted as a payment (or group payment) on its **effective entry date**, so interest is right, and reversed if returned (Q-75, proposed).
+3. **Return file arrives.** Staff load it; Pegasus checks the envelope, matches each returned entry, reverses the payment, applies the return rule, and lists what it couldn't match (R-112, R-113, R-115).
+4. **Notification of change arrives** (in the same or a separate file, Q-162): reviewed, then applied or rejected (R-114).
+
+### AchFile
+One origination file built, or one return/notification file loaded.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `AchFileId` | int identity PK | ✔ | |
+| `LenderId` | int FK | ✔ | |
+| `Direction` | char(1) | ✔ | `O` origination (built), `R` return or notification (loaded) |
+| `FileName` | varchar(100) | ✔ | The name written, or the name loaded |
+| `FileIdModifier` | char(1) | | `O` only: `A` for the lender's first file of the day, then `B`, `C`, … (unique for the same origin, destination and date) |
+| `EffectiveEntryDate` | date | | `O` only |
+| `EntryCount` | int | ✔ | Type 6 and type 7 records |
+| `TotalDebit` | decimal(19,2) | ✔ | `O`: sum of the debits; `R`: sum of the amounts returned |
+| `ContentHash` | char(64) | ✔ | SHA-256 of the exact bytes: a file already loaded or built is recognised (R-112) |
+| `Content` | varbinary(max) | ✔ | The exact bytes, **encrypted** (R-116), kept for audit and re-download |
+| `Status` | varchar(12) | ✔ | `O`: `BUILT`, `DOWNLOADED`; `R`: `LOADED`, `REJECTED` (envelope or totals wrong, nothing applied) |
+| `Problem` | nvarchar(500) | | Why a file was refused |
+
+### AchEntry
+One Type 6 entry in a built file. **Append-only**; only `Status`, `PaymentId` and `GroupPaymentId` change.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `AchEntryId` | int identity PK | ✔ | |
+| `AchFileId` | int FK | ✔ | |
+| `LoanId` | int FK | | The loan debited; empty for a group entry |
+| `BillingGroupId` | int FK | | Set for a group entry (R-41) |
+| `TraceNumber` | char(15) | ✔ | **Unique.** Saved before the file is written; never regenerated (R-110) |
+| `EntryClass` | char(3) | ✔ | `PPD` or `WEB` |
+| `TransactionCode` | char(2) | ✔ | `27` checking debit, `37` savings debit, `28`/`38` prenote |
+| `Amount` | decimal(19,2) | ✔ | 0 for a prenote |
+| `IsPrenote` | bit | ✔ | |
+| `LoanAchAuthorizationId` | int FK | | For `WEB`: the consent kept as proof (Q-101) |
+| `PaymentId` | int FK | | The payment posted for it |
+| `GroupPaymentId` | int FK | | The group payment posted for it |
+| `Status` | varchar(10) | ✔ | `BUILT`, `POSTED`, `RETURNED`, `CHANGED` (a notification of change was received) |
+
+The bank's routing and account numbers are **not copied** here: they stay on the loan or group and are read when the file is built.
+
+### AchReturn
+One returned entry in a loaded file.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `AchReturnId` | int identity PK | ✔ | |
+| `AchFileId` | int FK | ✔ | The inbound file |
+| `AchEntryId` | int FK | | The debit it was matched to; **empty = unmatched, listed as an exception** (R-115) |
+| `OriginalTraceNumber` | char(15) | ✔ | From the return addenda: the key for matching |
+| `ReturnTraceNumber` | char(15) | ✔ | The trace of the return entry, kept apart from the original |
+| `ReasonCode` | char(3) | ✔ | `R01` … from the return addenda, kept as sent |
+| `Amount` | decimal(19,2) | ✔ | |
+| `AddendaInformation` | nvarchar(44) | | Raw, kept |
+| `DateOfDeath` | date | | Only for death-related returns |
+| `RawRecords` | varbinary(max) | ✔ | The type 6 and type 7 records, **encrypted** (they hold the account number) |
+| `DuplicateKey` | char(64) | ✔ | **Unique.** Hash of file identity + return trace + original trace + reason code + amount: a repeated item is skipped (R-112) |
+| `Disposition` | varchar(12) | ✔ | `REVERSED`, `UNMATCHED`, `REVIEW`, `DUPLICATE` |
+| `ReturnRuleAction` | varchar(12) | | The action taken from the return rules table (below) |
+| `ProcessedAtUtc` | datetime2 | | |
+
+Reversing the payment is an ordinary reversal (see "Payment"): reason **Returned**, `AchReturnCode` = the reason code, one **returned payment fee** only when the rule and the program allow it (R-86). A group entry reverses the group payment (`GroupPayment.AchReturnCode`, R-41).
+
+### AchNotificationOfChange
+A bank's correction for future debits. It never changes a payment.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `AchNotificationId` | int identity PK | ✔ | |
+| `AchFileId` | int FK | ✔ | |
+| `AchEntryId` | int FK | | Matched by original trace number; empty = exception |
+| `ChangeCode` | char(3) | ✔ | `C01` … as sent; the code says which field the corrected data is |
+| `CorrectedData` | varbinary(max) | ✔ | **Encrypted**: the corrected routing or account number |
+| `Status` | varchar(10) | ✔ | `PENDING`, `APPLIED`, `REJECTED` |
+| `ReviewedByUserId`, `ReviewedDate`, `ReviewNote` | | | Who decided, when and why |
+
+Applying one is **controlled**: the code is mapped to the right bank field first, the old and new values are written to the audit history (masked), and a correction whose meaning is unclear is left for review (R-114, Q-164).
+
+### AchReturnRule (control table, a staff page)
+One row per return code; **what to do is data, not code** (R-113).
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `ReasonCode` | char(3) PK | ✔ | `R01`, `R02`, … |
+| `Description` | nvarchar(100) | ✔ | |
+| `Action` | varchar(10) | ✔ | `RETRY` (the debit may be tried again), `STOPACH` (take the loan or group off ACH), `REVIEW` (stop debits and send to staff or Compliance), `NONE` |
+| `MaxRetries` | tinyint | | For `RETRY`; limited by the authorization and Nacha's reinitiation rules (Q-163) |
+| `RestoreRateDiscount` | bit | ✔ | Taken off ACH: put the ACH rate discount back (Q-76) |
+| `ChargeReturnedFee` | bit | ✔ | Charge the program's returned payment fee (R-86) |
+| `IsActive` | bit | ✔ | |
+
+Seeded from the reference's list, **as a starting point for staff to confirm** (Q-163): R01 insufficient funds, R02 account closed, R03 no account, R04 invalid account number, R07 authorization revoked, R08 payment stopped, R09 uncollected funds, R10 unauthorized, R11 not in accordance with the authorization, R16 account frozen, R20 non-transaction account, R29 corporate customer not authorized, R51 (unusual for PPD and WEB). A code that is **not in the table** is treated as `REVIEW`.
+
+### Pages and permissions (proposed)
+- **ACH Files**: per lender, the files built (download once, with a note that it holds bank data) and a place to **load a return file**; each file's entries, returns and problems.
+- **ACH Exceptions**: unmatched returns and notices, refused files, `REVIEW` returns and **notifications waiting for review**, oldest first (the **aged exceptions** list, R-115).
+- **ACH Return Rules** (admin): the table above.
+- **Loans › ACH tab**: the loan's entries and returns, last 4 of the account only.
+- Permissions: Ach File (build, load, download), Ach Return (review), Ach Notification Of Change (apply), Ach Return Rule (edit), each separate; a lender's NACHA setting change needs a **second person** (Q-166).
+- Every new page, tab and form passes `tools/UiCheck a11y` (R-99).
+
+### Checks that go with it (from the reference's list)
+Test cases: checking and savings debits, zero and maximum amounts, several batches, addenda, padding, duplicate file IDs, a bad ABA or account number, **R01, R02, R03, R04, R07, R10 and R11**, notifications of change, a duplicate inbound file, a **partly processed** file, and retransmission. Production controls: reconciled control totals, an alert on unmatched returns, daily settlement balancing and the aged exception report.
 
 ## Service-obligation forgiveness ⚠ (R-100 – R-108, proposed 2026-11-20, Q-153 – Q-160)
 
