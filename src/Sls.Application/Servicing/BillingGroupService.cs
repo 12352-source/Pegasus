@@ -400,8 +400,33 @@ public class BillingGroupService(
         return groupPayment.GroupPaymentId;
     }
 
+    /// <summary>
+    /// The loan that carries the returned payment fee when a group payment is reversed as Returned, and the fee (the program's amount), or (null, 0) when
+    /// no fee can be charged: the loan with the biggest piece, a tie going to the loan opened first, then the lowest loan number.
+    /// </summary>
+    public async Task<(string? LoanNumber, decimal Fee)> ReturnedFeeOfferAsync(int groupPaymentId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var carrier = await FeeCarrierAsync(db, groupPaymentId, ct);
+        if (carrier is null) return (null, 0m);
+        var program = await db.LoanPrograms.AsNoTracking().SingleAsync(p => p.LoanTypeCode == carrier.LoanTypeCode, ct);
+        return (carrier.LoanNumber, LoanFeeService.AmountFor(LoanFeeTypes.Returned, program));
+    }
+
+    private sealed record Carrier(int PaymentId, int LoanId, string LoanNumber, string LoanTypeCode);
+
+    private static async Task<Carrier?> FeeCarrierAsync(SlsDbContext db, int groupPaymentId, CancellationToken ct)
+    {
+        var pieces = await db.Payments.AsNoTracking().Where(p => p.GroupPaymentId == groupPaymentId && !p.IsReversed)
+            .Select(p => new { p.PaymentId, p.LoanId, p.Loan.LoanNumber, p.Loan.LoanTypeCode, p.Loan.LoanOpenDate, p.TotalAmount }).ToListAsync(ct);
+        var best = pieces.OrderByDescending(p => p.TotalAmount).ThenBy(p => p.LoanOpenDate).ThenBy(p => p.LoanNumber, StringComparer.Ordinal).FirstOrDefault();
+        return best is null ? null : new Carrier(best.PaymentId, best.LoanId, best.LoanNumber, best.LoanTypeCode);
+    }
+
     /// <summary>Reverses a group payment: every loan's piece, saved together. An ACH return does the same.</summary>
-    public async Task ReversePaymentAsync(int groupPaymentId, byte[] rowVersion, CancellationToken ct = default)
+    /// <param name="reason">Why (Q-137), one of <see cref="ReversalReasons"/>; Other when not given. Saved on every piece.</param>
+    /// <param name="chargeReturnedFee">Only with the reason Returned: also charge one returned payment fee for the whole group payment, on the loan with the biggest piece. Needs Loan Fee › Add new records.</param>
+    public async Task ReversePaymentAsync(int groupPaymentId, byte[] rowVersion, string? reason = null, bool chargeReturnedFee = false, CancellationToken ct = default)
     {
         var set = await permissions.GetForCurrentUserAsync(ct);
         if (!set.CanUpdate(nameof(GroupPayment), nameof(GroupPayment.IsReversed))) throw new FieldPermissionException(["update Group Payment › Is Reversed"]);
@@ -413,17 +438,36 @@ public class BillingGroupService(
         if (groupPayment.IsReversed) throw new ValidationException("This group payment has already been reversed.");
         db.Entry(groupPayment).Property(g => g.RowVersion).OriginalValue = rowVersion;
 
+        var why = string.IsNullOrWhiteSpace(reason) ? ReversalReasons.Other : reason.Trim();
+        if (!ReversalReasons.All.Contains(why)) throw new ValidationException("Choose why the payment is being reversed.");
+        if (chargeReturnedFee && why != ReversalReasons.Returned) throw new ValidationException("The returned payment fee can only be charged when the reason is Returned.");
+        Carrier? carrier = null;
+        decimal fee = 0m;
+        if (chargeReturnedFee)
+        {
+            if (!set.CanCreate(nameof(LoanFee))) throw new FieldPermissionException(["charge a returned payment fee (Loan Fee › Add new records)"]);
+            carrier = await FeeCarrierAsync(db, groupPaymentId, ct) ?? throw new ValidationException("This group payment has no piece left to reverse.");
+            var program = await db.LoanPrograms.AsNoTracking().SingleAsync(p => p.LoanTypeCode == carrier.LoanTypeCode, ct);
+            fee = LoanFeeService.AmountFor(LoanFeeTypes.Returned, program);
+            if (fee <= 0m) throw new ValidationException($"Loan {carrier.LoanNumber}'s program doesn't charge a returned payment fee.");
+        }
+
         var pieces = await db.Payments.AsNoTracking().Where(p => p.GroupPaymentId == groupPaymentId && !p.IsReversed)
             .Select(p => new { p.PaymentId, p.LoanId, p.EffectiveDate }).ToListAsync(ct);
         foreach (var piece in pieces)
         {
             var ledger = (await LoanLedger.LoadAsync(db, piece.LoanId, piece.EffectiveDate, ct))!;
             var payment = await db.Payments.SingleAsync(p => p.PaymentId == piece.PaymentId, ct); // the row the ledger loaded
+            payment.ReversalReason = why;
             ledger.Recalculate(piece.EffectiveDate, add: null, reverse: payment, business.Today);
             ledger.WriteJournal(accrualRunId: null);
+            if (carrier is not null && piece.PaymentId == carrier.PaymentId)
+                LoanFeeService.Add(db, ledger.Loan, LoanFeeTypes.Returned, fee, business.Today,
+                    $"Group payment {groupPaymentId} was returned (this loan's piece of {payment.TotalAmount:C} was the biggest)", payment.PaymentId);
         }
         groupPayment.IsReversed = true;
         using (allowances.Allow(LoanLedger.ChangedFields))
+        using (allowances.Allow(LoanFeeService.FeeChanges))
             await EntityEditing.SaveAsync(db, ct);
     }
 
@@ -435,11 +479,11 @@ public class BillingGroupService(
             .OrderByDescending(g => g.EffectiveDate).ThenByDescending(g => g.GroupPaymentId).Take(100).ToListAsync(ct);
         var ids = payments.Select(p => p.GroupPaymentId).ToList();
         var pieces = await db.Payments.AsNoTracking().Where(p => p.GroupPaymentId != null && ids.Contains(p.GroupPaymentId.Value))
-            .Select(p => new { p.GroupPaymentId, p.LoanId, p.Loan.LoanNumber, p.InterestAmount, p.LateFeeAmount, p.PrincipalAmount, p.DueDateBefore, p.DueDateAfter })
+            .Select(p => new { p.GroupPaymentId, p.LoanId, p.Loan.LoanNumber, p.InterestAmount, p.LateFeeAmount, p.ReturnedFeeAmount, p.SkipTraceFeeAmount, p.PrincipalAmount, p.DueDateBefore, p.DueDateAfter })
             .ToListAsync(ct);
         return payments.Select(g => new GroupPaymentView(g, pieces.Where(p => p.GroupPaymentId == g.GroupPaymentId).OrderBy(p => p.LoanNumber)
-            .Select(p => new GroupPieceView(p.LoanId, p.LoanNumber, 0m, p.InterestAmount + p.LateFeeAmount + p.PrincipalAmount, p.InterestAmount,
-                p.LateFeeAmount, p.PrincipalAmount, p.DueDateBefore, p.DueDateAfter, false)).ToList())).ToList();
+            .Select(p => new GroupPieceView(p.LoanId, p.LoanNumber, 0m, p.InterestAmount + p.LateFeeAmount + p.ReturnedFeeAmount + p.SkipTraceFeeAmount + p.PrincipalAmount, p.InterestAmount,
+                p.LateFeeAmount + p.ReturnedFeeAmount + p.SkipTraceFeeAmount, p.PrincipalAmount, p.DueDateBefore, p.DueDateAfter, false)).ToList())).ToList();
     }
 
     private sealed record PlannedPiece(int LoanId, string LoanNumber, decimal Weight, DateOnly NextDue, decimal Amount);

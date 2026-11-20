@@ -678,7 +678,7 @@ written once those features exist (the rate schedule job, forgiveness R-72). `FE
 
 ### LoanFee: fees other than late fees (R-86 – R-88, answered 2026-11-19, Q-137 – Q-139)
 
-✅ **Built 2026-11-19** in two steps: step 1 (fee table, balances, program settings, charging a skip tracing fee, waivers) and step 2 (the payment order, the payment columns, the reversal reason and the returned payment fee, payoff and the end-of-day check). Built 2026-11-20: undoing a fee waiver, and the fee balances in the bill, the disclosure and the payment term plan (the bill's "late fees" figure is every fee owed; late notices have a separate `OtherFeesAmount`). Not built yet: the ACH return file (Phase 7b) and a returned payment reversal reason for group payments.
+✅ **Built 2026-11-19** in two steps: step 1 (fee table, balances, program settings, charging a skip tracing fee, waivers) and step 2 (the payment order, the payment columns, the reversal reason and the returned payment fee, payoff and the end-of-day check). Built 2026-11-20: undoing a fee waiver, and the fee balances in the bill, the disclosure and the payment term plan (the bill's "late fees" figure is every fee owed; late notices have a separate `OtherFeesAmount`). Built 2026-11-20: the reversal reason and returned payment fee for group payments (one fee per group payment). Not built yet: the ACH return file (Phase 7b).
 
 Beyond the late fee (R-12, per missed installment, LoanLateFee), lenders charge two more fees: a **returned payment
 fee** (a bounced check, or an ACH debit the bank returned) and a **skip tracing fee**, charged for the work of finding
@@ -921,7 +921,13 @@ One payment made to a billing group: the single amount the borrower paid. Each l
 5. **Each piece is posted** as a normal payment on its loan: late fees → interest → principal (or as its code
    says), its own due date rules, its own journal rows. Each loan's due date moves only by its own piece.
 6. **Reversing** reverses the group payment and every piece together. A piece can't be reversed on its own.
-   An ACH return reverses the whole group payment with its return code.
+   An ACH return reverses the whole group payment with its return code. ✅ (2026-11-20, as for one payment, Q-137)
+   Staff **choose a reason** (Returned, Error or Other; none = Other), saved on **every piece's** `ReversalReason`.
+   With **Returned** they may also **charge the returned payment fee: one fee for the whole group payment**, because the
+   borrower made one payment. It is charged to **the loan with the biggest piece** (a tie goes to the loan opened first,
+   then the lowest loan number), at **that loan's program amount**, and is tied to that piece (`LoanFee.PaymentId`).
+   It needs **Loan Fee › Add new records**, is refused when that program doesn't charge the fee, and is saved in the same
+   save as the reversal.
 7. **Backdating and reapplying** keep each piece's amount: the split isn't worked out again, just as later
    payments keep their amounts on a single loan.
 8. A loan that's behind gets a **bigger** share, because its bill is bigger (Q-106; before it was only its

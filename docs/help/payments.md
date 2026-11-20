@@ -70,10 +70,14 @@ If you change the amount, date or payment code, the split disappears: click **Sh
 ## How to reverse a group payment
 
 1. Show the group (step 1 above). Under **Group payments**, click **Reverse** on the payment's row.
-2. Click **Yes, reverse every piece** (or **No**).
+2. Choose **Why?**: **Returned** (the borrower's payment bounced or was returned), **Error** (posted by mistake) or **Other**.
+3. With **Returned**, if the loan program charges a returned payment fee and you have **Loan Fee › Add new records**, you also see
+   **Charge one returned payment fee** with the amount and the loan it goes on. Tick it to charge it. It is **one fee for the whole
+   group payment**, charged on the loan that got the **biggest piece**.
+4. Click **Yes, reverse every piece** (or **No**).
 
-Every loan's piece is reversed together. On a single loan's list, a piece shows **Piece of group payment …** with a
-**Reverse it there** link instead of a **Reverse** button: a piece can't be reversed on its own.
+The reason is kept on every loan's piece. Every loan's piece is reversed together. On a single loan's list, a piece shows
+**Piece of group payment …** with a **Reverse it there** link instead of a **Reverse** button: a piece can't be reversed on its own.
 
 ## Good to know
 

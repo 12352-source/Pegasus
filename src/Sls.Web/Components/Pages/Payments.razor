@@ -335,22 +335,47 @@ else
         {
             if (_confirmReverseGroup == gp.GroupPaymentId)
             {
-                <button type="button" class="small danger" @onclick="() => ReverseGroupAsync(gp)">Yes, reverse every piece</button>
+                <label for="reverse-group-reason-@gp.GroupPaymentId" class="visually-hidden">Why is this group payment being reversed?</label>
+                <select id="reverse-group-reason-@gp.GroupPaymentId" @bind="_groupReason" @bind:after="() => _groupChargeFee = _groupReason == ReversalReasons.Returned && _groupFeeOffer > 0">
+                    <option value="">Why?</option>
+                    @foreach (var reason in ReversalReasons.All)
+                    {
+                        <option value="@reason">@ReversalReasons.Label(reason)</option>
+                    }
+                </select>
+                @if (_groupReason == ReversalReasons.Returned && _groupFeeOffer > 0 && Perms.CanCreate(nameof(LoanFee)))
+                {
+                    <label><input type="checkbox" @bind="_groupChargeFee" /> Charge one returned payment fee (@_groupFeeOffer.ToString("C"), on loan @_groupFeeLoan)</label>
+                }
+                <button type="button" class="small danger" disabled="@(_groupReason == "")" @onclick="() => ReverseGroupAsync(gp)">Yes, reverse every piece</button>
                 <button type="button" class="small" @onclick="() => _confirmReverseGroup = null">No</button>
             }
             else
             {
-                <button type="button" class="small" @onclick="() => _confirmReverseGroup = gp.GroupPaymentId">Reverse</button>
+                <button type="button" class="small" @onclick="() => StartReverseGroupAsync(gp)">Reverse</button>
             }
         }
     };
 
+    private string _groupReason = "";
+    private bool _groupChargeFee;
+    private decimal _groupFeeOffer;
+    private string? _groupFeeLoan;
+
+    private async Task StartReverseGroupAsync(GroupPayment gp)
+    {
+        _groupReason = "";
+        _groupChargeFee = false;
+        (_groupFeeLoan, _groupFeeOffer) = await GroupData.ReturnedFeeOfferAsync(gp.GroupPaymentId);
+        _confirmReverseGroup = gp.GroupPaymentId;
+    }
+
     private async Task ReverseGroupAsync(GroupPayment gp)
     {
-        if (await Run(() => GroupData.ReversePaymentAsync(gp.GroupPaymentId, gp.RowVersion)))
+        if (await Run(() => GroupData.ReversePaymentAsync(gp.GroupPaymentId, gp.RowVersion, _groupReason, _groupChargeFee && _groupReason == ReversalReasons.Returned)))
         {
             await ShowGroupAsync(gp.BillingGroupId);
-            Message = "Group payment reversed on every loan. Their balances and any later payments have been recalculated.";
+            Message = (_groupChargeFee && _groupReason == ReversalReasons.Returned ? "Group payment reversed on every loan and one returned payment fee charged. " : "Group payment reversed on every loan. ") + "Their balances and any later payments have been recalculated.";
         }
     }
 

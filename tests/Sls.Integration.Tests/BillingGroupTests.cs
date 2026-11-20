@@ -108,6 +108,52 @@ public class BillingGroupTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task Reversing_a_group_payment_as_returned_records_the_reason_and_charges_one_fee_on_the_loan_with_the_biggest_piece()
+    {
+        var (groupId, a, b) = await GroupOfTwoAsync();
+        var typeCode = await fixture.AsUser(System, (_, db) => db.Loans.Where(l => l.LoanId == a).Select(l => l.LoanTypeCode).SingleAsync());
+        await fixture.AsUser(System, async db =>
+        {
+            var program = await db.LoanPrograms.SingleAsync(p => p.LoanTypeCode == typeCode);
+            (program.ReturnedPaymentFeeEnabled, program.ReturnedPaymentFeeAmount) = (true, 15m);
+            await db.SaveChangesAsync();
+        });
+        var groupPaymentId = await Groups(g => g.PostPaymentAsync(groupId, 100m, Oct15, PaymentSources.Check, null));
+        var row = await fixture.AsUser(System, (_, db) => db.GroupPayments.AsNoTracking().SingleAsync(g => g.GroupPaymentId == groupPaymentId));
+
+        // The fee goes to loan A (piece $66.67 against B's $33.33).
+        var offer = await Groups(g => g.ReturnedFeeOfferAsync(groupPaymentId));
+        Assert.Equal(15m, offer.Fee);
+        Assert.Equal(await fixture.AsUser(System, (_, db) => db.Loans.Where(l => l.LoanId == a).Select(l => l.LoanNumber).SingleAsync()), offer.LoanNumber);
+
+        // The fee only goes with the reason Returned.
+        await Assert.ThrowsAsync<ValidationException>(() => Groups(g => g.ReversePaymentAsync(groupPaymentId, row.RowVersion, ReversalReasons.Error, chargeReturnedFee: true)));
+        await Groups(g => g.ReversePaymentAsync(groupPaymentId, row.RowVersion, ReversalReasons.Returned, chargeReturnedFee: true));
+
+        var pieces = await PiecesAsync(groupPaymentId);
+        Assert.All(pieces, p => Assert.Equal((true, ReversalReasons.Returned), (p.IsReversed, p.ReversalReason)));
+        var fees = await fixture.AsUser(System, (_, db) => db.LoanFees.AsNoTracking().Where(f => f.LoanId == a || f.LoanId == b).ToListAsync());
+        var fee = Assert.Single(fees);
+        Assert.Equal((a, 15m, pieces[0].PaymentId), (fee.LoanId, fee.Amount, fee.PaymentId));
+        Assert.Equal((15m, 0m), ((await GetLoanAsync(a)).ReturnedFeeAssessed, (await GetLoanAsync(b)).ReturnedFeeAssessed));
+    }
+
+    [Fact]
+    public async Task Reversing_a_group_payment_without_a_reason_is_recorded_as_other_and_a_program_without_the_fee_refuses_it()
+    {
+        var (groupId, a, _) = await GroupOfTwoAsync();
+        var groupPaymentId = await Groups(g => g.PostPaymentAsync(groupId, 100m, Oct15, PaymentSources.Check, null));
+        var row = await fixture.AsUser(System, (_, db) => db.GroupPayments.AsNoTracking().SingleAsync(g => g.GroupPaymentId == groupPaymentId));
+        Assert.Equal(0m, (await Groups(g => g.ReturnedFeeOfferAsync(groupPaymentId))).Fee);
+        var refused = await Assert.ThrowsAsync<ValidationException>(() => Groups(g => g.ReversePaymentAsync(groupPaymentId, row.RowVersion, ReversalReasons.Returned, chargeReturnedFee: true)));
+        Assert.Contains("doesn't charge a returned payment fee", refused.Message);
+
+        await Groups(g => g.ReversePaymentAsync(groupPaymentId, row.RowVersion));
+        Assert.All(await PiecesAsync(groupPaymentId), p => Assert.Equal(ReversalReasons.Other, p.ReversalReason));
+        Assert.Equal(0m, (await GetLoanAsync(a)).ReturnedFeeAssessed);
+    }
+
+    [Fact]
     public async Task A_group_payment_is_split_by_scheduled_payment_and_reversed_as_a_whole()
     {
         var (groupId, a, b) = await GroupOfTwoAsync();
