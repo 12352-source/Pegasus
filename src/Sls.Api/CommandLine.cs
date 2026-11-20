@@ -48,6 +48,13 @@ public static class CommandLine
                 Console.WriteLine($"{result.Received} sent: {result.Loaded} loaded, {result.Duplicates} already there, {result.Rejected} rejected.");
                 break;
 
+            case "--load-demo-scenarios":
+                if (!app.Environment.IsDevelopment())
+                    throw new InvalidOperationException("The demo scenarios are loaded with the Development environment (and the connection string and keys of the copy to fill).");
+                foreach (var line in await DemoScenarios.LoadAsync(services))
+                    Console.WriteLine(line);
+                break;
+
             case "--build-loan-timelines":
             {
                 var dry = args.Contains("--dry-run");
@@ -100,7 +107,7 @@ public static class CommandLine
     }
 
     private static readonly HashSet<string> Tasks =
-        ["--seed-dev-data", "--load-sample-loans", "--build-loan-timelines", "--create-api-key", "--list-api-keys", "--set-api-access", "--deactivate-api-key", "--move-keys-to-database"];
+        ["--seed-dev-data", "--load-sample-loans", "--load-demo-scenarios", "--build-loan-timelines", "--create-api-key", "--list-api-keys", "--set-api-access", "--deactivate-api-key", "--move-keys-to-database"];
 
     private static string Required(string? value, string task) =>
         string.IsNullOrWhiteSpace(value) || value.StartsWith("--", StringComparison.Ordinal)

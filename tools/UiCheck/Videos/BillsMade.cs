@@ -9,7 +9,7 @@ static partial class Video
         await t.Pause(1000);
         await t.Card(null);
 
-        await t.Point(page.Locator("nav.sidebar div.nav-section:has-text('Reports')"), "Reports are listed in the left menu under Reports. You only see the ones you have permission for.");
+        await t.Point(page.Locator("nav.sidebar button.nav-toggle:has-text('Reports')"), "Reports are listed in the left menu under Reports. You only see the ones you have permission for.");
         await t.Click(page.Locator("nav.sidebar a[href='reports/bills-made']"), "Click Bills made.");
         await page.Locator("section.panel").First.WaitForAsync();
         await t.Pause(1200);

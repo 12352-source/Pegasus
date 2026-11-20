@@ -42,6 +42,7 @@ $env:ASPNETCORE_ENVIRONMENT = "Development"
 dotnet ef database update -p src/Sls.Infrastructure -s src/Sls.Api      # create/upgrade the tables
 dotnet run --project src/Sls.Api -- --seed-dev-data                      # sample lender, programs, admin user (dev only)
 dotnet run --project src/Sls.Api -- --load-sample-loans                  # 25 made-up borrowers, 51 loans (dev only)
+dotnet run --project src/Sls.Api -- --load-demo-scenarios               # 3 made-up loans: behind on payments, deferred, and with fees (dev only; see below)
 dotnet run --project src/Sls.Api -- --build-loan-timelines --dry-run      # build the Timeline of loans loaded before it existed (once; drop --dry-run to save)
 dotnet run --project src/Sls.Api                                         # then browse to https://localhost:7180/swagger
 ```
@@ -503,4 +504,6 @@ RESTORE DATABASE ScholarshipLoanServicing_Dev FROM DISK = N'd:\DataBases\Data\Sl
 ALTER DATABASE ScholarshipLoanServicing_Dev SET MULTI_USER;
 ```
 
+
+**Demo loans on UAT** (2026-11-20): `--load-demo-scenarios` adds three made-up loans (DEMO-LATE, DEMO-DEFER, DEMO-FEES), the INSCHOOL and FORBEAR deferment types and switches on the returned payment ($25) and skip tracing ($30) fees of the DEMOFIX program. It runs with the Development environment but against UAT, so the keys are the real ones (never use `tools/UiCheck`, which has none): `$env:ConnectionStrings__Sls = "<the UAT string above>"; $env:ASPNETCORE_ENVIRONMENT = "Development"; dotnet run --project src/Sls.Api -- --load-demo-scenarios`. Safe to run again. DEMO-LATE shows days past due and its late fee once the nightly Delinquency job has run.
 Dev-only sample data (`--seed-dev-data`, `--load-sample-loans`) is run against Dev; UAT got its copy of it on 2026-11-13.

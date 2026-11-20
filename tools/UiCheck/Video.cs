@@ -280,9 +280,23 @@ static partial class Video
             await Pause((int)clip.Length.TotalMilliseconds + 700);
         }
 
+        /// <summary>The left menu is a tree (2026-11-19): a link in a closed group isn't visible, so the group is opened first, as a person would.</summary>
+        async Task OpenMenuGroupAsync(ILocator el)
+        {
+            var group = el.Locator("xpath=ancestor::div[contains(@class,'nav-items')]");
+            if (await group.CountAsync() > 0 && await group.First.GetAttributeAsync("hidden") is not null)
+            {
+                var toggle = el.Locator("xpath=ancestor::div[contains(@class,'nav-group')]/button");
+                await MoveTo(toggle);
+                await toggle.ClickAsync();
+                await Pause(500);
+            }
+        }
+
         /// <summary>Scrolls the thing to the middle of the screen (when the page can scroll) and glides the pointer to it.</summary>
         async Task MoveTo(ILocator el)
         {
+            await OpenMenuGroupAsync(el);
             await el.EvaluateAsync("e => e.scrollIntoView({ block: 'center', behavior: 'smooth' })");
             await Pause(500);
             await el.EvaluateAsync("e => __tour.aim(e)");
