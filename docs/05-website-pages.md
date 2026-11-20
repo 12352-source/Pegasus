@@ -78,7 +78,7 @@ The top bar shows the signed-in user.
   so a changed page is re-recorded instead of re-filmed. Videos aren't in the PDFs and are hidden when printing.
 
 ## ACH files, returns and notifications of change ⚠ (R-109 – R-116, proposed 2026-11-20, nothing built)
-- **ACH Files**: per lender, the debit files built (download, with a note that the file holds bank data) and a button to **load the bank's return file**; each file's entries, returns and problems.
+- **ACH Files**: per lender, the debit files built (download, with a note that the file holds bank data) and a button to **load a return file by hand** (files normally arrive in the watched folder and a job loads them); each file's entries, returns and problems.
 - **ACH Exceptions**: returns and notices that couldn't be matched, refused files, returns needing review, and **notifications of change waiting for review**, oldest first.
 - **ACH Return Rules** (administrators): what happens after each return code: retry, take off ACH, review, and whether the returned payment fee is charged.
 - **Loans › ACH tab**: the loan's entries and returns (last 4 of the account only).

@@ -1980,10 +1980,26 @@ can still be read. Phase 9 replaces this with AWS KMS.
 **Not built.** Source: `Reference_Source_code/ACH_Loan_AutoDebit_and_Return_File_Layouts.pdf` (an implementation aid dated 2026-11-20, which itself says to validate against the current Nacha Operating Rules and the bank's implementation guide). The lender's NACHA settings (above) are unchanged; they supply the file and batch header values. Q-72 still holds: Pegasus **writes** the file and the bank's return files are **loaded** into it; sending is outside the system.
 
 **The flow.**
-1. **Build (nightly, per lender).** For every loan on ACH whose pull date (a program setting, R-25) is the file's effective entry date, one entry for the loan's scheduled payment, or **one entry per billing group** (R-41). Entries are grouped into debit-only batches by entry class (PPD and WEB apart), company ID, entry description and effective date. **Prenotes** go first when the lender sends them (R-26). The file is checked (R-111), written to a restricted folder and recorded.
+1. **Build (nightly, per lender).** For every loan on ACH whose pull date (a program setting, R-25) is the file's effective entry date, one entry for the loan's scheduled payment, or **one entry per billing group** (R-41). Entries are grouped into debit-only batches by entry class (PPD and WEB apart), company ID, entry description and effective date. **Prenotes** go first when the lender sends them (R-26). The file is checked (R-111), written to the **outbound folder** and recorded. ✅ (answered 2026-11-20, Q-162 b) At Nelnet and for the HELMS clients, files are handed to a **transmissions team** whose software **watches a network folder**, so Pegasus **writes the file into that folder** (under the lender's own subfolder). It is written under a temporary name and **renamed only when complete**, so the watcher never picks up a half-written file. The bank's or the team's **file name pattern** is still to be given (Q-162 b).
 2. **Post.** Each debit is posted as a payment (or group payment) on its **effective entry date**, so interest is right, and reversed if returned (Q-75, proposed).
-3. **Return file arrives.** Staff load it; Pegasus checks the envelope, matches each returned entry, reverses the payment, applies the return rule, and lists what it couldn't match (R-112, R-113, R-115).
+3. **Return file arrives.** ✅ (answered 2026-11-20, Q-162 c) It is **dropped by the transmissions team into a folder Pegasus watches**; a **pickup job** (every few minutes, like the end-of-day job) takes each file that has stopped changing, and staff can also load one by hand. Pegasus checks the envelope, matches each returned entry, reverses the payment, applies the return rule, and lists what it couldn't match (R-112, R-113, R-115).
 4. **Notification of change arrives** (in the same or a separate file, Q-162): reviewed, then applied or rejected (R-114).
+
+### Folders and the two jobs (✅ answered 2026-11-20, Q-162 b and c)
+Files travel by **network folders**, as bills and letters do (`Billing:PrintFolder`, `Letters:PrintFolder`), not by a connection from Pegasus to the bank:
+
+| Setting | What it is |
+|---------|------------|
+| `Ach:OutboundFolder` | Where built files are written. The transmissions team's software **watches** it and sends the files. One subfolder per lender (by lender code) |
+| `Ach:InboundFolder` | Where the transmissions team **drops** the bank's return, notification-of-change and (when the bank package says so, Q-162 d) acknowledgment and reject files. Pegasus watches it |
+| `Ach:ProcessedFolder` | Where a loaded file is moved, under the date. **Files are never deleted** |
+| `Ach:ErrorFolder` | Where a file Pegasus could not load is moved, with a note of why; it also appears on ACH Exceptions (R-115) |
+
+- **`Sls.Jobs.Ach` (build)**, nightly after the delinquency and billing runs: builds each lender's file for the next effective entry date (R-109 – R-111) and writes it as `<name>.tmp`, then **renames it when complete**, so the watcher never sees half a file.
+- **`Sls.Jobs.AchReturns` (pickup)**, every 15 minutes like the end-of-day job (and doing nothing most of the time): takes each file in the inbound folder **whose size and time have not changed for a set time** (a file still being copied is left alone), loads it (R-112 – R-114), then moves it. A file already loaded (same content hash) is moved to processed with a note and not applied again.
+- The **ACH Files** page also lets staff **load a file by hand**, the same code path, for a file that arrives another way or a re-run.
+- Both folders must be reachable from where the jobs run: a network share on helmsdev02 today, something else on AWS (Q-145, Q-166 d).
+- ⚠ Still to give (Q-162): the **file name pattern** the transmissions team's software expects in the outbound folder, and how long a file must be still before it is picked up.
 
 ### AchFile
 One origination file built, or one return/notification file loaded.
