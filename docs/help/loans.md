@@ -39,7 +39,7 @@ The rate was copied from the loan program when the loan was loaded. Changing it 
 
 1. Open the loan and click the **ACH** tab. It says whether the loan pays by ACH or is on paper billing, and how
    much the ACH discount takes off the rate.
-2. Under **Sign up for ACH**, type the **Routing number** and **Account number**.
+2. Under **Sign up for ACH**, type the **Routing number** and **Account number**, and choose the **Account type**: **Checking** or **Savings**. The ACH file needs it, because a savings account is debited with a different code. It starts as Checking, so change it when the borrower says the account is a savings account.
 3. Click **Sign up for ACH**. You see **Signed up for ACH. The ACH discount has been taken off the rate.**
 
 To change the bank details of a loan already on ACH, type the new numbers under **Change bank details** and click

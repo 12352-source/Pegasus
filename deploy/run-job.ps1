@@ -4,7 +4,7 @@
     adds its output to that month's log in C:\Services\SlsJobs\logs.
 #>
 param(
-    [Parameter(Mandatory)][ValidateSet('Accrual', 'Delinquency', 'Deferment', 'EndOfDay', 'Billing', 'Letters')][string]$Job,
+    [Parameter(Mandatory)][ValidateSet('Accrual', 'Delinquency', 'Deferment', 'EndOfDay', 'Billing', 'Ach', 'Letters')][string]$Job,
     # Test = the UAT database (the package's own settings). Dev = the Dev database and print folders under this install folder, set here so the same programs serve both.
     [ValidateSet('Test', 'Dev')][string]$Target = 'Test'
 )
@@ -17,6 +17,7 @@ if ($Target -eq 'Dev') {
     $env:ConnectionStrings__Sls = 'Server=localhost;Database=ScholarshipLoanServicing_Dev;Integrated Security=True;TrustServerCertificate=True;'
     $env:Billing__PrintFolder = Join-Path $root 'print\bills'
     $env:Letters__PrintFolder = Join-Path $root 'print\letters'
+    $env:Ach__OutboundFolder = Join-Path $root 'ach\outbound'
 }
 # The shared encryption key ring (the email password is encrypted with it): the same certificate the site uses, in the machine store.
 $keyRing = Get-ChildItem Cert:\LocalMachine\My | Where-Object { $_.Subject -eq 'CN=Scholarship Loan Servicing key ring' -and $_.HasPrivateKey } |

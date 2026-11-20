@@ -328,6 +328,7 @@ are saved together, so ending the current rate and adding the next one is a sing
 | `PaymentMethod` | char(1) | ✔ | `A` ACH, `P` Paper bill |
 | `AchRoutingNumber` | char(9) | | Required when `PaymentMethod = A` |
 | `AchAccountNumber` | varbinary (encrypted) | | Required when `PaymentMethod = A` |
+| `AchAccountType` | char(1) | ✔ | ✅ (2026-11-20) `C` checking (default) or `S` savings: decides the ACH entry's transaction code, 27 or 37. Set with the bank details (Loans page, billing group, or the API's optional `accountType`) |
 | `AchRateDiscountApplied` | decimal(9,6) | ✔ | ✅ The ACH discount taken off `CurrentInterestRate` when the borrower signed up for ACH (Q-13). Put back, and reset to 0, when they leave ACH. Default 0 |
 | `BillingGroupId` | int FK | | ✅ (Q-96, Q-106) → BillingGroup. **Every active loan is in a group**, put there automatically when it's loaded (see [Billing groups](#billinggroup-q-96)); empty only briefly, until the nightly billing job assigns it. A loan alone in its group is billed on its own. While the group has other loans, the loan's `PaymentMethod` and ACH details come from the group |
 
@@ -851,6 +852,7 @@ with four loans can have two in each of two groups.
 | `PaymentMethod` | char(1) | ✔ | `A` ACH, `P` Paper bill |
 | `AchRoutingNumber` | char(9) | | Required when `PaymentMethod = A` |
 | `AchAccountNumber` | varbinary (encrypted) | | Required when `PaymentMethod = A`. Masked like every bank account number |
+| `AchAccountType` | char(1) | ✔ | ✅ (2026-11-20) `C` checking (default) or `S` savings, as on the loan. Joining a group needs the same type as the group's 
 | `Description` | nvarchar(100) | | Optional note for staff |
 
 ### Joining and leaving a group
@@ -1977,13 +1979,26 @@ can still be read. Phase 9 replaces this with AWS KMS.
 
 ## ACH files: origination, returns and notifications of change ⚠ (R-109 – R-116, proposed 2026-11-20, Q-162 – Q-167)
 
-**Not built.** Source: `Reference_Source_code/ACH_Loan_AutoDebit_and_Return_File_Layouts.pdf` (an implementation aid dated 2026-11-20, which itself says to validate against the current Nacha Operating Rules and the bank's implementation guide). The lender's NACHA settings (above) are unchanged; they supply the file and batch header values. Q-72 still holds: Pegasus **writes** the file and the bank's return files are **loaded** into it; sending is outside the system.
+**Step 1 (the debit file) is built; the rest is not.** Source: `Reference_Source_code/ACH_Loan_AutoDebit_and_Return_File_Layouts.pdf` (an implementation aid dated 2026-11-20, which itself says to validate against the current Nacha Operating Rules and the bank's implementation guide). The lender's NACHA settings (above) are unchanged; they supply the file and batch header values. Q-72 still holds: Pegasus **writes** the file and the bank's return files are **loaded** into it; sending is outside the system.
 
 **The flow.**
 1. **Build (nightly, per lender).** For every loan on ACH whose pull date (a program setting, R-25) is the file's effective entry date, one entry for the loan's scheduled payment, or **one entry per billing group** (R-41). Entries are grouped into debit-only batches by entry class (PPD and WEB apart), company ID, entry description and effective date. **Prenotes** go first when the lender sends them (R-26). The file is checked (R-111), written to the **outbound folder** and recorded. ✅ (answered 2026-11-20, Q-162 b) At Nelnet and for the HELMS clients, files are handed to a **transmissions team** whose software **watches a network folder**, so Pegasus **writes the file into that folder** (under the lender's own subfolder). It is written under a temporary name and **renamed only when complete**, so the watcher never picks up a half-written file. The bank's or the team's **file name pattern** is still to be given (Q-162 b).
 2. **Post.** Each debit is posted as a payment (or group payment) on its **effective entry date**, so interest is right, and reversed if returned (Q-75, proposed).
 3. **Return file arrives.** ✅ (answered 2026-11-20, Q-162 c) It is **dropped by the transmissions team into a folder Pegasus watches**; a **pickup job** (every few minutes, like the end-of-day job) takes each file that has stopped changing, and staff can also load one by hand. Pegasus checks the envelope, matches each returned entry, reverses the payment, applies the return rule, and lists what it couldn't match (R-112, R-113, R-115).
 4. **Notification of change arrives** (in the same or a separate file, Q-162): reviewed, then applied or rejected (R-114).
+
+**Step 1, the debit file, ✅ built 2026-11-20** (the return file, notifications of change, the return rules and the pages are the next steps). What was built, and where it chose among the options above:
+- **The bill is the source.** One entry per **ACH bill** (`BillingStatement` of type `A`; a billing group's bill is one entry, R-41), for its **total due cut to what can still be paid** (each loan's payoff on the effective date, summed). The billing run now sets a bill's `AchDebitDate` to the **banking day before** when the pull date is a weekend or Federal Reserve holiday (`BankingDays`: Q-74, proposed, to confirm in Q-165 a), so the date on the bill is the date in the file. Every loan is in a billing group by the time it is billed, so most entries are group entries (`BillingGroupId` set, `LoanId` empty).
+- **The run.** `Sls.Jobs.Ach` (nightly, 01:20, after the bills): first posts the debits whose effective date has come, then builds for the **next banking day after the run date** every ACH bill with a debit date up to that day. A bill whose debit date is **more than 5 days past** is **listed, not debited late** (and listed for up to 45 days). A bill no longer on ACH, with an invalid routing or account number, with an inactive loan, or with nothing owed is **skipped with the reason**. A lender missing any NACHA setting gets no file (the missing settings are listed).
+- **Posting** (Q-75, proposed): the debit is posted as an **ACH payment (or group payment) effective on the file's effective entry date**. If it can no longer be posted (for example a payment came in and the debit is now more than is owed) the entry becomes `PROBLEM` with the reason, for staff (R-115).
+- **Entry class.** **WEB** when the loan's latest ACH authorization is a portal sign-up or change (its consent is linked, Q-101), **PPD** otherwise. Batches are grouped by entry class. TEL isn't written.
+- **Balanced file** (R-26): one **offsetting credit** (code 22, to the lender's own account) per batch, service class 200.
+- **Trace numbers** are the lender's 8-digit ODFI ID and a 7-digit sequence, one after the last used for that ID; the file ID modifier runs A–Z then 0–9 for a lender's files made the same day.
+- **Checks before it is written** (R-111): the file is read back and the records, routing check digits, controls, hashes, totals, trace uniqueness and the multiple of 10 are verified; a file that fails is **not written** and is listed.
+- **Saved before written** (R-110): the file (encrypted) and its entries are saved first, then the file is written to `Ach:OutboundFolder` under the lender's code, as `<name>.tmp` and **renamed** when complete. The name is `Ach:FileNamePattern` (default `{lender}_ACH_{date}_{modifier}.ach`; the transmissions team's pattern is still to be given, Q-162 b). A failed write leaves the file saved and flagged on `AchFile.Problem`.
+- **Account type.** Pegasus did not store checking or savings, which the transaction code needs, so every loan and billing group gets **`AchAccountType`** (default Checking; the Loans and Billing Groups pages and the API's optional `accountType` set it). Decided 2026-11-20.
+- **Not built yet:** prenotes (R-26: they need to know whether an account was already tested), the dry-run's folder check, and everything for returns and notifications of change.
+- Extra columns the build needed: `AchEntry.BillingStatementId` (unique when set: one entry per bill, ever), `AchEntry.Problem`, and `AchFile.Content` as `varbinary(max)`.
 
 ### Folders and the two jobs (✅ answered 2026-11-20, Q-162 b and c)
 Files travel by **network folders**, as bills and letters do (`Billing:PrintFolder`, `Letters:PrintFolder`), not by a connection from Pegasus to the bank:

@@ -23,6 +23,8 @@ public class BillingGroup : AuditableEntity
     public string PaymentMethod { get; set; } = PaymentMethods.PaperBill;
     public string? AchRoutingNumber { get; set; }
     [Sensitive] public byte[]? AchAccountNumber { get; set; } // encrypted
+    /// <summary>Checking or savings (<see cref="BankAccountTypes"/>): it decides the ACH entry's transaction code. Default Checking.</summary>
+    public string AchAccountType { get; set; } = BankAccountTypes.Checking;
     public string? Description { get; set; }
 
     public List<Loan> Loans { get; set; } = [];

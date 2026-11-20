@@ -13,7 +13,7 @@ internal static class LoanAch
     /// <summary>What changes on the loan, allowed for the save once the user may change the payment method and bank details.</summary>
     public static readonly FieldKey[] RateFields =
     [
-        new(nameof(Loan), nameof(Loan.CurrentInterestRate)), new(nameof(Loan), nameof(Loan.AchRateDiscountApplied)),
+        new(nameof(Loan), nameof(Loan.CurrentInterestRate)), new(nameof(Loan), nameof(Loan.AchRateDiscountApplied)), new(nameof(Loan), nameof(Loan.AchAccountType)),
     ];
 
     /// <summary>A billing group sets these on its loans (plus the rate fields), whatever the user can edit on the loan.</summary>
@@ -24,7 +24,7 @@ internal static class LoanAch
     ];
 
     /// <summary>The first time, the lender's discount comes off the rate and the loan remembers how much. Already on ACH: just the new details.</summary>
-    public static void SignUp(SlsDbContext db, DateOnly date, Loan loan, decimal lenderDiscount, string routingNumber, byte[] encryptedAccount)
+    public static void SignUp(SlsDbContext db, DateOnly date, Loan loan, decimal lenderDiscount, string routingNumber, byte[] encryptedAccount, string accountType = BankAccountTypes.Checking)
     {
         if (loan.PaymentMethod != PaymentMethods.Ach)
         {
@@ -37,6 +37,7 @@ internal static class LoanAch
         }
         loan.AchRoutingNumber = routingNumber;
         loan.AchAccountNumber = encryptedAccount;
+        loan.AchAccountType = accountType;
     }
 
     /// <summary>Paper billing, bank details removed, the discount put back.</summary>
@@ -49,6 +50,7 @@ internal static class LoanAch
         loan.PaymentMethod = PaymentMethods.PaperBill;
         loan.AchRoutingNumber = null;
         loan.AchAccountNumber = null;
+        loan.AchAccountType = BankAccountTypes.Checking;
         LoanTimeline.Add(db, loan, date, LoanEventTypes.AchEnded,
             discount > 0 ? $"Left ACH; the {discount:0.######}% rate discount was put back (rate now {loan.CurrentInterestRate:0.######}%)" : "Left ACH");
     }

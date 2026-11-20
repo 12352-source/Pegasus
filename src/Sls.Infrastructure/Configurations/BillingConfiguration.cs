@@ -18,6 +18,8 @@ public class BillingGroupConfiguration : IEntityTypeConfiguration<BillingGroup>
         b.CheckIn(nameof(BillingGroup.PaymentMethod), PaymentMethods.All);
         b.Property(g => g.AchRoutingNumber).Code(9, fixedLength: true);
         b.Property(g => g.AchAccountNumber).Encrypted();
+        b.Property(g => g.AchAccountType).Code(1, fixedLength: true).HasDefaultValue(BankAccountTypes.Checking);
+        b.CheckIn(nameof(BillingGroup.AchAccountType), BankAccountTypes.All);
         b.Check("AchDetails", "[PaymentMethod] <> 'A' OR ([AchRoutingNumber] IS NOT NULL AND [AchAccountNumber] IS NOT NULL)");
         b.Property(g => g.Description).HasMaxLength(100);
     }

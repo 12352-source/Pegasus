@@ -272,6 +272,7 @@ else
                             @if (Can(nameof(Loan.AchRoutingNumber)))
                             {
                                 <label><span>Routing number</span><input value="@loan.AchRoutingNumber" readonly class="short" /></label>
+                                <label><span>Account type</span><input value="@BankAccountTypes.Label(loan.AchAccountType)" readonly class="short" /></label>
                             }
                             @if (Can(nameof(Loan.AchAccountNumber)))
                             {
@@ -296,6 +297,7 @@ else
                         <div class="form fields">
                             <label><span>Routing number<HelpTip Entity="@nameof(Loan)" Field="@nameof(Loan.AchRoutingNumber)" /></span><input @bind="_achRouting" maxlength="9" inputmode="numeric" autocomplete="off" class="short" /></label>
                             <label><span>Account number<HelpTip Entity="@nameof(Loan)" Field="@nameof(Loan.AchAccountNumber)" /></span><input @bind="_achAccount" maxlength="17" inputmode="numeric" autocomplete="off" /></label>
+                            <label><span>Account type<HelpTip Entity="@nameof(Loan)" Field="@nameof(Loan.AchAccountType)" /></span><select @bind="_achType"><option value="@BankAccountTypes.Checking">Checking</option><option value="@BankAccountTypes.Savings">Savings</option></select></label>
                         </div>
                         <div class="actions">
                             <button type="button" class="primary" @onclick="SignUpAchAsync">@(loan.PaymentMethod == PaymentMethods.Ach ? "Save bank details" : "Sign up for ACH")</button>
@@ -441,7 +443,7 @@ else
     private LoanDetail? _detail;
     private EditAccess _access = null!;
     private string _tab = DetailsTab;
-    private string? _maskedAch, _achRouting, _achAccount;
+    private string? _maskedAch, _achRouting, _achAccount, _achType = BankAccountTypes.Checking;
     private bool _confirmLeave;
     private List<HistoryLine>? _history;
     private List<LoanDailyInterest>? _days;
@@ -487,6 +489,7 @@ else
         _access = new EditAccess(Perms, nameof(Loan), false);
         _maskedAch = Can(nameof(Loan.AchAccountNumber)) ? LoanData.MaskedAchAccountNumber(_detail.Loan) : null;
         _achRouting = _achAccount = null;
+        _achType = _detail.Loan.AchAccountType;
         _confirmLeave = false;
         _history = null;
         _notes = null;
@@ -534,7 +537,7 @@ else
     {
         var loan = _detail!.Loan;
         var wasAch = loan.PaymentMethod == PaymentMethods.Ach;
-        if (await Run(() => LoanData.SignUpAchAsync(loan.LoanId, loan.RowVersion, _achRouting ?? "", _achAccount ?? "")))
+        if (await Run(() => LoanData.SignUpAchAsync(loan.LoanId, loan.RowVersion, _achRouting ?? "", _achAccount ?? "", _achType ?? BankAccountTypes.Checking)))
         {
             await SelectAsync(loan.LoanId);
             _tab = AchTab;

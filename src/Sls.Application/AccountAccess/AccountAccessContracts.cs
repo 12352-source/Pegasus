@@ -46,6 +46,8 @@ public sealed class AchSignUpRequest
 {
     public string? RoutingNumber { get; set; }
     public string? AccountNumber { get; set; }
+    /// <summary>"checking" or "savings" (any capitals). Left out = checking.</summary>
+    public string? AccountType { get; set; }
     public AchConsent? Consent { get; set; }
 }
 

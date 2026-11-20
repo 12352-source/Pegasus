@@ -39,6 +39,7 @@ public sealed class DatabaseFixture : IAsyncLifetime
             [$"{SecurityOptions.Section}:{nameof(SecurityOptions.SsnHmacKey)}"] = Convert.ToBase64String(new byte[32]), // test-only key
             [Sls.Application.Billing.BillingService.PrintFolderSetting] = PrintFolder,
             [Sls.Application.Letters.DisclosureService.PrintFolderSetting] = Path.Combine(PrintFolder, "letters"),
+            [Sls.Application.Ach.AchOriginationService.OutboundFolderSetting] = Path.Combine(PrintFolder, "ach"),
         }).Build());
         services.AddSlsInfrastructure(_connectionString);
         services.AddSlsApplication();

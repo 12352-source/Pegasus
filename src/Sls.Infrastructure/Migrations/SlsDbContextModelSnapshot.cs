@@ -84,6 +84,227 @@ namespace Sls.Infrastructure.Migrations
                     b.ToTable("AccrualRuns");
                 });
 
+            modelBuilder.Entity("Sls.Domain.AchEntry", b =>
+                {
+                    b.Property<int>("AchEntryId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("AchEntryId"));
+
+                    b.Property<int>("AchFileId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<int?>("BillingGroupId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("BillingStatementId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("EntryClass")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("char(3)")
+                        .IsFixedLength();
+
+                    b.Property<int?>("GroupPaymentId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsPrenote")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("LoanAchAuthorizationId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("LoanId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PaymentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Problem")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)")
+                        .IsFixedLength(false);
+
+                    b.Property<string>("TraceNumber")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .IsUnicode(false)
+                        .HasColumnType("char(15)")
+                        .IsFixedLength();
+
+                    b.Property<string>("TransactionCode")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .IsUnicode(false)
+                        .HasColumnType("char(2)")
+                        .IsFixedLength();
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("AchEntryId");
+
+                    b.HasIndex("AchFileId");
+
+                    b.HasIndex("BillingGroupId");
+
+                    b.HasIndex("BillingStatementId")
+                        .IsUnique()
+                        .HasFilter("[BillingStatementId] IS NOT NULL");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("GroupPaymentId");
+
+                    b.HasIndex("LoanAchAuthorizationId");
+
+                    b.HasIndex("LoanId");
+
+                    b.HasIndex("PaymentId");
+
+                    b.HasIndex("TraceNumber")
+                        .IsUnique();
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.ToTable("AchEntries", t =>
+                        {
+                            t.HasCheckConstraint("CK_AchEntry_AchEntryAmount", "[Amount] >= 0");
+
+                            t.HasCheckConstraint("CK_AchEntry_AchEntryTarget", "[LoanId] IS NOT NULL OR [BillingGroupId] IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_AchEntry_EntryClass", "[EntryClass] IN ('PPD', 'WEB', 'TEL')");
+
+                            t.HasCheckConstraint("CK_AchEntry_Status", "[Status] IN ('BUILT', 'POSTED', 'RETURNED', 'CHANGED', 'PROBLEM')");
+                        });
+                });
+
+            modelBuilder.Entity("Sls.Domain.AchFile", b =>
+                {
+                    b.Property<int>("AchFileId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("AchFileId"));
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("char(64)")
+                        .IsFixedLength();
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Direction")
+                        .IsRequired()
+                        .HasMaxLength(1)
+                        .IsUnicode(false)
+                        .HasColumnType("char(1)")
+                        .IsFixedLength();
+
+                    b.Property<DateOnly?>("EffectiveEntryDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("EntryCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("FileIdModifier")
+                        .HasMaxLength(1)
+                        .IsUnicode(false)
+                        .HasColumnType("char(1)")
+                        .IsFixedLength();
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("LenderId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Problem")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(12)")
+                        .IsFixedLength(false);
+
+                    b.Property<decimal>("TotalDebit")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("AchFileId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.HasIndex("LenderId", "EffectiveEntryDate");
+
+                    b.HasIndex("LenderId", "Direction", "ContentHash")
+                        .IsUnique();
+
+                    b.ToTable("AchFiles", t =>
+                        {
+                            t.HasCheckConstraint("CK_AchFile_Direction", "[Direction] IN ('O', 'R')");
+
+                            t.HasCheckConstraint("CK_AchFile_Status", "[Status] IN ('BUILT', 'DOWNLOADED', 'LOADED', 'REJECTED')");
+                        });
+                });
+
             modelBuilder.Entity("Sls.Domain.ApiClient", b =>
                 {
                     b.Property<int>("ApiClientId")
@@ -391,6 +612,15 @@ namespace Sls.Infrastructure.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("varbinary(256)");
 
+                    b.Property<string>("AchAccountType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(1)
+                        .IsUnicode(false)
+                        .HasColumnType("char(1)")
+                        .HasDefaultValue("C")
+                        .IsFixedLength();
+
                     b.Property<string>("AchRoutingNumber")
                         .HasMaxLength(9)
                         .IsUnicode(false)
@@ -451,6 +681,8 @@ namespace Sls.Infrastructure.Migrations
 
                     b.ToTable("BillingGroups", t =>
                         {
+                            t.HasCheckConstraint("CK_BillingGroup_AchAccountType", "[AchAccountType] IN ('C', 'S')");
+
                             t.HasCheckConstraint("CK_BillingGroup_AchDetails", "[PaymentMethod] <> 'A' OR ([AchRoutingNumber] IS NOT NULL AND [AchAccountNumber] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_BillingGroup_GroupNumber", "[GroupNumber] BETWEEN 50 AND 99");
@@ -1637,6 +1869,15 @@ namespace Sls.Infrastructure.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("varbinary(256)");
 
+                    b.Property<string>("AchAccountType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(1)
+                        .IsUnicode(false)
+                        .HasColumnType("char(1)")
+                        .HasDefaultValue("C")
+                        .IsFixedLength();
+
                     b.Property<decimal>("AchRateDiscountApplied")
                         .HasPrecision(9, 6)
                         .HasColumnType("decimal(9,6)");
@@ -1859,6 +2100,8 @@ namespace Sls.Infrastructure.Migrations
 
                     b.ToTable("Loans", t =>
                         {
+                            t.HasCheckConstraint("CK_Loan_AchAccountType", "[AchAccountType] IN ('C', 'S')");
+
                             t.HasCheckConstraint("CK_Loan_AchDetails", "[PaymentMethod] <> 'A' OR ([AchRoutingNumber] IS NOT NULL AND [AchAccountNumber] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_Loan_AchRateDiscountApplied", "[AchRateDiscountApplied] >= 0");
@@ -4998,6 +5241,82 @@ namespace Sls.Infrastructure.Migrations
                         .HasForeignKey("UpdatedByUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Sls.Domain.AchEntry", b =>
+                {
+                    b.HasOne("Sls.Domain.AchFile", "AchFile")
+                        .WithMany()
+                        .HasForeignKey("AchFileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.BillingGroup", null)
+                        .WithMany()
+                        .HasForeignKey("BillingGroupId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sls.Domain.BillingStatement", null)
+                        .WithMany()
+                        .HasForeignKey("BillingStatementId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.GroupPayment", null)
+                        .WithMany()
+                        .HasForeignKey("GroupPaymentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sls.Domain.LoanAchAuthorization", null)
+                        .WithMany()
+                        .HasForeignKey("LoanAchAuthorizationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sls.Domain.Loan", null)
+                        .WithMany()
+                        .HasForeignKey("LoanId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sls.Domain.Payment", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("AchFile");
+                });
+
+            modelBuilder.Entity("Sls.Domain.AchFile", b =>
+                {
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.Lender", "Lender")
+                        .WithMany()
+                        .HasForeignKey("LenderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Lender");
                 });
 
             modelBuilder.Entity("Sls.Domain.ApiClient", b =>

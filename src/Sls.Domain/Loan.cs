@@ -69,6 +69,8 @@ public class Loan : AuditableEntity
     public string PaymentMethod { get; set; } = PaymentMethods.PaperBill;
     public string? AchRoutingNumber { get; set; }
     [Sensitive] public byte[]? AchAccountNumber { get; set; } // encrypted
+    /// <summary>Checking or savings (<see cref="BankAccountTypes"/>): it decides the ACH entry's transaction code. Default Checking.</summary>
+    public string AchAccountType { get; set; } = BankAccountTypes.Checking;
     /// <summary>The discount taken off CurrentInterestRate at ACH sign-up; put back when they leave (Q-13).</summary>
     public decimal AchRateDiscountApplied { get; set; }
 

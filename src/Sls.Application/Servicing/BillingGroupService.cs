@@ -184,7 +184,7 @@ public class BillingGroupService(
         if (group.PaymentMethod == PaymentMethods.Ach)
         {
             var discount = await db.Lenders.Where(l => l.LenderId == loan.LenderId).Select(l => l.AchRateDiscount).SingleAsync(ct);
-            LoanAch.SignUp(db, business.Today, loan, discount, group.AchRoutingNumber!, group.AchAccountNumber!);
+            LoanAch.SignUp(db, business.Today, loan, discount, group.AchRoutingNumber!, group.AchAccountNumber!, group.AchAccountType);
         }
         else LoanAch.Leave(db, business.Today, loan);
         var removed = oldGroupId is { } old && old != groupId && await RemoveIfUnusedAsync(db, old, loan.LoanId, ct);
@@ -221,6 +221,7 @@ public class BillingGroupService(
     [
         new(nameof(BillingGroup), nameof(BillingGroup.PaymentDueDay)), new(nameof(BillingGroup), nameof(BillingGroup.PaymentMethod)),
         new(nameof(BillingGroup), nameof(BillingGroup.AchRoutingNumber)), new(nameof(BillingGroup), nameof(BillingGroup.AchAccountNumber)),
+        new(nameof(BillingGroup), nameof(BillingGroup.AchAccountType)),
     ];
 
     /// <summary>
@@ -235,6 +236,7 @@ public class BillingGroupService(
         group.PaymentMethod = loan.PaymentMethod;
         group.AchRoutingNumber = loan.AchRoutingNumber;
         group.AchAccountNumber = loan.AchAccountNumber;
+        group.AchAccountType = loan.AchAccountType;
     }
 
     /// <summary>Moves a loan out of the group to a new group of its own (Q-106). It keeps the payment method and bank details it had. Returns the new group's id.</summary>
@@ -247,13 +249,14 @@ public class BillingGroupService(
     }
 
     /// <summary>Puts the group, and with it every loan in it, on ACH with these bank details (Q-13 discount on each loan).</summary>
-    public async Task SignUpAchAsync(int groupId, byte[] rowVersion, string routingNumber, string accountNumber, CancellationToken ct = default)
+    public async Task SignUpAchAsync(int groupId, byte[] rowVersion, string routingNumber, string accountNumber, string accountType = BankAccountTypes.Checking, CancellationToken ct = default)
     {
         routingNumber = routingNumber.Trim();
         accountNumber = accountNumber.Trim();
         var problems = new List<string>();
         if (!BankNumbers.IsValidRoutingNumber(routingNumber)) problems.Add("Routing number isn't a valid 9-digit ABA routing number.");
         if (!BankNumbers.IsValidAccountNumber(accountNumber)) problems.Add("Account number must be 4 to 17 digits.");
+        if (!BankAccountTypes.All.Contains(accountType)) problems.Add("Choose checking or savings.");
         EntityEditing.ThrowIfAny(problems);
 
         await ChangeAchAsync(groupId, rowVersion, async (db, group, loans) =>
@@ -261,8 +264,9 @@ public class BillingGroupService(
             group.PaymentMethod = PaymentMethods.Ach;
             group.AchRoutingNumber = routingNumber;
             group.AchAccountNumber = protector.Protect(accountNumber);
+            group.AchAccountType = accountType;
             var discount = await db.Lenders.Where(l => l.LenderId == group.LenderId).Select(l => l.AchRateDiscount).SingleAsync(ct);
-            foreach (var loan in loans) LoanAch.SignUp(db, business.Today, loan, discount, group.AchRoutingNumber, group.AchAccountNumber);
+            foreach (var loan in loans) LoanAch.SignUp(db, business.Today, loan, discount, group.AchRoutingNumber, group.AchAccountNumber, accountType);
         }, ct);
     }
 
@@ -274,6 +278,7 @@ public class BillingGroupService(
             group.PaymentMethod = PaymentMethods.PaperBill;
             group.AchRoutingNumber = null;
             group.AchAccountNumber = null;
+            group.AchAccountType = BankAccountTypes.Checking;
             loans.ForEach(l => LoanAch.Leave(db, business.Today, l));
             return Task.CompletedTask;
         }, ct);
@@ -287,7 +292,7 @@ public class BillingGroupService(
         var group = await FindTrackedAsync(db, groupId, rowVersion, ct);
         var loans = await db.Loans.Where(l => l.BillingGroupId == groupId).ToListAsync(ct);
         await change(db, group, loans);
-        using (allowances.Allow(LoanAch.GroupCopiedFields))
+        using (allowances.Allow([.. LoanAch.GroupCopiedFields, new FieldKey(nameof(BillingGroup), nameof(BillingGroup.AchAccountType))]))
             await EntityEditing.SaveAsync(db, ct);
     }
 

@@ -25,6 +25,7 @@ public static partial class FieldCatalog
     public const string BillingStatementsPage = "Billing Statements";
     public const string RepaymentDisclosuresPage = "Repayment Disclosures";
     public const string ScraChecksPage = "SCRA Checks";
+    public const string AchFilesPage = "ACH Files";
 
     /// <summary>Only administrators can change these; they are not on the permission grid.</summary>
     public static readonly IReadOnlySet<string> AdminEntities = new HashSet<string>
@@ -76,6 +77,9 @@ public static partial class FieldCatalog
         (typeof(LoanLateFeeWaiver), "Delinquency Actions", Kind.AppendOnly), // Q-34: waiving a late fee needs Add new records; undoing it needs Is Reversed = U
         (typeof(LoanFee), "Delinquency Actions", Kind.AppendOnly), // Q-137 – Q-139: charging a skip tracing fee needs Add new records; waiving needs Waived Amount = U
         (typeof(LoanFeeWaiver), "Delinquency Actions", Kind.AppendOnly), // undoing a returned payment or skip tracing fee waiver needs Is Reversed = U
+        // R-109 - R-116: built and loaded by the ACH jobs; staff can view them. The page and its permissions come with the ACH pages.
+        (typeof(AchFile), AchFilesPage, Kind.SystemMaintained),
+        (typeof(AchEntry), AchFilesPage, Kind.SystemMaintained),
         (typeof(LoanScraBenefit), "Loans", Kind.AppendOnly), // Q-92: recording a benefit needs Add new records; ending or cancelling it needs End Date / Is Cancelled = U
         (typeof(LoanDeferment), "Loans", Kind.AppendOnly), // R-80, R-81: granting one needs Add new records (and Is Restricted Type = U for a restricted type); moving or ending it needs End Date = U
         (typeof(LoanDelinquencyDelivery), "Delinquency Actions", Kind.SystemMaintained), // 2026-11-18: who a late email or letter went to

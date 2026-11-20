@@ -66,7 +66,7 @@ A group left with no loans, and no bills or payments on file, is removed so its 
 ## How to put a group on ACH, or change its bank account
 
 1. Open the group and go to the **ACH** section.
-2. Type the **Routing number** and **Account number**.
+2. Type the **Routing number** and **Account number**, and choose the **Account type**: **Checking** or **Savings** (the ACH file needs it).
 3. Click **Sign up for ACH** (or **Save bank details** if it's already on ACH).
 
 Every loan in the group goes on ACH with these details. Each loan gets the lender's ACH discount the first time.

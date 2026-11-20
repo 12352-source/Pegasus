@@ -299,6 +299,13 @@ public class AccountAccessService(
         var account = request.AccountNumber?.Trim();
         if (!BankNumbers.IsValidRoutingNumber(routing)) errors.Add(new("routingNumber", "isn't a valid 9-digit ABA routing number"));
         if (!BankNumbers.IsValidAccountNumber(account)) errors.Add(new("accountNumber", "must be 4 to 17 digits"));
+        var accountType = request.AccountType?.Trim().ToLowerInvariant() switch
+        {
+            null or "" or "checking" => BankAccountTypes.Checking,
+            "savings" => BankAccountTypes.Savings,
+            _ => null,
+        };
+        if (accountType is null) errors.Add(new("accountType", "must be \"checking\" or \"savings\""));
         CheckConsent(request.Consent, versionRequired: true, errors);
         if (errors.Count > 0) throw new AccountRequestException(errors);
 
@@ -306,7 +313,7 @@ public class AccountAccessService(
         {
             var action = loan.PaymentMethod == PaymentMethods.Ach ? AchAuthorizationActions.Change : AchAuthorizationActions.SignUp;
             var discount = await db.Lenders.Where(l => l.LenderId == loan.LenderId).Select(l => l.AchRateDiscount).SingleAsync(ct);
-            LoanAch.SignUp(db, business.Today, loan, discount, routing!, protector.Protect(account!));
+            LoanAch.SignUp(db, business.Today, loan, discount, routing!, protector.Protect(account!), accountType!);
             // Only the last 4 digits, and none of a short number (the same rule as masking).
             return Consent(caller, loan, action, request.Consent!, routing, account!.Length >= 8 ? account[^4..] : null);
         }, ct);

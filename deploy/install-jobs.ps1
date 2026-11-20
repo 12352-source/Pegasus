@@ -37,7 +37,7 @@ Write-Host "Installing from $PSScriptRoot"
 Write-Host "  $(if (Test-Path $buildInfo) { Get-Content $buildInfo } else { 'a package with no build label' })"
 
 # 1. Copy the programs, keeping the logs. A job that's running right now is waited for.
-foreach ($name in 'Interest accrual', 'Delinquency', 'Deferments', 'End of day', 'Monthly bills', 'Repayment disclosures') {
+foreach ($name in 'Interest accrual', 'Delinquency', 'Deferments', 'End of day', 'Monthly bills', 'ACH files', 'Repayment disclosures') {
     $task = Get-ScheduledTask -TaskPath $taskPath -TaskName $name -ErrorAction SilentlyContinue
     if ($task) {
         $task | Disable-ScheduledTask | Out-Null
@@ -45,7 +45,7 @@ foreach ($name in 'Interest accrual', 'Delinquency', 'Deferments', 'End of day',
     }
 }
 New-Item -ItemType Directory -Force $installPath | Out-Null
-foreach ($job in 'Accrual', 'Delinquency', 'Deferment', 'EndOfDay', 'Billing', 'Letters') {
+foreach ($job in 'Accrual', 'Delinquency', 'Deferment', 'EndOfDay', 'Billing', 'Ach', 'Letters') {
     & robocopy (Join-Path $PSScriptRoot $job) (Join-Path $installPath $job) /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "Copying $job to $installPath failed (robocopy $LASTEXITCODE)." }
 }
@@ -83,6 +83,9 @@ Register-Job 'Deferments' 'Deferment' (New-ScheduledTaskTrigger -Daily -At '00:5
 
 Register-Job 'Monthly bills' 'Billing' (New-ScheduledTaskTrigger -Daily -At '01:00') `
     "Pegasus ($Target): makes the monthly bills due today, after the interest run, into $installPath\print\bills. Safe to run again."
+
+Register-Job 'ACH files' 'Ach' (New-ScheduledTaskTrigger -Daily -At '01:20') `
+    "Pegasus ($Target): posts the ACH debits whose day has come and builds each lender's Nacha debit file for the next banking day, after the bills, into $installPath\ach\outbound (the transmissions team's watched folder, Q-162 b). Safe to run again."
 
 Register-Job 'Repayment disclosures' 'Letters' (New-ScheduledTaskTrigger -Daily -At '01:30') `
     "Pegasus ($Target): makes the Loan Repayment Disclosures waiting (new loans, changed terms, staff requests), after the interest run, into $installPath\print\letters. Safe to run again."

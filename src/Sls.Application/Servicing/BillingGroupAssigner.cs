@@ -39,7 +39,7 @@ public class BillingGroupAssigner(IDbContextFactory<SlsDbContext> dbFactory, ISe
     internal static BillingGroup NewGroupFor(Loan loan, int borrowerId, byte number, string? description = null) => new()
     {
         PersonId = borrowerId, LenderId = loan.LenderId, GroupNumber = number, PaymentDueDay = loan.PaymentDueDay.Value, PaymentMethod = loan.PaymentMethod,
-        AchRoutingNumber = loan.AchRoutingNumber, AchAccountNumber = loan.AchAccountNumber, Description = description,
+        AchRoutingNumber = loan.AchRoutingNumber, AchAccountNumber = loan.AchAccountNumber, AchAccountType = loan.AchAccountType, Description = description,
     };
 
     internal static ValidationException NoNumberLeft() => new(
@@ -89,7 +89,7 @@ public class BillingGroupAssigner(IDbContextFactory<SlsDbContext> dbFactory, ISe
     {
         if (group.PaymentMethod != loan.PaymentMethod) return false;
         if (group.PaymentMethod != PaymentMethods.Ach) return true;
-        return group.AchRoutingNumber == loan.AchRoutingNumber && group.AchAccountNumber is { } a && loan.AchAccountNumber is { } b
+        return group.AchRoutingNumber == loan.AchRoutingNumber && group.AchAccountType == loan.AchAccountType && group.AchAccountNumber is { } a && loan.AchAccountNumber is { } b
             && protector.Unprotect(a) == protector.Unprotect(b);
     }
 

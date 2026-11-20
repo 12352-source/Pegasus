@@ -129,19 +129,20 @@ public class LoanService(
     /// Puts the loan on ACH with these bank details (Q-13). The first time, the lender's ACH discount
     /// comes off the rate and the loan remembers how much. Already on ACH: just replaces the details.
     /// </summary>
-    public async Task SignUpAchAsync(int loanId, byte[] rowVersion, string routingNumber, string accountNumber, CancellationToken ct = default)
+    public async Task SignUpAchAsync(int loanId, byte[] rowVersion, string routingNumber, string accountNumber, string accountType = BankAccountTypes.Checking, CancellationToken ct = default)
     {
         routingNumber = routingNumber.Trim();
         accountNumber = accountNumber.Trim();
         var problems = new List<string>();
         if (!BankNumbers.IsValidRoutingNumber(routingNumber)) problems.Add("Routing number isn't a valid 9-digit ABA routing number.");
         if (!BankNumbers.IsValidAccountNumber(accountNumber)) problems.Add("Account number must be 4 to 17 digits.");
+        if (!BankAccountTypes.All.Contains(accountType)) problems.Add("Choose checking or savings.");
         EntityEditing.ThrowIfAny(problems);
 
         await ChangeAchAsync(loanId, rowVersion, async (db, loan) =>
         {
             var discount = await db.Lenders.Where(l => l.LenderId == loan.LenderId).Select(l => l.AchRateDiscount).SingleAsync(ct);
-            LoanAch.SignUp(db, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), loan, discount, routingNumber, protector.Protect(accountNumber));
+            LoanAch.SignUp(db, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), loan, discount, routingNumber, protector.Protect(accountNumber), accountType);
         }, ct);
     }
 

@@ -412,6 +412,7 @@ and creates four Task Scheduler tasks under **Pegasus**, run as SYSTEM:
 | Delinquency | Every night at 00:45 | Updates days and amount past due and charges late fees (Q-113), before the bills |
 | Deferments | Every night at 00:50 | Makes pending repayment terms ahead of the end of a deferment, and starts repayment the day after it ends (Q-131), before the disclosures |
 | Monthly bills | Every night at 01:00 | Makes the bills due today into `C:\Services\SlsJobs\print\bills` (Q-97) |
+| ACH files | Every night at 01:20 | Posts the ACH debits whose day has come, and builds each lender's Nacha file for the next banking day into `C:ServicesSlsJobschoutbound` (R-109) |
 | Repayment disclosures | Every night at 01:30 | Makes the waiting Loan Repayment Disclosures into `C:\Services\SlsJobs\print\letters` (Q-89) |
 | End of day | Every 15 minutes | Once a business day has ended, snapshots balances and runs the cash/non-cash check |
 

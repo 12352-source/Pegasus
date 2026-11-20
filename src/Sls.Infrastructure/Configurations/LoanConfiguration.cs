@@ -59,6 +59,8 @@ public class LoanConfiguration : IEntityTypeConfiguration<Loan>
         b.CheckIn(nameof(Loan.PaymentMethod), PaymentMethods.All);
         b.Property(l => l.AchRoutingNumber).Code(9, fixedLength: true);
         b.Property(l => l.AchAccountNumber).Encrypted();
+        b.Property(l => l.AchAccountType).Code(1, fixedLength: true).HasDefaultValue(BankAccountTypes.Checking);
+        b.CheckIn(nameof(Loan.AchAccountType), BankAccountTypes.All);
         b.Property(l => l.AchRateDiscountApplied).Rate();
         b.Check("AchRateDiscountApplied", "[AchRateDiscountApplied] >= 0");
         b.Check("AchDetails", "[PaymentMethod] <> 'A' OR ([AchRoutingNumber] IS NOT NULL AND [AchAccountNumber] IS NOT NULL)");

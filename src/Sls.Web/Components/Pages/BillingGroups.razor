@@ -173,6 +173,7 @@ else
                         @if (Perms.CanView(nameof(BillingGroup), nameof(BillingGroup.AchRoutingNumber)))
                         {
                             <label><span>Routing number</span><input value="@group.AchRoutingNumber" readonly class="short" /></label>
+                            <label><span>Account type</span><input value="@BankAccountTypes.Label(group.AchAccountType)" readonly class="short" /></label>
                         }
                         @if (Perms.CanView(nameof(BillingGroup), nameof(BillingGroup.AchAccountNumber)))
                         {
@@ -194,6 +195,7 @@ else
                     <div class="form fields">
                         <label><span>Routing number<HelpTip Entity="@nameof(BillingGroup)" Field="@nameof(BillingGroup.AchRoutingNumber)" /></span><input @bind="_achRouting" maxlength="9" inputmode="numeric" autocomplete="off" class="short" /></label>
                         <label><span>Account number<HelpTip Entity="@nameof(BillingGroup)" Field="@nameof(BillingGroup.AchAccountNumber)" /></span><input @bind="_achAccount" maxlength="17" inputmode="numeric" autocomplete="off" /></label>
+                        <label><span>Account type<HelpTip Entity="@nameof(BillingGroup)" Field="@nameof(BillingGroup.AchAccountType)" /></span><select @bind="_achType"><option value="@BankAccountTypes.Checking">Checking</option><option value="@BankAccountTypes.Savings">Savings</option></select></label>
                     </div>
                     <div class="actions">
                         <button type="button" class="primary" @onclick="SignUpAchAsync">@(group.PaymentMethod == PaymentMethods.Ach ? "Save bank details" : "Sign up for ACH")</button>
@@ -228,7 +230,7 @@ else
     private string? _newLoanNumber, _newDescription;
 
     private BillingGroupDetail? _detail;
-    private string? _description, _maskedAch, _achRouting, _achAccount;
+    private string? _description, _maskedAch, _achRouting, _achAccount, _achType = BankAccountTypes.Checking;
     private int? _confirmRemove;
     private bool _confirmLeave;
     private int? _shownId;
@@ -271,6 +273,7 @@ else
         _description = _detail.Group.Description;
         _maskedAch = Perms.CanView(nameof(BillingGroup), nameof(BillingGroup.AchAccountNumber)) ? GroupData.MaskedAchAccountNumber(_detail.Group) : null;
         _achRouting = _achAccount = null;
+        _achType = _detail?.Group.AchAccountType ?? BankAccountTypes.Checking;
         _confirmRemove = null;
         _confirmLeave = false;
     }
@@ -325,7 +328,7 @@ else
     {
         var group = _detail!.Group;
         var wasAch = group.PaymentMethod == PaymentMethods.Ach;
-        if (await Run(() => GroupData.SignUpAchAsync(group.BillingGroupId, group.RowVersion, _achRouting ?? "", _achAccount ?? "")))
+        if (await Run(() => GroupData.SignUpAchAsync(group.BillingGroupId, group.RowVersion, _achRouting ?? "", _achAccount ?? "", _achType ?? BankAccountTypes.Checking)))
         {
             await SelectAsync(group.BillingGroupId);
             Message = wasAch ? "Bank details saved on the group and its loans." : "The group and its loans are on ACH. Each loan's ACH discount has been taken off its rate.";

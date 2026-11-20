@@ -258,7 +258,7 @@ public class BillingService(
         string? achLast4 = null;
         if (bill.BillType == BillTypes.Ach)
         {
-            bill.AchDebitDate = dueDate.AddDays(-loans[0].Program.AchDebitDaysBeforeDue);
+            bill.AchDebitDate = BankingDays.OnOrBefore(dueDate.AddDays(-loans[0].Program.AchDebitDaysBeforeDue)); // a weekend or bank holiday: the banking day before (Q-74, proposed)
             var account = group?.AchAccountNumber ?? loans[0].AchAccountNumber;
             var number = account is { Length: > 0 } a ? protector.Unprotect(a) : null;
             achLast4 = number is { Length: >= 4 } ? number[^4..] : null; // only the last 4 digits are ever printed
