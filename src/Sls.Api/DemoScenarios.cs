@@ -43,6 +43,16 @@ public static class DemoScenarios
         }
         await db.SaveChangesAsync(ct);
 
+        // Made-up NACHA settings for the demo lender, so the nightly ACH job can build a file for it (the routing numbers only have to pass the check digit; nothing is ever sent).
+        var lender = await db.Lenders.SingleAsync(l => l.LenderCode == DevDataSeeder.LenderCode, ct);
+        if (lender.AchImmediateDestination is null)
+        {
+            (lender.AchImmediateDestination, lender.AchImmediateDestinationName, lender.AchImmediateOrigin, lender.AchImmediateOriginName) = ("091000019", "DEMO BANK", "1999999999", "DEMO LENDER");
+            (lender.AchOriginatingDfiId, lender.AchCompanyName, lender.AchCompanyId, lender.AchCompanyEntryDescription) = ("09100001", "DEMO LENDER", "1999999999", "LOAN PYMT");
+            await db.SaveChangesAsync(ct);
+            report.Add("DEMO lender: made-up NACHA settings added");
+        }
+
         // An API client of its own, made the first time.
         var clients = services.GetRequiredService<ApiClientService>();
         var clientId = await db.ApiClients.Where(c => c.Name == ClientName && c.IsActive).Select(c => (int?)c.ApiClientId).FirstOrDefaultAsync(ct);
@@ -66,6 +76,8 @@ public static class DemoScenarios
             Loan("DEMO-LATE", today.AddDays(-100), 3000m, 300m, "Lena", "Latepayer", "999009001", "41 Behind Blvd"),
             Loan("DEMO-DEFER", today.AddDays(-100), 2000m, 200m, "Dana", "Deferred", "999009002", "42 Pause Ave"),
             Loan("DEMO-FEES", today.AddDays(-75), 1500m, 150m, "Finn", "Feesample", "999009003", "43 Returned Ct"),
+            Loan("DEMO-ACH", today.AddDays(-20), 2400m, 200m, "Alan", "Autodebit", "999009004", "44 Autopay Way"),
+            Loan("DEMO-ACH-NOW", today.AddDays(-29), 1800m, 150m, "Nora", "Nowdue", "999009005", "45 Soon Street"), // first payment due within days: the whole ACH loop runs this week
         };
         foreach (var loan in wanted)
         {
@@ -73,6 +85,16 @@ public static class DemoScenarios
             var result = await services.GetRequiredService<LoanLoadService>().LoadAsync(new LoanLoadRequest { BatchId = "DEMO-SCENARIOS", Loans = [loan] }, clientId.Value, ct);
             var r = result.Results[0];
             report.Add($"{loan.SourceLoanId}: {r.Status} loan {r.LoanNumber} {string.Join("; ", r.Errors.Select(e => $"{e.Field}: {e.Message}"))}");
+        }
+
+        // The ACH loan: signed up for ACH (a checking account with made-up numbers). Its bill, and then its debit file, come from the nightly jobs.
+        foreach (var achId in new[] { "DEMO-ACH", "DEMO-ACH-NOW" })
+        {
+            var achLoan = await db.Loans.AsNoTracking().SingleOrDefaultAsync(l => l.SourceLoanId == achId, ct);
+            if (achLoan is not { PaymentMethod: PaymentMethods.PaperBill }) continue;
+            await services.GetRequiredService<LoanService>().SignUpAchAsync(achLoan.LoanId, achLoan.RowVersion, "021000021", "000123456789", BankAccountTypes.Checking, ct);
+            var signed = await db.Loans.AsNoTracking().SingleAsync(l => l.LoanId == achLoan.LoanId, ct);
+            report.Add($"{achId}: on ACH (checking); next payment due {signed.NextPaymentDueDate:yyyy-MM-dd}, so its bill is made 21 days before and its debit file the banking day before the debit date");
         }
 
         // The deferred loan: it pays its first installment, then goes back to school (a loan can't be deferred before one payment has come due).
