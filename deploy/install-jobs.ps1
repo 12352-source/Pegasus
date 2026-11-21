@@ -50,6 +50,9 @@ foreach ($job in 'Accrual', 'Delinquency', 'Deferment', 'EndOfDay', 'Billing', '
     if ($LASTEXITCODE -ge 8) { throw "Copying $job to $installPath failed (robocopy $LASTEXITCODE)." }
 }
 Copy-Item (Join-Path $PSScriptRoot 'run-job.ps1'), $buildInfo $installPath -Force
+# The ACH folders (R-109, R-112): debit files are written to ach\outbound for the transmissions team to collect, and the bank's return files are picked up from ach\inbound.
+# Point Ach:OutboundFolder and Ach:InboundFolder at the transmissions team's shared folders when they are agreed (Q-162).
+New-Item -ItemType Directory -Force (Join-Path $installPath 'ach\outbound'), (Join-Path $installPath 'ach\inbound') | Out-Null
 Write-Host "Copied the jobs to $installPath."
 
 # 2. Database access for SYSTEM.
