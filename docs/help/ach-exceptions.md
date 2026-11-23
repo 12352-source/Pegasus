@@ -10,7 +10,7 @@ The ACH jobs do most of their work on their own. This page lists what needs a pe
 
 ## What can be on the page
 
-Each part appears only when it has something to show. The **Days** column is how long the item has waited.
+Each part appears only when it has something to show. The **Days** column is how long the item has waited. An item that has waited more than 2 banking days is marked **(aged)**, and the top of the page counts them. Handle those first.
 
 ### Returns to look at
 

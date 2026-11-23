@@ -52,6 +52,49 @@ public class AchFileService(IDbContextFactory<SlsDbContext> dbFactory, IFieldPer
             business.ToBusinessTime(r.CreatedAtUtc), r.ResolvedDate is not null))];
     }
 
+    /// <summary>One lender's debits for one effective entry date, added up from the entries in the files Pegasus built (R-115, Q-167 c).</summary>
+    /// <param name="Check">"OK", "Not due yet", or what needs a look.</param>
+    public sealed record AchDailyTotal(DateOnly EffectiveDate, string LenderCode, int Files, int DebitCount, decimal DebitAmount, int Prenotes, int PostedCount, decimal PostedAmount,
+        int ReturnedCount, decimal ReturnedAmount, int OpenCount, int ProblemCount, string Check)
+    {
+        /// <summary>What the bank should settle for the day if nothing else comes back: debits sent less debits returned. The bank's own figure joins this when its package is known (Q-162).</summary>
+        public decimal NetExpected => DebitAmount - ReturnedAmount;
+        public bool NeedsLook => OpenCount > 0 || ProblemCount > 0;
+    }
+
+    public const int DailyTotalsDays = 30;
+
+    /// <summary>
+    /// The daily control totals: for each lender and effective entry date in the last <see cref="DailyTotalsDays"/> days, what was sent (debits and prenotes), what was posted
+    /// as payments, what the bank returned, and anything not accounted for (a debit past its date that isn't posted, or one with a problem). Newest day first.
+    /// </summary>
+    public async Task<List<AchDailyTotal>> DailyTotalsAsync(int? lenderId, DateOnly? asOf = null, CancellationToken ct = default)
+    {
+        await RequireViewAsync(ct);
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var today = asOf ?? business.Today;
+        var since = today.AddDays(-DailyTotalsDays);
+        var query = db.AchEntries.AsNoTracking().Where(e => e.AchFile.Direction == AchFileDirections.Origination && e.AchFile.EffectiveEntryDate >= since);
+        if (lenderId is { } l) query = query.Where(e => e.AchFile.LenderId == l);
+        var entries = await query.Select(e => new
+        {
+            Effective = e.AchFile.EffectiveEntryDate!.Value, e.AchFile.Lender.LenderCode, e.AchFileId, e.IsPrenote, e.Amount, e.Status, Posted = e.PaymentId != null || e.GroupPaymentId != null,
+        }).ToListAsync(ct);
+
+        return [.. entries.GroupBy(e => (e.Effective, e.LenderCode)).OrderByDescending(g => g.Key.Effective).ThenBy(g => g.Key.LenderCode, StringComparer.Ordinal).Select(g =>
+        {
+            var debits = g.Where(e => !e.IsPrenote).ToList();
+            var open = g.Key.Effective <= today ? debits.Count(e => e.Status == AchEntryStatuses.Built) : 0;
+            var problems = debits.Count(e => e.Status == AchEntryStatuses.Problem);
+            var check = open > 0 || problems > 0
+                ? "Needs a look: " + string.Join(", ", new[] { open > 0 ? $"{open} not posted" : null, problems > 0 ? $"{problems} with a problem" : null }.OfType<string>())
+                : g.Key.Effective > today ? "Not due yet" : "OK";
+            return new AchDailyTotal(g.Key.Effective, g.Key.LenderCode, g.Select(e => e.AchFileId).Distinct().Count(), debits.Count, debits.Sum(e => e.Amount), g.Count(e => e.IsPrenote),
+                debits.Count(e => e.Posted), debits.Where(e => e.Posted).Sum(e => e.Amount), debits.Count(e => e.Status == AchEntryStatuses.Returned),
+                debits.Where(e => e.Status == AchEntryStatuses.Returned).Sum(e => e.Amount), open, problems, check);
+        })];
+    }
+
     public async Task<AchFileDetail?> GetAsync(int fileId, CancellationToken ct = default)
     {
         var set = await RequireViewAsync(ct);

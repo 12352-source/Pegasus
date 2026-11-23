@@ -145,6 +145,15 @@ public class BankingDaysTests
     }
 
     [Fact]
+    public void Banking_days_between_two_dates_skip_weekends_and_holidays()
+    {
+        Assert.Equal(1, BankingDays.Between(new DateOnly(2026, 11, 20), new DateOnly(2026, 11, 23)));  // Fri -> Mon
+        Assert.Equal(3, BankingDays.Between(new DateOnly(2026, 11, 24), new DateOnly(2026, 11, 30)));  // Tue -> Wed, Fri (Thanksgiving Thu), Mon
+        Assert.Equal(0, BankingDays.Between(new DateOnly(2026, 11, 23), new DateOnly(2026, 11, 23)));
+        Assert.Equal(0, BankingDays.Between(new DateOnly(2026, 11, 23), new DateOnly(2026, 11, 20)));
+    }
+
+    [Fact]
     public void A_prenote_is_a_zero_amount_debit_style_entry_that_checks_clean()
     {
         var header = new AchBatchHeader("200", "CO", null, "1234567890", "PPD", "LOAN PYMT", new DateOnly(2026, 10, 30), "09100001", 1);

@@ -27,6 +27,13 @@ else
         Everything from the ACH jobs that needs a person, oldest first. Each item leaves this list when it is handled: type what was done and click the button. Nothing here is
         a surprise payment or a lost one: a returned payment is already reversed, and a new debit is never made for you.
     </p>
+    <p>
+        <strong>@_data.Total @(_data.Total == 1 ? "item needs" : "items need") a person.</strong>
+        @if (_data.AgedCount > 0)
+        {
+            <span> @_data.AgedCount @(_data.AgedCount == 1 ? "is" : "are") <strong>aged</strong>: waiting more than @AchExceptionService.AgedAfterBankingDays banking days. Handle those first.</span>
+        }
+    </p>
     <Feedback Error="@Error" Message="@Message" Problems="@Problems" />
     @if (_data.Total == 0)
     {
@@ -55,7 +62,7 @@ else
                     @foreach (var r in _data.Returns)
                     {
                         <tr>
-                            <td class="num">@r.AgeDays</td>
+                            <td class="num">@r.AgeDays@(r.Aged ? " (aged)" : "")</td>
                             <td>@r.LenderCode</td>
                             <td>@r.ReasonCode: @r.ReasonText</td>
                             <td>@r.For<br /><span class="hint">trace @r.OriginalTraceNumber</span></td>
@@ -102,7 +109,7 @@ else
                     @foreach (var n in _data.Notices)
                     {
                         <tr>
-                            <td class="num">@n.AgeDays</td>
+                            <td class="num">@n.AgeDays@(n.Aged ? " (aged)" : "")</td>
                             <td>@n.LenderCode</td>
                             <td>@n.ChangeCode: @n.ChangeText</td>
                             <td>@n.For<br /><span class="hint">trace @n.OriginalTraceNumber</span></td>
@@ -154,7 +161,7 @@ else
                     @foreach (var e in _data.Entries)
                     {
                         <tr>
-                            <td class="num">@e.AgeDays</td>
+                            <td class="num">@e.AgeDays@(e.Aged ? " (aged)" : "")</td>
                             <td>@e.LenderCode</td>
                             <td>@e.For<br /><span class="hint">trace @e.TraceNumber</span></td>
                             <td class="num">@e.Amount.ToString("C")</td>
@@ -199,7 +206,7 @@ else
                     @foreach (var f in _data.Files)
                     {
                         <tr>
-                            <td class="num">@f.AgeDays</td>
+                            <td class="num">@f.AgeDays@(f.Aged ? " (aged)" : "")</td>
                             <td>@f.LenderCode</td>
                             <td>@(f.Direction == AchFileDirections.Origination ? "Debit file built" : "Bank file refused")</td>
                             <td>@f.FileName</td>

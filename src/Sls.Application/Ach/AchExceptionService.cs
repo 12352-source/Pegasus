@@ -9,21 +9,23 @@ namespace Sls.Application.Ach;
 
 /// <summary>A return that needs a person: no matching debit, a different amount, a payment that couldn't be reversed, or a rule that says review.</summary>
 public sealed record AchReturnException(int AchReturnId, byte[] RowVersion, string LenderCode, string ReasonCode, string ReasonText, string Disposition, string For, decimal Amount,
-    string OriginalTraceNumber, string? Problem, string Action, int AgeDays, DateOnly Received);
+    string OriginalTraceNumber, string? Problem, string Action, int AgeDays, DateOnly Received, bool Aged);
 
 /// <summary>A debit that was built but couldn't be posted as a payment.</summary>
-public sealed record AchEntryException(int AchEntryId, byte[] RowVersion, string LenderCode, string For, string TraceNumber, decimal Amount, DateOnly? EffectiveDate, string? Problem, int AgeDays);
+public sealed record AchEntryException(int AchEntryId, byte[] RowVersion, string LenderCode, string For, string TraceNumber, decimal Amount, DateOnly? EffectiveDate, string? Problem, int AgeDays, bool Aged);
 
 /// <summary>A file the bank sent that was refused, or a built file that couldn't be written to the outbound folder.</summary>
-public sealed record AchFileException(int AchFileId, byte[] RowVersion, string LenderCode, string Direction, string FileName, string? Problem, int AgeDays);
+public sealed record AchFileException(int AchFileId, byte[] RowVersion, string LenderCode, string Direction, string FileName, string? Problem, int AgeDays, bool Aged);
 
 /// <summary>A bank's correction for future debits, waiting for staff.</summary>
-public sealed record AchNoticeRow(int AchNotificationId, byte[] RowVersion, string LenderCode, string ChangeCode, string ChangeText, bool CanApply, string For, string OriginalTraceNumber, int AgeDays);
+public sealed record AchNoticeRow(int AchNotificationId, byte[] RowVersion, string LenderCode, string ChangeCode, string ChangeText, bool CanApply, string For, string OriginalTraceNumber, int AgeDays, bool Aged);
 
 public sealed record AchExceptionList(IReadOnlyList<AchReturnException> Returns, IReadOnlyList<AchEntryException> Entries, IReadOnlyList<AchFileException> Files, IReadOnlyList<AchNoticeRow> Notices,
     bool CanResolve, bool CanReviewNotices)
 {
     public int Total => Returns.Count + Entries.Count + Files.Count + Notices.Count;
+    /// <summary>Items older than <see cref="AchExceptionService.AgedAfterBankingDays"/> banking days (Q-167 c, answered 2026-11-23).</summary>
+    public int AgedCount => Returns.Count(r => r.Aged) + Entries.Count(e => e.Aged) + Files.Count(x => x.Aged) + Notices.Count(n => n.Aged);
 }
 
 /// <summary>
@@ -33,6 +35,8 @@ public sealed record AchExceptionList(IReadOnlyList<AchReturnException> Returns,
 public class AchExceptionService(IDbContextFactory<SlsDbContext> dbFactory, IFieldPermissionService permissions, SaveAllowances allowances, ICurrentUser currentUser, BusinessClock business)
 {
     public const int MaxNoteLength = 500;
+    /// <summary>An item is "aged" once it has waited more than this many banking days (Q-167 c, answered 2026-11-23).</summary>
+    public const int AgedAfterBankingDays = 2;
 
     private static readonly Dictionary<string, string> ChangeTexts = new()
     {
@@ -41,6 +45,8 @@ public class AchExceptionService(IDbContextFactory<SlsDbContext> dbFactory, IFie
     };
 
     private int Age(DateTime utc) => Math.Max(0, business.Today.DayNumber - DateOnly.FromDateTime(business.ToBusinessTime(utc)).DayNumber);
+
+    private bool IsAged(DateTime utc) => BankingDays.Between(DateOnly.FromDateTime(business.ToBusinessTime(utc)), business.Today) > AgedAfterBankingDays;
 
     public async Task<AchExceptionList> ListAsync(CancellationToken ct = default)
     {
@@ -66,11 +72,11 @@ public class AchExceptionService(IDbContextFactory<SlsDbContext> dbFactory, IFie
 
         return new AchExceptionList(
             [.. returns.Select(r => new AchReturnException(r.AchReturnId, r.RowVersion, r.LenderCode, r.ReasonCode, rules.GetValueOrDefault(r.ReasonCode) ?? "Not in the return rules table", r.Disposition,
-                r.AchEntryId is { } id ? labels.GetValueOrDefault(id) ?? "" : "no matching debit", r.Amount, r.OriginalTraceNumber, r.Problem, r.ReturnRuleAction ?? "", Age(r.CreatedAtUtc), DateOnly.FromDateTime(business.ToBusinessTime(r.CreatedAtUtc))))],
-            [.. problemEntries.Select(e => new AchEntryException(e.AchEntryId, e.RowVersion, e.AchFile.Lender.LenderCode, labels.GetValueOrDefault(e.AchEntryId) ?? "", e.TraceNumber, e.Amount, e.AchFile.EffectiveEntryDate, e.Problem, Age(e.CreatedAtUtc)))],
-            [.. files.Select(f => new AchFileException(f.AchFileId, f.RowVersion, f.LenderCode, f.Direction, f.FileName, f.Problem, Age(f.CreatedAtUtc)))],
+                r.AchEntryId is { } id ? labels.GetValueOrDefault(id) ?? "" : "no matching debit", r.Amount, r.OriginalTraceNumber, r.Problem, r.ReturnRuleAction ?? "", Age(r.CreatedAtUtc), DateOnly.FromDateTime(business.ToBusinessTime(r.CreatedAtUtc)), IsAged(r.CreatedAtUtc)))],
+            [.. problemEntries.Select(e => new AchEntryException(e.AchEntryId, e.RowVersion, e.AchFile.Lender.LenderCode, labels.GetValueOrDefault(e.AchEntryId) ?? "", e.TraceNumber, e.Amount, e.AchFile.EffectiveEntryDate, e.Problem, Age(e.CreatedAtUtc), IsAged(e.CreatedAtUtc)))],
+            [.. files.Select(f => new AchFileException(f.AchFileId, f.RowVersion, f.LenderCode, f.Direction, f.FileName, f.Problem, Age(f.CreatedAtUtc), IsAged(f.CreatedAtUtc)))],
             [.. notices.Select(n => new AchNoticeRow(n.AchNotificationId, n.RowVersion, n.LenderCode, n.ChangeCode, ChangeTexts.GetValueOrDefault(n.ChangeCode) ?? "A change", AchReturnService.SupportedChangeCodes.Contains(n.ChangeCode),
-                n.AchEntryId is { } id ? labels.GetValueOrDefault(id) ?? "" : "no matching debit", n.OriginalTraceNumber, Age(n.CreatedAtUtc)))],
+                n.AchEntryId is { } id ? labels.GetValueOrDefault(id) ?? "" : "no matching debit", n.OriginalTraceNumber, Age(n.CreatedAtUtc), IsAged(n.CreatedAtUtc)))],
             set.CanUpdate(nameof(AchReturn), nameof(AchReturn.ResolvedDate)), set.CanUpdate(nameof(AchNotificationOfChange), nameof(AchNotificationOfChange.Status)));
     }
 

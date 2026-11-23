@@ -27,6 +27,57 @@ else
     <Feedback Error="@Error" Message="@Message" Problems="@Problems" />
 
     <section class="panel">
+        <h2>Daily totals</h2>
+        <p class="hint">
+            For each lender and each day debits were due (the last @AchFileService.DailyTotalsDays days, for the lender chosen below): what Pegasus sent, what it posted as payments, and what the bank
+            returned. <strong>Net expected</strong> is sent less returned, to match against the bank's settlement. A day that needs a look has a debit that is past its date and not posted, or one with a problem.
+        </p>
+        @if (_totals.Count == 0)
+        {
+            <p class="hint">No debit files in the last @AchFileService.DailyTotalsDays days.</p>
+        }
+        else
+        {
+            <div class="table-scroll">
+            <table class="grid">
+                <caption class="visually-hidden">Daily ACH control totals</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Debit date</th>
+                        <th scope="col">Lender</th>
+                        <th scope="col" class="num">Debits sent</th>
+                        <th scope="col" class="num">Amount sent</th>
+                        <th scope="col" class="num">Prenotes</th>
+                        <th scope="col" class="num">Posted</th>
+                        <th scope="col" class="num">Returned</th>
+                        <th scope="col" class="num">Amount returned</th>
+                        <th scope="col" class="num">Net expected</th>
+                        <th scope="col">Check</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var t in _totals)
+                    {
+                        <tr>
+                            <td class="nowrap">@t.EffectiveDate.ToString("yyyy-MM-dd")</td>
+                            <td>@t.LenderCode</td>
+                            <td class="num">@t.DebitCount</td>
+                            <td class="num">@t.DebitAmount.ToString("C")</td>
+                            <td class="num">@t.Prenotes</td>
+                            <td class="num">@t.PostedCount (@t.PostedAmount.ToString("C"))</td>
+                            <td class="num">@t.ReturnedCount</td>
+                            <td class="num">@t.ReturnedAmount.ToString("C")</td>
+                            <td class="num">@t.NetExpected.ToString("C")</td>
+                            <td>@if (t.NeedsLook) { <strong>@t.Check</strong> } else { @t.Check }</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        }
+    </section>
+
+    <section class="panel">
         <h2>Files</h2>
         <div class="form fields">
             <label><span>Lender</span>
@@ -217,6 +268,7 @@ else
 
     private List<AchLenderChoice> _lenders = [];
     private List<AchFileRow> _files = [];
+    private List<AchFileService.AchDailyTotal> _totals = [];
     private AchFileDetail? _detail;
     private string? _lender, _direction;
     private string? _pickedName;
@@ -233,7 +285,11 @@ else
     {
         ClearFeedback();
         await Run(async () =>
-            _files = await Files.ListAsync(int.TryParse(_lender, out var id) ? id : null, string.IsNullOrEmpty(_direction) ? null : _direction));
+        {
+            var lenderId = int.TryParse(_lender, out var id) ? id : (int?)null;
+            _files = await Files.ListAsync(lenderId, string.IsNullOrEmpty(_direction) ? null : _direction);
+            _totals = await Files.DailyTotalsAsync(lenderId);
+        });
     }
 
     private async Task ShowAsync(int fileId)

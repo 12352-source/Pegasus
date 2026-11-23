@@ -131,6 +131,15 @@ public static class BankingDays
     /// <summary>The first banking day after <paramref name="day"/>.</summary>
     public static DateOnly NextAfter(DateOnly day) => OnOrAfter(day.AddDays(1));
 
+    /// <summary>How many banking days fall after <paramref name="from"/> up to and including <paramref name="to"/> (0 if <paramref name="to"/> isn't later).</summary>
+    public static int Between(DateOnly from, DateOnly to)
+    {
+        var n = 0;
+        for (var day = from.AddDays(1); day <= to; day = day.AddDays(1))
+            if (IsBankingDay(day)) n++;
+        return n;
+    }
+
     /// <summary>The banking day <paramref name="count"/> banking days after <paramref name="day"/> (a prenote's wait, R-26).</summary>
     public static DateOnly Add(DateOnly day, int count)
     {

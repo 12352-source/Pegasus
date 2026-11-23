@@ -26,6 +26,15 @@ transaction code (**27** a checking debit, **37** a savings debit, **22** the of
 
 For a **bank file**, the details say how many entries were returned, how many were reversed, how many had no matching debit, and how many are for review.
 
+## How to check the day's totals
+
+The **Daily totals** panel at the top of the page is for the daily check. It has one row for each lender and each day debits were due, for the last 30 days (choose a lender in **Files** below and click **Show files** to see only that lender).
+
+1. Look at the **Check** column. **OK** means every debit that was due is accounted for: posted as a payment, or returned by the bank. **Not due yet** is a file built for a later day. **Needs a look** means a debit is past its date and not posted, or has a problem. Open **ACH exceptions** and handle it.
+2. **Debits sent** and **Amount sent** are what Pegasus put in the file. **Prenotes** are the $0 test entries, which are counted apart.
+3. **Posted** is how many of those debits became payments, with their total. **Returned** and **Amount returned** are what the bank sent back.
+4. **Net expected** is the amount sent less the amount returned. Match it against what the bank settles for the day. Pegasus doesn't have the bank's own figure yet, so that last comparison is done by hand.
+
 ## How to download a copy of a debit file
 
 1. Show the file as above and click **Download a copy**.
