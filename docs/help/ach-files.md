@@ -17,7 +17,7 @@ Bank account numbers are never shown on this page. Each debit is named by its lo
 3. Click **Show** on a file's row to see its details below the list.
 
 For a **debit file**, the details list every entry: who is debited (a loan, or a billing group and its borrower's account number), the **trace number**, the entry class (**PPD** or **WEB**), the
-transaction code (**27** a checking debit, **37** a savings debit, **22** the offsetting credit of a balanced file), the amount, and what became of it:
+transaction code (**27** a checking debit, **37** a savings debit, **22** the offsetting credit of a balanced file, **28** or **38** a $0 prenote that tests a checking or savings account before the first debit, shown as "(prenote)"), the amount, and what became of it:
 
 - **Built**: waiting for its effective date.
 - **Posted as a payment**: the debit's day came and the payment was posted.

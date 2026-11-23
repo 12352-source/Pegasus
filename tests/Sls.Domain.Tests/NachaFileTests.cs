@@ -137,6 +137,26 @@ public class BankingDaysTests
         Assert.Equal(expected, BankingDays.IsBankingDay(new DateOnly(year, month, day)));
 
     [Fact]
+    public void Banking_days_are_counted_past_weekends_and_holidays()
+    {
+        Assert.Equal(new DateOnly(2026, 11, 2), BankingDays.Add(new DateOnly(2026, 10, 28), 3));  // Wed -> Thu, Fri, Mon
+        Assert.Equal(new DateOnly(2026, 11, 30), BankingDays.Add(new DateOnly(2026, 11, 24), 3)); // Tue -> Wed, Fri (Thanksgiving is Thu), Mon
+        Assert.Equal(new DateOnly(2026, 10, 28), BankingDays.Add(new DateOnly(2026, 10, 28), 0));
+    }
+
+    [Fact]
+    public void A_prenote_is_a_zero_amount_debit_style_entry_that_checks_clean()
+    {
+        var header = new AchBatchHeader("200", "CO", null, "1234567890", "PPD", "LOAN PYMT", new DateOnly(2026, 10, 30), "09100001", 1);
+        var batch = new AchBatch(header, [new AchEntryLine(AchTransactionCodes.PrenoteFor(BankAccountTypes.Checking), "021000021", "123456789", 0m, "L1", "ANN", "", "091000010000001")]);
+        var text = NachaFile.Build(new AchFileHeader("091000019", "BANK", "1234567890", "CO", new DateTime(2026, 10, 29, 9, 0, 0), "A"), [batch]);
+        Assert.Empty(NachaFile.Check(text));
+        Assert.Equal(("28", "0000000000"), (text.Split("\r\n").Single(l => l.StartsWith('6')).Substring(1, 2), text.Split("\r\n").Single(l => l.StartsWith('6')).Substring(29, 10)));
+        Assert.Equal((1, 0m), NachaFile.Totals([batch]));
+        Assert.True(AchTransactionCodes.IsPrenote("38"));
+    }
+
+    [Fact]
     public void The_nearest_banking_day_is_found_before_after_and_next()
     {
         Assert.Equal(new DateOnly(2026, 11, 25), BankingDays.OnOrBefore(new DateOnly(2026, 11, 26))); // before Thanksgiving

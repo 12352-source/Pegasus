@@ -20,6 +20,8 @@ The bank returned these debits, and either the return rule for the code says a p
 - **Amount differs**: the bank returned a different amount than the debit. Nothing was reversed; look into it.
 - **Review** (for example R07 authorization revoked, R10 not authorized): the payment was reversed and the borrower was taken off ACH. Contact the borrower or Compliance as your procedure says.
 
+- **Prenote returned** (for example R03 no account, R04 invalid account number): the bank rejected the $0 test entry, so the borrower was taken off ACH and no debit was sent. Correct the bank details with the borrower, then sign them up for ACH again on the Loans or Billing Groups page; the new details get a new prenote.
+
 To handle one, type what was done in its **What was done** box and click **Mark handled**.
 
 ### Notifications of change

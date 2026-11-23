@@ -145,7 +145,7 @@ else
                                 <td>@e.For</td>
                                 <td class="nowrap">@e.TraceNumber</td>
                                 <td>@e.EntryClass</td>
-                                <td>@e.TransactionCode</td>
+                                <td>@e.TransactionCode@(AchTransactionCodes.IsPrenote(e.TransactionCode) ? " (prenote)" : "")</td>
                                 <td class="num">@e.Amount.ToString("C")</td>
                                 <td>@EntryStatusText(e.Status)</td>
                                 <td>@e.Problem</td>

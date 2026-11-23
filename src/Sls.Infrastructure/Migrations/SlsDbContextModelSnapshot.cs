@@ -930,6 +930,9 @@ namespace Sls.Infrastructure.Migrations
                         .HasDefaultValue("C")
                         .IsFixedLength();
 
+                    b.Property<DateOnly?>("AchPrenoteDate")
+                        .HasColumnType("date");
+
                     b.Property<string>("AchRoutingNumber")
                         .HasMaxLength(9)
                         .IsUnicode(false)

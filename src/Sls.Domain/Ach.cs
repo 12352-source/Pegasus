@@ -30,9 +30,14 @@ public static class AchEntryStatuses
 /// <summary>Nacha transaction codes for the entries this system writes (consumer debits, and the offsetting credit of a balanced file).</summary>
 public static class AchTransactionCodes
 {
-    public const string CheckingDebit = "27", SavingsDebit = "37", CheckingCredit = "22";
+    public const string CheckingDebit = "27", SavingsDebit = "37", CheckingCredit = "22", CheckingPrenote = "28", SavingsPrenote = "38";
 
     public static string DebitFor(string accountType) => accountType == BankAccountTypes.Savings ? SavingsDebit : CheckingDebit;
+
+    /// <summary>The $0 test entry for a checking (28) or savings (38) account.</summary>
+    public static string PrenoteFor(string accountType) => accountType == BankAccountTypes.Savings ? SavingsPrenote : CheckingPrenote;
+
+    public static bool IsPrenote(string code) => code is "28" or "38";
 
     /// <summary>27, 28, 37 and 38 take money out of the receiver's account; 22, 23, 32 and 33 put money in.</summary>
     public static bool IsDebit(string code) => code is "27" or "28" or "37" or "38";
@@ -125,6 +130,13 @@ public static class BankingDays
 
     /// <summary>The first banking day after <paramref name="day"/>.</summary>
     public static DateOnly NextAfter(DateOnly day) => OnOrAfter(day.AddDays(1));
+
+    /// <summary>The banking day <paramref name="count"/> banking days after <paramref name="day"/> (a prenote's wait, R-26).</summary>
+    public static DateOnly Add(DateOnly day, int count)
+    {
+        for (var i = 0; i < count; i++) day = NextAfter(day);
+        return day;
+    }
 
     private static IEnumerable<DateOnly> FixedHolidays(int year) =>
         [new(year, 1, 1), new(year, 6, 19), new(year, 7, 4), new(year, 11, 11), new(year, 12, 25)];

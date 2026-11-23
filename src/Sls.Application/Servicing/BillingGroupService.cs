@@ -221,7 +221,7 @@ public class BillingGroupService(
     [
         new(nameof(BillingGroup), nameof(BillingGroup.PaymentDueDay)), new(nameof(BillingGroup), nameof(BillingGroup.PaymentMethod)),
         new(nameof(BillingGroup), nameof(BillingGroup.AchRoutingNumber)), new(nameof(BillingGroup), nameof(BillingGroup.AchAccountNumber)),
-        new(nameof(BillingGroup), nameof(BillingGroup.AchAccountType)),
+        new(nameof(BillingGroup), nameof(BillingGroup.AchAccountType)), new(nameof(BillingGroup), nameof(BillingGroup.AchPrenoteDate)), // new details are tested again
     ];
 
     /// <summary>
@@ -233,6 +233,10 @@ public class BillingGroupService(
         if (loan.BillingGroupId is not { } groupId || await SharesGroupAsync(db, loan, ct)) return;
         var group = await db.BillingGroups.SingleAsync(g => g.BillingGroupId == groupId, ct);
         group.PaymentDueDay = loan.PaymentDueDay.Value;
+        // Different bank details (or a different method) are a different account: the prenote test starts over.
+        if (group.PaymentMethod != loan.PaymentMethod || group.AchRoutingNumber != loan.AchRoutingNumber || group.AchAccountType != loan.AchAccountType
+            || !(group.AchAccountNumber ?? []).AsSpan().SequenceEqual(loan.AchAccountNumber ?? []))
+            group.AchPrenoteDate = null;
         group.PaymentMethod = loan.PaymentMethod;
         group.AchRoutingNumber = loan.AchRoutingNumber;
         group.AchAccountNumber = loan.AchAccountNumber;
@@ -265,6 +269,7 @@ public class BillingGroupService(
             group.AchRoutingNumber = routingNumber;
             group.AchAccountNumber = protector.Protect(accountNumber);
             group.AchAccountType = accountType;
+            group.AchPrenoteDate = null; // new or changed details: tested (prenoted) again when the lender sends prenotes
             var discount = await db.Lenders.Where(l => l.LenderId == group.LenderId).Select(l => l.AchRateDiscount).SingleAsync(ct);
             foreach (var loan in loans) LoanAch.SignUp(db, business.Today, loan, discount, group.AchRoutingNumber, group.AchAccountNumber, accountType);
         }, ct);
@@ -279,6 +284,7 @@ public class BillingGroupService(
             group.AchRoutingNumber = null;
             group.AchAccountNumber = null;
             group.AchAccountType = BankAccountTypes.Checking;
+            group.AchPrenoteDate = null;
             loans.ForEach(l => LoanAch.Leave(db, business.Today, l));
             return Task.CompletedTask;
         }, ct);
@@ -292,7 +298,7 @@ public class BillingGroupService(
         var group = await FindTrackedAsync(db, groupId, rowVersion, ct);
         var loans = await db.Loans.Where(l => l.BillingGroupId == groupId).ToListAsync(ct);
         await change(db, group, loans);
-        using (allowances.Allow([.. LoanAch.GroupCopiedFields, new FieldKey(nameof(BillingGroup), nameof(BillingGroup.AchAccountType))]))
+        using (allowances.Allow([.. LoanAch.GroupCopiedFields, new FieldKey(nameof(BillingGroup), nameof(BillingGroup.AchAccountType)), new FieldKey(nameof(BillingGroup), nameof(BillingGroup.AchPrenoteDate))]))
             await EntityEditing.SaveAsync(db, ct);
     }
 

@@ -115,7 +115,11 @@ loan programs or loans, so it can't be deleted."*
 - **Balanced file** adds an offsetting credit to the lender's own account. It needs **Service class** set to
   **200 Mixed**, and the ACH routing and account numbers filled in on the Details tab.
 - **Prenote wait** must be 3 to 30 banking days. A prenote is a $0 test debit sent before a borrower's first
-  real one.
+  real one. With **Send prenotes** ticked, the nightly job puts a prenote in the next ACH file after a borrower
+  signs up or changes their bank details, and does not debit the account until the wait is over. A bill whose
+  debit date falls before the wait ends is **not debited** (the next bill is), so the borrower may need to pay
+  that one another way. If the bank returns the prenote, the borrower is taken off ACH and the return appears on
+  **ACH exceptions**.
 - **Entry class** depends on how borrowers authorize debits: **PPD** signed form, **WEB** online, **TEL** by
   phone.
 - The **Program revision date** can't be before the **Program date**.

@@ -31,7 +31,8 @@ public sealed class FolderAchFileStore : IAchFileStore
     }
 }
 
-public sealed record AchBuiltFile(string LenderCode, string FileName, DateOnly EffectiveEntryDate, int Entries, decimal TotalDebit, int AchFileId, string? Problem);
+/// <param name="Entries">Every entry in the file, the $0 prenotes included.</param>
+public sealed record AchBuiltFile(string LenderCode, string FileName, DateOnly EffectiveEntryDate, int Entries, decimal TotalDebit, int AchFileId, string? Problem, int Prenotes = 0);
 public sealed record AchSkipped(string LenderCode, string What, string Why);
 public sealed record AchPosted(string LoanOrGroup, decimal Amount, DateOnly EffectiveDate, bool Posted, string? Problem);
 
@@ -68,11 +69,18 @@ public class AchOriginationService(IDbContextFactory<SlsDbContext> dbFactory, IS
 
         List<int> lenderIds;
         await using (var db = await dbFactory.CreateDbContextAsync(ct))
+        {
             lenderIds = await db.BillingStatements.AsNoTracking()
                 .Where(b => b.BillType == BillTypes.Ach && b.AchDebitDate != null && b.AchDebitDate <= effective && b.AchDebitDate >= effective.AddDays(-CatchUpDays)
                     && b.PrintStatus != BillPrintStatuses.Cancelled && b.PrintStatus != BillPrintStatuses.Replaced
                     && !db.AchEntries.Any(e => e.BillingStatementId == b.BillingStatementId))
                 .Select(b => b.LenderId).Distinct().OrderBy(id => id).ToListAsync(ct);
+            // A lender that sends prenotes also gets a file for an ACH account not yet tested, even with nothing to debit (R-26).
+            var prenoteLenders = await db.BillingGroups.AsNoTracking()
+                .Where(g => g.Lender.AchSendPrenotes && g.PaymentMethod == PaymentMethods.Ach && g.AchPrenoteDate == null && g.Loans.Any(l => l.LoanStatus == LoanStatuses.Active))
+                .Select(g => g.LenderId).Distinct().ToListAsync(ct);
+            lenderIds = [.. lenderIds.Union(prenoteLenders).Order()];
+        }
 
         foreach (var lenderId in lenderIds)
         {
@@ -148,8 +156,9 @@ public class AchOriginationService(IDbContextFactory<SlsDbContext> dbFactory, IS
 
     // ---- building ----
 
-    private sealed record Candidate(BillingStatement Bill, int? GroupId, int? LoanId, string Routing, string Account, string AccountType, string EntryClass, int? AuthorizationId,
-        string Identification, string Name, decimal Amount);
+    /// <summary>One entry to write: a bill's debit, or (<paramref name="Prenote"/>, no bill, $0) a group's account test.</summary>
+    private sealed record Candidate(BillingStatement? Bill, int? GroupId, int? LoanId, string Routing, string Account, string AccountType, string EntryClass, int? AuthorizationId,
+        string Identification, string Name, decimal Amount, BillingGroup? Prenote = null);
 
     private async Task BuildForLenderAsync(int lenderId, DateOnly runDate, DateOnly effective, bool dryRun, List<AchBuiltFile> files, List<AchSkipped> skipped, CancellationToken ct)
     {
@@ -180,6 +189,7 @@ public class AchOriginationService(IDbContextFactory<SlsDbContext> dbFactory, IS
             var reason = await CandidateAsync(db, lender, bill, effective, candidates, ct);
             if (reason is not null) skipped.Add(new(lender.LenderCode, $"bill {bill.BillingStatementId} ({(bill.BillingGroup is { } g ? $"group {g.GroupNumber} of account {bill.Person.AccountNumber}" : $"loan {bill.Loans.FirstOrDefault()?.Loan.LoanNumber}")})", reason));
         }
+        if (lender.AchSendPrenotes) await AddPrenotesAsync(db, lender, candidates, skipped, ct);
         if (candidates.Count == 0) return;
 
         // Trace numbers: the ODFI's 8 digits and a 7-digit sequence, one after the last used for that ODFI.
@@ -198,11 +208,11 @@ public class AchOriginationService(IDbContextFactory<SlsDbContext> dbFactory, IS
             {
                 var trace = NextTrace();
                 plan.Add((c, trace));
-                lines.Add(new AchEntryLine(AchTransactionCodes.DebitFor(c.AccountType), c.Routing, c.Account, c.Amount, c.Identification, c.Name,
-                    c.EntryClass == AchEntryClasses.Web ? "R" : "", trace));
+                lines.Add(new AchEntryLine(c.Prenote is null ? AchTransactionCodes.DebitFor(c.AccountType) : AchTransactionCodes.PrenoteFor(c.AccountType), c.Routing, c.Account, c.Amount,
+                    c.Identification, c.Name, c.EntryClass == AchEntryClasses.Web ? "R" : "", trace));
             }
             string? offsetTrace = null;
-            if (lender.AchBalancedFile)
+            if (lender.AchBalancedFile && lines.Sum(l => l.Amount) > 0m) // a batch of prenotes only has nothing to offset
             {
                 // The offsetting credit to the lender's own account, so the file balances (R-26).
                 offsetTrace = NextTrace();
@@ -228,7 +238,7 @@ public class AchOriginationService(IDbContextFactory<SlsDbContext> dbFactory, IS
         var name = FileName(lender.LenderCode, runDate, modifier);
         if (dryRun)
         {
-            files.Add(new(lender.LenderCode, name, effective, entryCount, totalDebit, 0, null));
+            files.Add(new(lender.LenderCode, name, effective, entryCount, totalDebit, 0, null, candidates.Count(c => c.Prenote is not null)));
             return;
         }
 
@@ -239,11 +249,15 @@ public class AchOriginationService(IDbContextFactory<SlsDbContext> dbFactory, IS
             ContentHash = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(), Content = protector.Protect(text), Status = AchFileStatuses.Built,
         };
         foreach (var (c, trace) in plan)
+        {
             db.AchEntries.Add(new AchEntry
             {
-                AchFile = file, LoanId = c.LoanId, BillingGroupId = c.GroupId, BillingStatementId = c.Bill.BillingStatementId, TraceNumber = trace, EntryClass = c.EntryClass,
-                TransactionCode = AchTransactionCodes.DebitFor(c.AccountType), Amount = c.Amount, LoanAchAuthorizationId = c.AuthorizationId, Status = AchEntryStatuses.Built,
+                AchFile = file, LoanId = c.LoanId, BillingGroupId = c.GroupId, BillingStatementId = c.Bill?.BillingStatementId, TraceNumber = trace, EntryClass = c.EntryClass,
+                TransactionCode = c.Prenote is null ? AchTransactionCodes.DebitFor(c.AccountType) : AchTransactionCodes.PrenoteFor(c.AccountType), Amount = c.Amount,
+                IsPrenote = c.Prenote is not null, LoanAchAuthorizationId = c.AuthorizationId, Status = AchEntryStatuses.Built,
             });
+            if (c.Prenote is { } tested) tested.AchPrenoteDate = effective; // saved with the entry: the group isn't prenoted twice, and its debits wait for it
+        }
         // Saved before the file is written: the trace numbers are never made again (R-110).
         await db.SaveChangesAsync(ct);
 
@@ -259,7 +273,34 @@ public class AchOriginationService(IDbContextFactory<SlsDbContext> dbFactory, IS
             file.Problem = writeProblem.Length > 500 ? writeProblem[..500] : writeProblem;
             await db.SaveChangesAsync(ct);
         }
-        files.Add(new(lender.LenderCode, name, effective, entryCount, totalDebit, file.AchFileId, writeProblem));
+        files.Add(new(lender.LenderCode, name, effective, entryCount, totalDebit, file.AchFileId, writeProblem, candidates.Count(c => c.Prenote is not null)));
+    }
+
+    /// <summary>
+    /// Adds a $0 prenote for every ACH billing group of a lender that sends prenotes whose current bank details haven't been tested (Q-167 answers 2026-11-23:
+    /// sent in the next file after sign-up or a change). The group's AchPrenoteDate is set when the entry is saved; its debits wait for it (see <see cref="CandidateAsync"/>).
+    /// </summary>
+    private async Task AddPrenotesAsync(SlsDbContext db, Lender lender, List<Candidate> into, List<AchSkipped> skipped, CancellationToken ct)
+    {
+        var groups = await db.BillingGroups.Include(g => g.Person).Include(g => g.Loans)
+            .Where(g => g.LenderId == lender.LenderId && g.PaymentMethod == PaymentMethods.Ach && g.AchPrenoteDate == null && g.Loans.Any(l => l.LoanStatus == LoanStatuses.Active))
+            .OrderBy(g => g.BillingGroupId).ToListAsync(ct);
+        foreach (var group in groups)
+        {
+            var label = $"prenote for group {group.GroupNumber} of account {group.Person.AccountNumber}";
+            var account = group.AchAccountNumber is { Length: > 0 } data ? protector.Unprotect(data) : null;
+            if (!BankNumbers.IsValidRoutingNumber(group.AchRoutingNumber) || !BankNumbers.IsValidAccountNumber(account))
+            {
+                skipped.Add(new(lender.LenderCode, label, "the routing or account number isn't valid"));
+                continue;
+            }
+            var loanIds = group.Loans.Select(l => l.LoanId).ToList();
+            var authorization = await db.LoanAchAuthorizations.AsNoTracking().Where(a => loanIds.Contains(a.LoanId)).OrderByDescending(a => a.LoanAchAuthorizationId)
+                .Select(a => new { a.LoanAchAuthorizationId, a.Action, a.EntryClass }).FirstOrDefaultAsync(ct);
+            var web = authorization is { Action: not AchAuthorizationActions.Stop, EntryClass: AchEntryClasses.Web };
+            into.Add(new Candidate(null, group.BillingGroupId, null, group.AchRoutingNumber!, account!, group.AchAccountType, web ? AchEntryClasses.Web : AchEntryClasses.Ppd,
+                web ? authorization!.LoanAchAuthorizationId : null, $"{group.Person.AccountNumber}G{group.GroupNumber}", $"{group.Person.FirstName} {group.Person.LastName}", 0m, group));
+        }
     }
 
     /// <summary>A, B, C, … then 0 – 9: unique for a lender's files made on the same day.</summary>
@@ -292,6 +333,15 @@ public class AchOriginationService(IDbContextFactory<SlsDbContext> dbFactory, IS
         var account = encrypted is { Length: > 0 } data ? protector.Unprotect(data) : null;
         if (!BankNumbers.IsValidAccountNumber(account)) return "the account number isn't valid";
         if (loans.Any(l => l.LoanStatus != LoanStatuses.Active)) return "a loan on the bill isn't active";
+
+        // A lender that sends prenotes: the account is tested first, and the first debit waits the lender's number of banking days after the prenote.
+        // A bill whose own debit date comes before that is not debited at all (Q-167, answered 2026-11-23); the next bill is.
+        if (lender.AchSendPrenotes && group is not null)
+        {
+            if (group.AchPrenoteDate is not { } tested) return "its bank account hasn't been tested with a prenote yet (one goes in the next file); this bill is not debited";
+            var ends = BankingDays.Add(tested, lender.AchPrenoteWaitDays);
+            if (bill.AchDebitDate is { } debitDate && ends > debitDate) return $"the account's prenote wait ends {ends:yyyy-MM-dd}, after this bill's debit date; this bill is not debited";
+        }
 
         // Pay no more than is owed on the debit date: each loan's payoff is worked out on its own, then summed (a scratch context: nothing is saved).
         var owed = 0m;

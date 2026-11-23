@@ -25,6 +25,11 @@ public class BillingGroup : AuditableEntity
     [Sensitive] public byte[]? AchAccountNumber { get; set; } // encrypted
     /// <summary>Checking or savings (<see cref="BankAccountTypes"/>): it decides the ACH entry's transaction code. Default Checking.</summary>
     public string AchAccountType { get; set; } = BankAccountTypes.Checking;
+    /// <summary>
+    /// The effective entry date of the $0 prenote sent for the group's current bank details (R-26, Q-167). Empty = not tested yet. Cleared whenever the details
+    /// change or the group leaves ACH, so a changed account is tested again. Set only by the nightly ACH job.
+    /// </summary>
+    public DateOnly? AchPrenoteDate { get; set; }
     public string? Description { get; set; }
 
     public List<Loan> Loans { get; set; } = [];

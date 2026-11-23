@@ -156,6 +156,21 @@ public class AchReturnService(IDbContextFactory<SlsDbContext> dbFactory, ISensit
             return new Outcome(record.Disposition, $"Trace {item.OriginalTraceNumber}: {record.Problem}");
         }
 
+        if (entry.IsPrenote)
+        {
+            // A prenote has no payment. Whatever the code, the account failed its test (Q-167 a, answered 2026-11-23): the group leaves ACH, so no debit is sent,
+            // and the return is listed for staff, who fix the bank details and sign the borrower up again (which prenotes the new details).
+            entry.Status = AchEntryStatuses.Returned;
+            record.Disposition = AchReturnDispositions.Review;
+            record.ReturnRuleAction = AchReturnActions.StopAch;
+            record.Problem = "The bank returned the test entry (prenote), so the account was taken off ACH. Fix the bank details, then sign the borrower up again.";
+            try { await LeaveAchAsync(db, entry, ct); }
+            catch (ValidationException ex) { record.Problem += " " + ex.Message; }
+            if (record.Problem.Length > 300) record.Problem = record.Problem[..300];
+            await db.SaveChangesAsync(ct);
+            return new Outcome(record.Disposition, $"Trace {item.OriginalTraceNumber}: {record.Problem}");
+        }
+
         string? problem = null;
         try
         {

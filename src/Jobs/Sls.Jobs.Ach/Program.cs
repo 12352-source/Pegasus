@@ -64,7 +64,7 @@ foreach (var p in summary.Posted)
 Console.WriteLine();
 Console.WriteLine($"{"Lender",-12} {"File",-40} {"Entries",7} {"Debits",10}");
 foreach (var f in summary.Files)
-    Console.WriteLine($"{f.LenderCode,-12} {f.FileName,-40} {f.Entries,7} {f.TotalDebit,10:0.00}{(f.Problem is null ? "" : "  " + f.Problem)}");
+    Console.WriteLine($"{f.LenderCode,-12} {f.FileName,-40} {f.Entries,7} {f.TotalDebit,10:0.00}{(f.Prenotes > 0 ? $"  ({f.Prenotes} prenote{(f.Prenotes == 1 ? "" : "s")})" : "")}{(f.Problem is null ? "" : "  " + f.Problem)}");
 foreach (var s in summary.Skipped)
     Console.WriteLine($"SKIPPED {s.LenderCode}: {s.What}: {s.Why}");
 Console.WriteLine($"{summary.Posted.Count(p => p.Posted)} debits posted, {summary.Files.Count} files, {summary.Files.Sum(f => f.Entries)} entries, {summary.Skipped.Count} skipped, " +

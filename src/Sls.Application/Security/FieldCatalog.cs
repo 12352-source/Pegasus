@@ -199,6 +199,7 @@ public static partial class FieldCatalog
             nameof(Loan.AmountPastDue), nameof(Loan.DateOfFirstDelinquency), nameof(Loan.AchRateDiscountApplied),
             nameof(Loan.LoanStatusDate), nameof(Loan.CurrentPaymentTermId), nameof(Loan.RepaymentTriggerDate), // Q-88: the term the next due date falls in; R-77: set by the load and the deferment
         }.Select(f => new FieldKey(nameof(Loan), f)),
+        new(nameof(BillingGroup), nameof(BillingGroup.AchPrenoteDate)), // R-26: set by the nightly ACH job when it sends the group's prenote; cleared when the bank details change
     ];
 
     /// <summary>Internal columns that are never shown to anyone.</summary>
