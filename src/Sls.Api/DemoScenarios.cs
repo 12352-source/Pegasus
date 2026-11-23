@@ -77,7 +77,8 @@ public static class DemoScenarios
             Loan("DEMO-DEFER", today.AddDays(-100), 2000m, 200m, "Dana", "Deferred", "999009002", "42 Pause Ave"),
             Loan("DEMO-FEES", today.AddDays(-75), 1500m, 150m, "Finn", "Feesample", "999009003", "43 Returned Ct"),
             Loan("DEMO-ACH", today.AddDays(-20), 2400m, 200m, "Alan", "Autodebit", "999009004", "44 Autopay Way"),
-            Loan("DEMO-ACH-NOW", today.AddDays(-29), 1800m, 150m, "Nora", "Nowdue", "999009005", "45 Soon Street"), // first payment due within days: the whole ACH loop runs this week
+            Loan("DEMO-ACH-NOW", today.AddDays(-29), 1800m, 150m, "Nora", "Nowdue", "999009005", "45 Soon Street"), // (loaded 2026-11-20: its due date came before it could be billed, so it has no bill)
+            Loan("DEMO-ACH-SOON", today.AddDays(-28), 1650m, 140m, "Sam", "Soondue", "999009006", "46 Nextweek Lane"), // first payment due two days after loading: billed and built the next night
         };
         foreach (var loan in wanted)
         {
@@ -88,7 +89,7 @@ public static class DemoScenarios
         }
 
         // The ACH loan: signed up for ACH (a checking account with made-up numbers). Its bill, and then its debit file, come from the nightly jobs.
-        foreach (var achId in new[] { "DEMO-ACH", "DEMO-ACH-NOW" })
+        foreach (var achId in new[] { "DEMO-ACH", "DEMO-ACH-NOW", "DEMO-ACH-SOON" })
         {
             var achLoan = await db.Loans.AsNoTracking().SingleOrDefaultAsync(l => l.SourceLoanId == achId, ct);
             if (achLoan is not { PaymentMethod: PaymentMethods.PaperBill }) continue;
