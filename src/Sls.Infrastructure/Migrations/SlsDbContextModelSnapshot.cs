@@ -147,6 +147,23 @@ namespace Sls.Infrastructure.Migrations
                     b.Property<DateOnly?>("ResolvedDate")
                         .HasColumnType("date");
 
+                    b.Property<string>("RetryNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int?>("RetryOfAchEntryId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RetryProblem")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<int?>("RetryRequestedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly?>("RetryRequestedDate")
+                        .HasColumnType("date");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -199,6 +216,10 @@ namespace Sls.Infrastructure.Migrations
                     b.HasIndex("LoanId");
 
                     b.HasIndex("PaymentId");
+
+                    b.HasIndex("RetryOfAchEntryId")
+                        .IsUnique()
+                        .HasFilter("[RetryOfAchEntryId] IS NOT NULL");
 
                     b.HasIndex("TraceNumber")
                         .IsUnique();
@@ -5609,6 +5630,11 @@ namespace Sls.Infrastructure.Migrations
                     b.HasOne("Sls.Domain.Payment", null)
                         .WithMany()
                         .HasForeignKey("PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sls.Domain.AchEntry", null)
+                        .WithMany()
+                        .HasForeignKey("RetryOfAchEntryId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Sls.Domain.AppUser", null)

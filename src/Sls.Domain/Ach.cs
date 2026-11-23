@@ -27,6 +27,17 @@ public static class AchEntryStatuses
     public static readonly string[] All = [Built, Posted, Returned, Changed, Problem];
 }
 
+/// <summary>What Nacha allows when a returned debit is sent again (reinitiated), as decided 2026-11-23 (docs/02-data-model.md, "Retries").</summary>
+public static class AchRetryRules
+{
+    /// <summary>The most times one returned debit may be reinitiated, whatever the return rule's own Retries number says.</summary>
+    public const int MaxRetries = 2;
+    /// <summary>A retry must be sent within this many days of the original debit's effective date.</summary>
+    public const int MaxDaysAfterOriginal = 180;
+    /// <summary>Nacha requires this company entry description in the batch header of reinitiated entries.</summary>
+    public const string EntryDescription = "RETRY PYMT";
+}
+
 /// <summary>Nacha transaction codes for the entries this system writes (consumer debits, and the offsetting credit of a balanced file).</summary>
 public static class AchTransactionCodes
 {
@@ -92,6 +103,14 @@ public class AchEntry : AuditableEntity
     public int? LoanAchAuthorizationId { get; set; }
     public int? PaymentId { get; set; }
     public int? GroupPaymentId { get; set; }
+    /// <summary>Set on a retry: the returned debit this entry tries again (Q-163, staff re-debit 2026-11-23). One retry per debit, ever.</summary>
+    public int? RetryOfAchEntryId { get; set; }
+    /// <summary>Set by staff on a returned debit to have it tried again in the next file; the nightly job builds the retry.</summary>
+    public DateOnly? RetryRequestedDate { get; set; }
+    public int? RetryRequestedByUserId { get; set; }
+    public string? RetryNote { get; set; }
+    /// <summary>Why a requested retry was not sent (for example the borrower now owes less); the request is cleared and staff may ask again.</summary>
+    public string? RetryProblem { get; set; }
     public string Status { get; set; } = AchEntryStatuses.Built;
     public string? Problem { get; set; }
     public DateOnly? ResolvedDate { get; set; }

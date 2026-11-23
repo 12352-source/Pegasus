@@ -288,6 +288,30 @@ switch (args[0])
         Console.WriteLine("ach: 3 sample files with 3 debits, 2 returns, 2 notices of change and 2 files with a problem");
         break;
     }
+    case "achretry": // run after "ach": two returned debits on ACH Exceptions' retry list (one refused with a reason, one already asked for), for the accessibility scan
+    {
+        await using var sp = Services();
+        await using var scope = sp.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SlsDbContext>();
+        var lender = await db.Lenders.SingleAsync(l => l.LenderCode == DevDataSeeder.LenderCode);
+        if (await db.AchEntries.AnyAsync(e => e.RetryProblem != null || e.RetryRequestedDate != null)) { Console.WriteLine("achretry: already added"); break; }
+        var built = await db.AchFiles.FirstOrDefaultAsync(f => f.LenderId == lender.LenderId && f.Direction == AchFileDirections.Origination && f.EntryCount > 0);
+        var loaded = await db.AchFiles.FirstOrDefaultAsync(f => f.LenderId == lender.LenderId && f.Direction == AchFileDirections.Return && f.Status == AchFileStatuses.Loaded);
+        if (built is null || loaded is null) { Console.WriteLine("achretry: run the ach step first"); break; }
+        var loan = await db.Loans.AsNoTracking().SingleAsync(l => l.SourceLoanId == "SMK-A");
+        AchEntry Returned(string trace) => new()
+        {
+            AchFileId = built.AchFileId, LoanId = loan.LoanId, TraceNumber = trace, EntryClass = AchEntryClasses.Ppd, TransactionCode = AchTransactionCodes.CheckingDebit, Amount = 90m, Status = AchEntryStatuses.Returned,
+        };
+        var refused = Returned("091000010000111");
+        refused.RetryProblem = "Not sent: the borrower now owes less than the returned debit, and a retry must be for the same amount.";
+        var asked = Returned("091000010000112");
+        (asked.RetryRequestedDate, asked.RetryNote) = (DateOnly.FromDateTime(DateTime.Today), "Borrower says funds are in now");
+        db.AddRange(refused, asked);
+        await db.SaveChangesAsync();
+        Console.WriteLine("achretry: 2 returned debits for the retry list");
+        break;
+    }
     case "bill":
     {
         await using var sp = Services();

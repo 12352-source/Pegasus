@@ -112,6 +112,7 @@ public static partial class FieldCatalog
         new(nameof(AchNotificationOfChange), nameof(AchNotificationOfChange.Status)),  // applying or rejecting a bank's notification of change (R-114)
         new(nameof(AchReturn), nameof(AchReturn.ResolvedDate)),                       // staff mark an exception handled (R-115)
         new(nameof(AchEntry), nameof(AchEntry.ResolvedDate)),
+        new(nameof(AchEntry), nameof(AchEntry.RetryRequestedDate)),                   // staff ask for a returned debit to be tried again (2026-11-23)
         new(nameof(AchFile), nameof(AchFile.ResolvedDate)),
         new(nameof(LoanFee), nameof(LoanFee.WaivedAmount)),                       // waiving a returned payment or skip tracing fee (Q-137, Q-139)
         new(nameof(LoanScraBenefit), nameof(LoanScraBenefit.EndDate)),            // ending an SCRA benefit (Q-152)

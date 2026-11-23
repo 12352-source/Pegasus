@@ -6,7 +6,7 @@ In every case, Pegasus **reverses the payment** (it stays in the history) with t
 
 | What happens | Meaning |
 |---|---|
-| **Retry** | The borrower stays on ACH, and the debit may be tried again. Pegasus doesn't try again by itself: staff decide. |
+| **Retry** | The borrower stays on ACH, and the debit may be tried again. Pegasus doesn't try again by itself: staff ask for it on **ACH exceptions** (see that guide), and the debit goes in the next night's file. |
 | **Stop ACH** | The loan or billing group is taken off ACH, and the ACH rate discount is put back. |
 | **Review** | As Stop ACH, **and** the return is listed on the ACH Exceptions page for a person. |
 | **None** | Only the reversal and the record. |
@@ -40,4 +40,4 @@ A code that isn't in the table is treated as **Review**.
 ## Good to know
 
 - **A group's debit is one debit.** When a billing group's debit is returned, every loan's piece is reversed, and one returned payment fee is charged for the whole group payment, on the loan with the biggest piece.
-- **Retries** only matter for **Retry**. It is cleared for the other choices.
+- **Retries** only matter for **Retry**. It is cleared for the other choices. A debit is never tried again more than 2 times, whatever number you enter.

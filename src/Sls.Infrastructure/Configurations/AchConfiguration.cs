@@ -50,6 +50,10 @@ public class AchEntryConfiguration : IEntityTypeConfiguration<AchEntry>
         b.CheckIn(nameof(AchEntry.Status), AchEntryStatuses.All);
         b.Property(e => e.Problem).HasMaxLength(300);
         b.Property(e => e.ResolutionNote).HasMaxLength(500);
+        b.HasOne<AchEntry>().WithMany().HasForeignKey(e => e.RetryOfAchEntryId).OnDelete(DeleteBehavior.NoAction);
+        b.HasIndex(e => e.RetryOfAchEntryId).IsUnique().HasFilter("[RetryOfAchEntryId] IS NOT NULL"); // a debit is retried once; the retry has its own retry if the rule allows
+        b.Property(e => e.RetryNote).HasMaxLength(500);
+        b.Property(e => e.RetryProblem).HasMaxLength(300);
         b.HasIndex(e => e.AchFileId);
         b.HasIndex(e => e.BillingStatementId).IsUnique().HasFilter("[BillingStatementId] IS NOT NULL"); // one entry per bill, ever
         b.HasIndex(e => e.LoanId);

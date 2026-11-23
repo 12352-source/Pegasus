@@ -79,7 +79,11 @@ public class AchOriginationService(IDbContextFactory<SlsDbContext> dbFactory, IS
             var prenoteLenders = await db.BillingGroups.AsNoTracking()
                 .Where(g => g.Lender.AchSendPrenotes && g.PaymentMethod == PaymentMethods.Ach && g.AchPrenoteDate == null && g.Loans.Any(l => l.LoanStatus == LoanStatuses.Active))
                 .Select(g => g.LenderId).Distinct().ToListAsync(ct);
-            lenderIds = [.. lenderIds.Union(prenoteLenders).Order()];
+            // And one with a staff-requested retry of a returned debit waiting.
+            var retryLenders = await db.AchEntries.AsNoTracking()
+                .Where(e => e.RetryRequestedDate != null && e.Status == AchEntryStatuses.Returned && !db.AchEntries.Any(r => r.RetryOfAchEntryId == e.AchEntryId))
+                .Select(e => e.AchFile.LenderId).Distinct().ToListAsync(ct);
+            lenderIds = [.. lenderIds.Union(prenoteLenders).Union(retryLenders).Order()];
         }
 
         foreach (var lenderId in lenderIds)
@@ -158,7 +162,7 @@ public class AchOriginationService(IDbContextFactory<SlsDbContext> dbFactory, IS
 
     /// <summary>One entry to write: a bill's debit, or (<paramref name="Prenote"/>, no bill, $0) a group's account test.</summary>
     private sealed record Candidate(BillingStatement? Bill, int? GroupId, int? LoanId, string Routing, string Account, string AccountType, string EntryClass, int? AuthorizationId,
-        string Identification, string Name, decimal Amount, BillingGroup? Prenote = null);
+        string Identification, string Name, decimal Amount, BillingGroup? Prenote = null, AchEntry? RetryOf = null);
 
     private async Task BuildForLenderAsync(int lenderId, DateOnly runDate, DateOnly effective, bool dryRun, List<AchBuiltFile> files, List<AchSkipped> skipped, CancellationToken ct)
     {
@@ -190,6 +194,7 @@ public class AchOriginationService(IDbContextFactory<SlsDbContext> dbFactory, IS
             if (reason is not null) skipped.Add(new(lender.LenderCode, $"bill {bill.BillingStatementId} ({(bill.BillingGroup is { } g ? $"group {g.GroupNumber} of account {bill.Person.AccountNumber}" : $"loan {bill.Loans.FirstOrDefault()?.Loan.LoanNumber}")})", reason));
         }
         if (lender.AchSendPrenotes) await AddPrenotesAsync(db, lender, candidates, skipped, ct);
+        await AddRetriesAsync(db, lender, effective, dryRun, candidates, skipped, ct);
         if (candidates.Count == 0) return;
 
         // Trace numbers: the ODFI's 8 digits and a 7-digit sequence, one after the last used for that ODFI.
@@ -201,7 +206,8 @@ public class AchOriginationService(IDbContextFactory<SlsDbContext> dbFactory, IS
         var plan = new List<(Candidate Candidate, string Trace)>();
         var batches = new List<AchBatch>();
         var number = 0;
-        foreach (var group in candidates.GroupBy(c => c.EntryClass).OrderBy(g => g.Key, StringComparer.Ordinal))
+        // One batch per entry class, and the retries of returned debits in their own batch: Nacha wants "RETRY PYMT" as the description of reinitiated entries.
+        foreach (var group in candidates.GroupBy(c => (c.EntryClass, Retry: c.RetryOf is not null)).OrderBy(g => g.Key.EntryClass, StringComparer.Ordinal).ThenBy(g => g.Key.Retry))
         {
             var lines = new List<AchEntryLine>();
             foreach (var c in group)
@@ -219,8 +225,8 @@ public class AchOriginationService(IDbContextFactory<SlsDbContext> dbFactory, IS
                 lines.Add(new AchEntryLine(AchTransactionCodes.CheckingCredit, lender.AchRoutingNumber!, protector.Unprotect(lender.AchAccountNumber!), lines.Sum(l => l.Amount),
                     "OFFSET", lender.AchCompanyName!, "", offsetTrace));
             }
-            batches.Add(new AchBatch(new AchBatchHeader(lender.AchServiceClassCode, lender.AchCompanyName!, lender.AchCompanyDiscretionaryData, lender.AchCompanyId!, group.Key,
-                lender.AchCompanyEntryDescription!, effective, odfi, ++number), lines));
+            batches.Add(new AchBatch(new AchBatchHeader(lender.AchServiceClassCode, lender.AchCompanyName!, lender.AchCompanyDiscretionaryData, lender.AchCompanyId!, group.Key.EntryClass,
+                group.Key.Retry ? AchRetryRules.EntryDescription : lender.AchCompanyEntryDescription!, effective, odfi, ++number), lines));
         }
 
         var dayStart = business.ToUtc(runDate.ToDateTime(TimeOnly.MinValue));
@@ -254,7 +260,7 @@ public class AchOriginationService(IDbContextFactory<SlsDbContext> dbFactory, IS
             {
                 AchFile = file, LoanId = c.LoanId, BillingGroupId = c.GroupId, BillingStatementId = c.Bill?.BillingStatementId, TraceNumber = trace, EntryClass = c.EntryClass,
                 TransactionCode = c.Prenote is null ? AchTransactionCodes.DebitFor(c.AccountType) : AchTransactionCodes.PrenoteFor(c.AccountType), Amount = c.Amount,
-                IsPrenote = c.Prenote is not null, LoanAchAuthorizationId = c.AuthorizationId, Status = AchEntryStatuses.Built,
+                IsPrenote = c.Prenote is not null, RetryOfAchEntryId = c.RetryOf?.AchEntryId, LoanAchAuthorizationId = c.AuthorizationId, Status = AchEntryStatuses.Built,
             });
             if (c.Prenote is { } tested) tested.AchPrenoteDate = effective; // saved with the entry: the group isn't prenoted twice, and its debits wait for it
         }
@@ -274,6 +280,64 @@ public class AchOriginationService(IDbContextFactory<SlsDbContext> dbFactory, IS
             await db.SaveChangesAsync(ct);
         }
         files.Add(new(lender.LenderCode, name, effective, entryCount, totalDebit, file.AchFileId, writeProblem, candidates.Count(c => c.Prenote is not null)));
+    }
+
+    /// <summary>The payoff of these loans on a day, added up (each worked out on its own, in a scratch context: nothing is saved). Null if one isn't on file.</summary>
+    public async Task<decimal?> OwedAsync(IEnumerable<int> loanIds, DateOnly on, CancellationToken ct = default)
+    {
+        var owed = 0m;
+        foreach (var loanId in loanIds)
+        {
+            await using var scratch = await dbFactory.CreateDbContextAsync(ct);
+            var ledger = await LoanLedger.LoadAsync(scratch, loanId, on, ct);
+            if (ledger is null) return null;
+            owed += ledger.PayoffOn(on);
+        }
+        return owed;
+    }
+
+    /// <summary>
+    /// Adds the retries staff asked for (<see cref="AchEntry.RetryRequestedDate"/> on a returned debit) as new entries for the same amount, in their own batch.
+    /// A request that can't go out is cleared with the reason in <see cref="AchEntry.RetryProblem"/> (and listed in the job's skipped list), so staff can decide again.
+    /// </summary>
+    private async Task AddRetriesAsync(SlsDbContext db, Lender lender, DateOnly effective, bool dryRun, List<Candidate> into, List<AchSkipped> skipped, CancellationToken ct)
+    {
+        var requests = await db.AchEntries.Include(e => e.AchFile)
+            .Where(e => e.AchFile.LenderId == lender.LenderId && e.RetryRequestedDate != null && e.Status == AchEntryStatuses.Returned && !e.IsPrenote
+                && !db.AchEntries.Any(r => r.RetryOfAchEntryId == e.AchEntryId))
+            .OrderBy(e => e.AchEntryId).ToListAsync(ct);
+        var changed = false;
+        foreach (var original in requests)
+        {
+            var group = original.BillingGroupId is { } groupId
+                ? await db.BillingGroups.Include(g => g.Person).Include(g => g.Loans).SingleOrDefaultAsync(g => g.BillingGroupId == groupId, ct) : null;
+            var account = group?.AchAccountNumber is { Length: > 0 } data ? protector.Unprotect(data) : null;
+            var label = $"retry of trace {original.TraceNumber}";
+            string? reason = null;
+            if (group is null) reason = "the debit isn't a billing group's";
+            else if (group.PaymentMethod != PaymentMethods.Ach) reason = "the borrower is no longer on ACH";
+            else if (!BankNumbers.IsValidRoutingNumber(group.AchRoutingNumber) || !BankNumbers.IsValidAccountNumber(account)) reason = "the routing or account number isn't valid";
+            else if (group.Loans.Any(l => l.LoanStatus != LoanStatuses.Active)) reason = "a loan in the group isn't active";
+            else if (lender.AchSendPrenotes && group.AchPrenoteDate is null) reason = "the bank details changed and haven't been tested with a prenote yet";
+            else if (effective > original.AchFile.EffectiveEntryDate!.Value.AddDays(AchRetryRules.MaxDaysAfterOriginal)) reason = $"it is more than {AchRetryRules.MaxDaysAfterOriginal} days after the original debit";
+            else if (await OwedAsync(group.Loans.Select(l => l.LoanId), effective, ct) is not { } owed || owed < original.Amount)
+                reason = "the borrower now owes less than the returned debit, and a retry must be for the same amount";
+
+            if (reason is not null)
+            {
+                skipped.Add(new(lender.LenderCode, label, reason));
+                if (!dryRun)
+                {
+                    (original.RetryProblem, original.RetryRequestedDate, original.RetryRequestedByUserId) = ($"Not sent: {reason}.", null, null);
+                    if (original.RetryProblem.Length > 300) original.RetryProblem = original.RetryProblem[..300];
+                    changed = true;
+                }
+                continue;
+            }
+            into.Add(new Candidate(null, group!.BillingGroupId, null, group.AchRoutingNumber!, account!, group.AchAccountType, original.EntryClass, original.LoanAchAuthorizationId,
+                $"{group.Person.AccountNumber}G{group.GroupNumber}", $"{group.Person.FirstName} {group.Person.LastName}", original.Amount, RetryOf: original));
+        }
+        if (changed) await db.SaveChangesAsync(ct);
     }
 
     /// <summary>
@@ -344,14 +408,7 @@ public class AchOriginationService(IDbContextFactory<SlsDbContext> dbFactory, IS
         }
 
         // Pay no more than is owed on the debit date: each loan's payoff is worked out on its own, then summed (a scratch context: nothing is saved).
-        var owed = 0m;
-        foreach (var loan in loans)
-        {
-            await using var scratch = await dbFactory.CreateDbContextAsync(ct);
-            var ledger = await LoanLedger.LoadAsync(scratch, loan.LoanId, effective, ct);
-            if (ledger is null) return "a loan on the bill is no longer on file";
-            owed += ledger.PayoffOn(effective);
-        }
+        if (await OwedAsync(loans.Select(l => l.LoanId), effective, ct) is not { } owed) return "a loan on the bill is no longer on file";
         var amount = Math.Min(bill.TotalDue, owed);
         if (amount <= 0m) return owed <= 0m ? "nothing is owed" : "the bill's total due is $0.00";
 

@@ -12,7 +12,7 @@ public sealed record AchLenderChoice(int LenderId, string LenderCode, string Len
 public sealed record AchFileRow(int AchFileId, string LenderCode, string Direction, string FileName, DateOnly? EffectiveEntryDate, int EntryCount, decimal TotalDebit, string Status,
     string? Problem, DateTime CreatedBusinessTime, bool Resolved);
 
-public sealed record AchEntryRow(int AchEntryId, string For, string TraceNumber, string EntryClass, string TransactionCode, decimal Amount, string Status, string? Problem, bool Resolved);
+public sealed record AchEntryRow(int AchEntryId, string For, string TraceNumber, string EntryClass, string TransactionCode, decimal Amount, string Status, string? Problem, bool Resolved, bool Retry = false);
 
 public sealed record AchFileDetail(AchFileRow File, bool CanDownload, IReadOnlyList<AchEntryRow> Entries, int Returns, int Reversed, int Unmatched, int ForReview, int Notices);
 
@@ -117,7 +117,7 @@ public class AchFileService(IDbContextFactory<SlsDbContext> dbFactory, IFieldPer
         var entries = await db.AchEntries.AsNoTracking().Where(e => e.AchFileId == fileId).OrderBy(e => e.AchEntryId).ToListAsync(ct);
         var labels = await LabelsAsync(db, entries, ct);
         return new AchFileDetail(row, canDownload,
-            [.. entries.Select(e => new AchEntryRow(e.AchEntryId, labels.GetValueOrDefault(e.AchEntryId) ?? "", e.TraceNumber, e.EntryClass, e.TransactionCode, e.Amount, e.Status, e.Problem, e.ResolvedDate is not null))],
+            [.. entries.Select(e => new AchEntryRow(e.AchEntryId, labels.GetValueOrDefault(e.AchEntryId) ?? "", e.TraceNumber, e.EntryClass, e.TransactionCode, e.Amount, e.Status, e.Problem, e.ResolvedDate is not null, e.RetryOfAchEntryId != null))],
             0, 0, 0, 0, 0);
     }
 

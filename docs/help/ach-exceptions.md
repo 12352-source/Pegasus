@@ -12,6 +12,17 @@ The ACH jobs do most of their work on their own. This page lists what needs a pe
 
 Each part appears only when it has something to show. The **Days** column is how long the item has waited. An item that has waited more than 2 banking days is marked **(aged)**, and the top of the page counts them. Handle those first.
 
+### Returned debits that can be retried
+
+The bank returned these debits for a reason whose return rule says **Retry** (for example R01 insufficient funds), and they still have tries left. Pegasus never tries again by itself.
+
+1. Look at **Tries left**, the amount and the borrower.
+2. Optionally type why in **Why try again**, then click **Retry in the next file**.
+3. The retry goes in the next night's file, for the **same amount**, as its own batch marked *RETRY PYMT*. It posts as a payment on its day. On **ACH Files** it shows as *(retry)*.
+4. To change your mind before the file is built, click **Cancel the retry**.
+
+A retry is refused if the borrower now owes **less** than the returned debit (for example they paid another way), if the borrower is no longer on ACH, or if it is more than 180 days since the original debit. The reason is shown on the row. A debit is tried again at most as many times as its return rule says, and never more than 2. You need **Ach Entry › Retry Requested Date** set to **U** to see the button.
+
 ### Returns to look at
 
 The bank returned these debits, and either the return rule for the code says a person looks, or Pegasus couldn't match or reverse them:

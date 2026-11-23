@@ -40,6 +40,67 @@ else
         <p class="notice">There is nothing that needs a person.</p>
     }
 
+    @if (_data.Retries.Count > 0)
+    {
+        <section class="panel">
+            <h2>Returned debits that can be retried (@_data.Retries.Count)</h2>
+            <p class="hint">
+                The bank returned these debits for a reason (for example insufficient funds) whose return rule allows another try. A retry is for the same amount, goes in the next
+                night's file as its own batch, and is posted as a payment on its day. It is never sent unless you ask.
+            </p>
+            <div class="table-scroll">
+            <table class="grid">
+                <thead>
+                    <tr>
+                        <th scope="col" class="num">Days</th>
+                        <th scope="col">Lender</th>
+                        <th scope="col">Code</th>
+                        <th scope="col">Debit</th>
+                        <th scope="col" class="num">Amount</th>
+                        <th scope="col" class="num">Tries left</th>
+                        <th scope="col">Retry</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var t in _data.Retries)
+                    {
+                        <tr>
+                            <td class="num">@t.AgeDays</td>
+                            <td>@t.LenderCode</td>
+                            <td>@t.ReasonCode: @t.ReasonText</td>
+                            <td>@t.For<br /><span class="hint">trace @t.TraceNumber</span></td>
+                            <td class="num">@t.Amount.ToString("C")</td>
+                            <td class="num">@t.AttemptsLeft</td>
+                            <td>
+                                @if (t.Problem is not null)
+                                {
+                                    <p class="notice">@t.Problem</p>
+                                }
+                                @if (t.RequestedDate is { } asked)
+                                {
+                                    <p>Asked for on @asked.ToString("yyyy-MM-dd")@(string.IsNullOrEmpty(t.RequestNote) ? "" : ": " + t.RequestNote). It goes in the next file.</p>
+                                    @if (_data.CanRetry)
+                                    {
+                                        <button type="button" class="small" @onclick="() => CancelRetryAsync(t)" aria-label="@($"Cancel the retry of trace {t.TraceNumber}")">Cancel the retry</button>
+                                    }
+                                }
+                                else if (_data.CanRetry)
+                                {
+                                    var entry = EntryFor("t" + t.AchEntryId);
+                                    <div class="row-actions">
+                                        <input @bind="entry.Note" maxlength="@AchExceptionService.MaxNoteLength" placeholder="Why try again (optional)" aria-label="@($"Why retry trace {t.TraceNumber}")" />
+                                        <button type="button" class="small" @onclick="() => RetryAsync(t, entry)" aria-label="@($"Retry trace {t.TraceNumber} in the next file")">Retry in the next file</button>
+                                    </div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        </section>
+    }
+
     @if (_data.Returns.Count > 0)
     {
         <section class="panel">
@@ -262,6 +323,12 @@ else
             Message = message;
         }
     }
+
+    private Task RetryAsync(AchRetryRow t, Entry entry) =>
+        Done(() => Exceptions.RequestRetryAsync(t.AchEntryId, t.RowVersion, entry.Note), $"The debit with trace {t.TraceNumber} will be tried again in the next file.", "t" + t.AchEntryId);
+
+    private Task CancelRetryAsync(AchRetryRow t) =>
+        Done(() => Exceptions.CancelRetryAsync(t.AchEntryId, t.RowVersion), $"The retry of trace {t.TraceNumber} was taken back.", "t" + t.AchEntryId);
 
     private Task ResolveReturnAsync(AchReturnException r, Entry entry) =>
         Done(() => Exceptions.ResolveReturnAsync(r.AchReturnId, r.RowVersion, entry.Note), $"The {r.ReasonCode} return of trace {r.OriginalTraceNumber} is marked handled.", "r" + r.AchReturnId);
