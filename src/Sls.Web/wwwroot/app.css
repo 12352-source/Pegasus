@@ -253,3 +253,6 @@ code.api-key { display: inline-block; font-family: Consolas, monospace; font-siz
 .timeline-details { margin-top: .25rem; }
 .timeline-details summary { cursor: pointer; color: var(--link, #1d5da8); }
 .timeline-details .note { white-space: pre-line; margin-top: .25rem; }
+
+/* A page added in the last 30 days is marked New in the menu: text and an outline, never colour alone. */
+.nav-new { margin-left: .5rem; padding: 0 .35rem; border: 1px solid currentColor; border-radius: .6rem; font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }

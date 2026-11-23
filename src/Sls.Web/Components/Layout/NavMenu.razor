@@ -118,12 +118,37 @@
             builder.OpenComponent<NavLink>(13);
             builder.SetKey(href);
             builder.AddComponentParameter(14, "href", href);
-            builder.AddComponentParameter(15, "ChildContent", (RenderFragment)(b => b.AddContent(0, title)));
+            var isNew = IsNew(href);
+            builder.AddComponentParameter(15, "ChildContent", (RenderFragment)(b =>
+            {
+                b.AddContent(0, title);
+                if (!isNew) return;
+                b.OpenElement(1, "span");
+                b.AddAttribute(2, "class", "nav-new");
+                b.AddContent(3, "New");
+                b.CloseElement();
+            }));
             builder.CloseComponent();
         }
         builder.CloseElement();
         builder.CloseElement();
     };
+
+
+    /// <summary>
+    /// Pages added recently, with the day each was added. For 30 days a page is marked "New" in the menu and its group is open when the page loads, so people find it.
+    /// Add a page here when it ships; remove the line once it is old news (an old line does nothing).
+    /// </summary>
+    private static readonly Dictionary<string, DateOnly> NewPages = new()
+    {
+        ["ach-files"] = new(2026, 11, 20),
+        ["ach-exceptions"] = new(2026, 11, 20),
+        ["ach-return-rules"] = new(2026, 11, 20),
+    };
+
+    private const int NewForDays = 30;
+
+    private static bool IsNew(string href) => NewPages.TryGetValue(href, out var added) && DateOnly.FromDateTime(DateTime.Today) <= added.AddDays(NewForDays);
 
     private PermissionSet? _permissions;
     private readonly HashSet<string> _open = [];
@@ -132,6 +157,9 @@
     {
         _permissions = await Permissions.GetForCurrentUserAsync();
         Navigation.LocationChanged += OnLocationChanged;
+        // A group holding a page marked New is open when the page loads, so the new page can be found (only pages this person may see count).
+        foreach (var group in Groups)
+            if (group.Items.Any(i => IsNew(i.Href) && i.Visible(_permissions))) _open.Add(group.Name);
         OpenGroupOfCurrentPage();
     }
 
