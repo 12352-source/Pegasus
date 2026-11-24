@@ -68,8 +68,11 @@ sent. If the student's contact details change in GrantPro, send them with `PATCH
   "accountNumber": "0000000018",
   "firstName": "Maria", "middleInitial": "L", "lastName": "Garcia",
   "email": "maria@example.com",
-  "mailingAddress": { "type": "MAILING", "countryCode": "US", "line1": "100 Main St", "line2": "Apt 4", "line3": null,
-                      "city": "Austin", "stateProvince": "TX", "postalCode": "78701", "returnedMail": "NONE" },
+  "mailingAddress": {
+    "type": "MAILING", "countryCode": "US",
+    "line1": "100 Main St", "line2": "Apt 4", "line3": null,
+    "city": "Austin", "stateProvince": "TX", "postalCode": "78701", "returnedMail": "NONE"
+  },
   "phones": [ { "number": "+15125550100", "type": "M", "isPrimary": true } ],
   "loans": [
     { "loanNumber": "00000018", "sourceLoanId": "SCH-000123", "role": "B", "loanStatus": "ACTIVE" },
@@ -100,10 +103,13 @@ sent. If the student's contact details change in GrantPro, send them with `PATCH
   "daysPastDue": 0, "amountPastDue": 0.00, "dateLastPaid": "2026-11-02",
   "paymentMethod": "ACH", "achRoutingNumber": "021000021", "achAccount": "•••• 9012",
   "inBillingGroup": false,
-  "people": [ { "accountNumber": "0000000018", "role": "B", "sequence": 1, "firstName": "Maria", "lastName": "Garcia" } ],
+  "people": [
+    { "accountNumber": "0000000018", "role": "B", "sequence": 1,
+      "firstName": "Maria", "lastName": "Garcia" }
+  ],
   "recentPayments": [
-    { "effectiveDate": "2026-11-02", "totalAmount": 133.34, "principalAmount": 116.00, "interestAmount": 17.34,
-      "lateFeeAmount": 0.00, "source": "A", "isReversed": false }
+    { "effectiveDate": "2026-11-02", "totalAmount": 133.34, "principalAmount": 116.00,
+      "interestAmount": 17.34, "lateFeeAmount": 0.00, "source": "A", "isReversed": false }
   ]
 }
 ```

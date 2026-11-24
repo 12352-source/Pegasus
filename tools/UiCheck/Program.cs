@@ -674,6 +674,45 @@ switch (args[0])
         Console.WriteLine("pictures in " + outDir);
         break;
     }
+    case "mdpdf": // mdpdf <file.md> <file.pdf>: a Markdown document as a PDF to hand to someone outside (a standalone copy: links to other files become plain text)
+    {
+        var markdown = await File.ReadAllTextAsync(args[1]);
+        var pipelineBuilder = new Markdig.MarkdownPipelineBuilder();
+        Markdig.MarkdownExtensions.UsePipeTables(pipelineBuilder);
+        Markdig.MarkdownExtensions.UseAutoIdentifiers(pipelineBuilder);
+        var pipeline = pipelineBuilder.Build();
+        var body = Markdig.Markdown.ToHtml(markdown, pipeline);
+        body = Regex.Replace(body, "<a href=\"(?!https?:|#|mailto:)[^\"]*\">(.*?)</a>", "$1", RegexOptions.Singleline); // the other files aren't in the PDF
+        var title = Regex.Match(markdown, @"^#\s+(.+)$", RegexOptions.Multiline) is { Success: true } m ? m.Groups[1].Value.Trim() : Path.GetFileNameWithoutExtension(args[1]);
+        var html = $$"""
+            <!doctype html><html lang="en"><head><meta charset="utf-8"><title>{{System.Net.WebUtility.HtmlEncode(title)}}</title>
+            <style>
+              body { font-family: "Segoe UI", Arial, sans-serif; font-size: 10.5pt; line-height: 1.45; color: #1a1a1a; }
+              h1 { font-size: 20pt; margin: 0 0 .4em; } h2 { font-size: 14pt; margin: 1.4em 0 .4em; border-bottom: 1px solid #bbb; padding-bottom: .15em; }
+              h3 { font-size: 11.5pt; margin: 1.1em 0 .3em; } h1, h2, h3 { page-break-after: avoid; }
+              table { border-collapse: collapse; width: 100%; margin: .6em 0; font-size: 9.5pt; page-break-inside: auto; }
+              tr { page-break-inside: avoid; } th, td { border: 1px solid #999; padding: 4px 6px; vertical-align: top; text-align: left; } th { background: #eee; }
+              pre { background: #f5f5f5; border: 1px solid #ddd; padding: 8px 10px; font-size: 8.5pt; line-height: 1.35; white-space: pre-wrap; word-break: break-word; page-break-inside: avoid; }
+              code { font-family: Consolas, "Cascadia Mono", "Courier New", monospace; font-size: 9pt; } pre code { font-size: inherit; }
+              hr { border: 0; border-top: 1px solid #bbb; margin: 1.2em 0; } a { color: #1a4f9c; }
+            </style></head><body>{{body}}</body></html>
+            """;
+        using var pw = await Playwright.CreateAsync();
+        await using var browser = await pw.Chromium.LaunchAsync(new() { Channel = "chrome", Headless = true });
+        var page = await browser.NewPageAsync(new() { ViewportSize = new() { Width = 662, Height = 900 } }); // the text width of a Letter page with these margins
+        await page.SetContentAsync(html);
+        await page.EmulateMediaAsync(new() { Media = Media.Print });
+        if (args.Length > 3) await page.ScreenshotAsync(new() { Path = args[3], FullPage = true }); // an optional picture of the layout, to look at
+        await page.PdfAsync(new()
+        {
+            Path = args[2], Format = "Letter", PrintBackground = true, DisplayHeaderFooter = true,
+            HeaderTemplate = "<span></span>",
+            FooterTemplate = $"<div style=\"font-size:8px;width:100%;text-align:center;color:#666\">{System.Net.WebUtility.HtmlEncode(title)} &middot; page <span class=\"pageNumber\"></span> of <span class=\"totalPages\"></span></div>",
+            Margin = new() { Top = "0.7in", Bottom = "0.8in", Left = "0.8in", Right = "0.8in" },
+        });
+        Console.WriteLine(args[2]);
+        break;
+    }
     case "fit": // fit <page path> [width...]: does the page's table need sideways scrolling at each screen width? (default 1366 1280 1024), with a picture of each
     {
         var path = args.Length > 1 ? args[1] : "ach-return-rules";
