@@ -5,6 +5,8 @@ through another folder and are loaded automatically every few minutes. The ACH F
 
 Bank account numbers are never shown on this page. Each debit is named by its loan or billing group and by its trace number.
 
+![The ACH Files page with the Daily totals panel and the list of debit and bank files](images/ach-files.png)
+
 ## Before you start
 
 - You need to see at least one **Ach File** field to open the page. To download a copy of a file you need **Ach File › Content** set to **I** or **U**. To load a bank file by hand you need

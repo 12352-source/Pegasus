@@ -62,6 +62,10 @@ static class Shots
             ("loan-programs", async () => { await Open("loan-programs"); await ClickFirstRow(); }),
             ("variable-rates", async () => { await Open("variable-rates"); await ClickFirstRow(); }),
             ("payment-codes", async () => { await Open("payment-codes"); await ClickFirstRow(); }),
+            // The ACH pages show what the "ach" and "achretry" steps added (sample files, a returned debit, notices of change, two retry rows).
+            ("ach-files", () => Open("ach-files")),
+            ("ach-exceptions", () => Open("ach-exceptions")),
+            ("ach-return-rules", () => Open("ach-return-rules")),
             ("bill-messages", async () => { await Open("bill-messages"); await ClickFirstRow(); }),
             ("bill-templates", () => Open("bill-templates")),
             ("repayment-disclosures", () => Open($"repayment-disclosures?loan={loanNumber}")),

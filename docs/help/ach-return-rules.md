@@ -13,6 +13,8 @@ In every case, Pegasus **reverses the payment** (it stays in the history) with t
 
 A code that isn't in the table is treated as **Review**.
 
+![The ACH Return Rules page, one row for each return code](images/ach-return-rules.png)
+
 ## Before you start
 
 - You need to see at least one **Ach Return Rule** field to open the page. To add a rule you need **Ach Return Rule › Add new records**. To delete one you need **Ach Return Rule › Delete records**.

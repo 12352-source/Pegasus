@@ -2,6 +2,8 @@
 
 The ACH jobs do most of their work on their own. This page lists what needs a person, **oldest first**. An item leaves the list when it is handled: type what was done and click the button.
 
+![The ACH Exceptions page with the list of returned debits that can be retried, and the returns to look at](images/ach-exceptions.png)
+
 ## Before you start
 
 - You need to see at least one **Ach Return** field to open the page.

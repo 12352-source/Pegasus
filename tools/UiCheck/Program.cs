@@ -298,16 +298,29 @@ switch (args[0])
         var built = await db.AchFiles.FirstOrDefaultAsync(f => f.LenderId == lender.LenderId && f.Direction == AchFileDirections.Origination && f.EntryCount > 0);
         var loaded = await db.AchFiles.FirstOrDefaultAsync(f => f.LenderId == lender.LenderId && f.Direction == AchFileDirections.Return && f.Status == AchFileStatuses.Loaded);
         if (built is null || loaded is null) { Console.WriteLine("achretry: run the ach step first"); break; }
-        var loan = await db.Loans.AsNoTracking().SingleAsync(l => l.SourceLoanId == "SMK-A");
+        // A retry is offered only while the borrower is still on ACH, so the second sample borrower's billing group is put on ACH (made-up bank details).
+        var groupId = (await db.Loans.AsNoTracking().SingleAsync(l => l.SourceLoanId == "SMK-DEFERRED")).BillingGroupId!.Value;
+        var group = await db.BillingGroups.SingleAsync(g => g.BillingGroupId == groupId);
+        (group.PaymentMethod, group.AchRoutingNumber) = (PaymentMethods.Ach, "091000019");
+        group.AchAccountNumber = scope.ServiceProvider.GetRequiredService<ISensitiveDataProtector>().Protect("000123456789");
         AchEntry Returned(string trace) => new()
         {
-            AchFileId = built.AchFileId, LoanId = loan.LoanId, TraceNumber = trace, EntryClass = AchEntryClasses.Ppd, TransactionCode = AchTransactionCodes.CheckingDebit, Amount = 90m, Status = AchEntryStatuses.Returned,
+            AchFileId = built.AchFileId, BillingGroupId = groupId, TraceNumber = trace, EntryClass = AchEntryClasses.Ppd, TransactionCode = AchTransactionCodes.CheckingDebit, Amount = 90m, Status = AchEntryStatuses.Returned,
         };
         var refused = Returned("091000010000111");
         refused.RetryProblem = "Not sent: the borrower now owes less than the returned debit, and a retry must be for the same amount.";
         var asked = Returned("091000010000112");
         (asked.RetryRequestedDate, asked.RetryNote) = (DateOnly.FromDateTime(DateTime.Today), "Borrower says funds are in now");
         db.AddRange(refused, asked);
+        await db.SaveChangesAsync();
+        // Each returned debit has its bank return, as a real one does: the code (R01, whose rule says Retry) and the reversed payment.
+        var protector = scope.ServiceProvider.GetRequiredService<ISensitiveDataProtector>();
+        foreach (var (entry, key, traceTail) in new[] { (refused, 'e', "503"), (asked, 'f', "504") })
+            db.AchReturns.Add(new AchReturn
+            {
+                AchFileId = loaded.AchFileId, AchEntryId = entry.AchEntryId, OriginalTraceNumber = entry.TraceNumber, ReturnTraceNumber = "021000020000" + traceTail, ReasonCode = "R01", Amount = entry.Amount,
+                RawRecords = protector.Protect("sample"), DuplicateKey = new string(key, 64), Disposition = AchReturnDispositions.Reversed, ReturnRuleAction = AchReturnActions.Retry, ProcessedAtUtc = DateTime.UtcNow,
+            });
         await db.SaveChangesAsync();
         Console.WriteLine("achretry: 2 returned debits for the retry list");
         break;
