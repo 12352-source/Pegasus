@@ -30,7 +30,8 @@ else
         <h2>Daily totals</h2>
         <p class="hint">
             For each lender and each day debits were due (the last @AchFileService.DailyTotalsDays days, for the lender chosen below): what Pegasus sent, what it posted as payments, and what the bank
-            returned. <strong>Net expected</strong> is sent less returned, to match against the bank's settlement. A day that needs a look has a debit that is past its date and not posted, or one with a problem.
+            returned. <strong>Net expected</strong> is sent less returned, to match against the bank's settlement. @if (SeeSettled) { <text>Type what the bank settled for the day, from the bank's report, in <strong>Bank settled</strong> and save it: <strong>Difference</strong> is that less net expected.</text> }
+            A day that needs a look has a debit that is past its date and not posted, one with a problem, or a bank figure that differs from net expected.
         </p>
         @if (_totals.Count == 0)
         {
@@ -52,6 +53,11 @@ else
                         <th scope="col" class="num">Returned</th>
                         <th scope="col" class="num">Amount returned</th>
                         <th scope="col" class="num">Net expected</th>
+                        @if (SeeSettled)
+                        {
+                            <th scope="col" class="num">Bank settled</th>
+                            <th scope="col" class="num">Difference</th>
+                        }
                         <th scope="col">Check</th>
                     </tr>
                 </thead>
@@ -68,6 +74,19 @@ else
                             <td class="num">@t.ReturnedCount</td>
                             <td class="num">@t.ReturnedAmount.ToString("C")</td>
                             <td class="num">@t.NetExpected.ToString("C")</td>
+                            @if (SeeSettled)
+                            {
+                                var what = $"{t.LenderCode} on {t.EffectiveDate:yyyy-MM-dd}";
+                                <td class="num nowrap">
+                                    @if (CanSetSettled(t))
+                                    {
+                                        <input type="number" step="0.01" min="0" class="short" @bind="_settled[SettledKey(t)]" aria-label="@($"Amount the bank settled for {what}")" />
+                                        <button type="button" class="small" @onclick="() => SaveSettledAsync(t)" aria-label="@($"Save the settled amount for {what}")">Save</button>
+                                    }
+                                    else if (t.SettledAmount is { } settledAmount) { @settledAmount.ToString("C") }
+                                </td>
+                                <td class="num">@(t.Difference is { } difference ? difference.ToString("C") : "")</td>
+                            }
                             <td>@if (t.NeedsLook) { <strong>@t.Check</strong> } else { @t.Check }</td>
                         </tr>
                     }
@@ -289,7 +308,26 @@ else
             var lenderId = int.TryParse(_lender, out var id) ? id : (int?)null;
             _files = await Files.ListAsync(lenderId, string.IsNullOrEmpty(_direction) ? null : _direction);
             _totals = await Files.DailyTotalsAsync(lenderId);
+            _settled = _totals.ToDictionary(SettledKey, t => t.SettledAmount);
         });
+    }
+
+    // What staff may do with the bank's settled amount (Q-162 d): see the column, and type the figure (a new one also needs Add new records).
+    private Dictionary<string, decimal?> _settled = [];
+    private bool SeeSettled => Perms.CanView(nameof(AchSettlement), nameof(AchSettlement.SettledAmount));
+    private bool CanSetSettled(AchFileService.AchDailyTotal t) =>
+        Perms.CanUpdate(nameof(AchSettlement), nameof(AchSettlement.SettledAmount)) && (t.SettledAmount is not null || Perms.CanCreate(nameof(AchSettlement)));
+    private static string SettledKey(AchFileService.AchDailyTotal t) => $"{t.LenderId}|{t.EffectiveDate:yyyy-MM-dd}";
+
+    private async Task SaveSettledAsync(AchFileService.AchDailyTotal t)
+    {
+        ClearFeedback();
+        if (_settled.GetValueOrDefault(SettledKey(t)) is not { } amount) { Error = "Enter the amount the bank settled, from the bank's report."; return; }
+        if (await Run(() => Files.SetSettledAsync(t.LenderId, t.EffectiveDate, amount)))
+        {
+            await SearchAsync();
+            Message = $"Saved the bank's settled amount for {t.LenderCode} on {t.EffectiveDate:yyyy-MM-dd}.";
+        }
     }
 
     private async Task ShowAsync(int fileId)

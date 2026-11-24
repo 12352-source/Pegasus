@@ -1,0 +1,78 @@
+# 12. Site setup and hooks
+
+Pegasus is built so that it can serve a client whose standards differ from ours (file names, folders, how the bank's files arrive) **without a code change**. What differs
+per client is kept in three places, from the most to the least common:
+
+1. **Lender settings** in the website (Lenders page): the bank's values for the NACHA file, the pull date, prenotes and the rest. Data entry, no script.
+2. **Settings** of the jobs and the site (`appsettings.*.json`, or an environment variable that overrides them): folders, the file name pattern, the time zone.
+3. **Site hooks**: a short PowerShell script a client may have *before* or *after* a job (decided 2026-11-24, Q-162). Most jobs for most clients have none.
+
+## Site id
+
+An install has a **site id**: a short name for the client, letters, digits, `-` and `_`, up to 30 (for example `ACME`). It is written by the job installer
+(`install-jobs.ps1 -SiteId ACME`; `-SiteId none` removes it) to `site-id.txt` next to `run-job.ps1`, and kept across reinstalls. With no site id no hook is ever looked for.
+The id is checked against that pattern before any path is built from it.
+
+## Hooks
+
+Task Scheduler starts `run-job.ps1`, which starts the job program. In the install's `hooks` folder (`C:\Services\SlsJobs\hooks`) the wrapper looks for:
+
+| File | When | What it is for |
+|---|---|---|
+| `<Job>.<SiteId>.begin.ps1` | just **before** the job | set `$env:Section__Name` variables that override the job's settings for this run (for example `$env:Ach__FileNamePattern`); prepare files (turn the bank's own format into the standard Nacha file in `ach\inbound`; decrypt or unzip) |
+| `<Job>.<SiteId>.end.ps1` | just **after** the job | rename, move or encrypt what the job wrote (for example the ACH debit file for this client's pick-up) |
+
+`<Job>` is the job's name in `run-job.ps1`: `Accrual`, `Delinquency`, `Deferment`, `EndOfDay`, `Billing`, `Ach`, `AchReturns`, `Letters`. A hook that isn't there is skipped
+without a word. Examples are in the package's `hooks-examples` folder (not installed): copy one to `hooks`, rename `EXAMPLE` to the site id, and change it.
+
+**Parameters.** Both hooks are called with `-Job -SiteId -Root -Target`. The end hook also gets `-JobExitCode` and `-JobOutput`. Whatever a hook writes goes to the job's log
+(`logs\<job>-<yyyy-MM>.log`); a hook that works and says nothing leaves no trace (the returns job runs every 15 minutes).
+
+**Failures** (decided 2026-11-24):
+
+- A **begin hook that fails** (an error, or a non-zero exit code) **stops the job**. It is not run, the log says why, `run-job.ps1` exits **91** and the task shows as failed.
+  Running the job on half-set settings is worse than missing a night; the next run, or a run by hand, makes up the day because the jobs are safe to run again.
+- An **end hook that fails** is logged and `run-job.ps1` exits **92** (unless the job itself failed, then its own code). The job has already done its work, so it is **never run again** because of a hook.
+
+**Safety.**
+
+- The jobs run as SYSTEM, so the `hooks` folder is writable by administrators only (the installer sets this). A hook is code: review it like code.
+- The ACH debit and return files hold **real bank account numbers**. A hook sends them only where the client's process expects, and **never writes a file's contents to the log** (a file name is fine).
+- Pegasus keeps its own copy of every file it builds or loads (ACH Files page, *Download a copy*), so renaming or moving the file in the folder loses nothing. That page shows Pegasus's name, not the renamed one.
+- A hook must be quick and safe to run twice.
+
+## Configuration points
+
+Every setting a client might need to change. Add a row here whenever a new setting or hook point is added.
+
+| Setting (or environment variable) | Used by | What it does | Default | Set per |
+|---|---|---|---|---|
+| `ConnectionStrings:Sls` (`ConnectionStrings__Sls`) | site, API, all jobs | the database | the package's own | install |
+| `Business:TimeZone` | all | the time zone that decides "today" and "yesterday" | Central | install |
+| `Ach:OutboundFolder` | Ach | where debit files are written, one folder per lender | `ach\outbound` under the install | install |
+| `Ach:FileNamePattern` | Ach | debit file name; `{lender}`, `{date}` (yyyyMMdd), `{modifier}` (A, B, …) | `{lender}_ACH_{date}_{modifier}.ach` | install or site (begin hook) |
+| `Ach:InboundFolder` | AchReturns | where the bank's return and notification files are picked up | `ach\inbound` | install |
+| `Ach:ProcessedFolder`, `Ach:ErrorFolder` | AchReturns | where a file is moved when read, or when it could not be read (never deleted) | `processed\<date>`, `error` under the inbound folder | install |
+| `Ach:StableSeconds` | AchReturns | a file is read once it has not changed for this long | 60 | install |
+| `Billing:PrintFolder` | Billing | where the bill PDFs go | `print\bills` | install |
+| `Letters:PrintFolder` | Letters | where letters and disclosures go | `print\letters` | install |
+| `DataProtection:CertificateThumbprint`, `…PfxFile`, `…PfxPassword` | site, jobs | the key ring certificate that protects stored secrets (never committed) | none | install |
+| `Authentication:Mode`, `AzureAd:*` | site | Entra ID sign-in; `Development` mode only on dev PCs | Entra ID | install |
+| `HelpAssistant:*` | site | the help assistant's provider and switch | see docs/11 | install |
+| **Lender** (website): NACHA values, pull date, prenote settings, balanced file | Ach | what the bank assigns this client | none (required) | lender |
+| **Site id** (`site-id.txt`) | run-job.ps1 | which hooks to look for | none | install |
+| **Hook** `Ach.<SiteId>.begin.ps1` | Ach | change a setting for this client; make ready | none | site |
+| **Hook** `Ach.<SiteId>.end.ps1` | Ach | rename, move or encrypt the debit file for this client's pick-up | none | site |
+| **Hook** `AchReturns.<SiteId>.begin.ps1` | AchReturns | turn the bank's return files into standard Nacha in the inbound folder | none | site |
+| **Hook** any `<Job>.<SiteId>.begin.ps1` / `.end.ps1` | any job | the same for the other jobs | none | site |
+
+## What is not hook territory
+
+Business rules (who is debited, what a late fee is, what a return does) are never in a hook: they are in the program and the data staff keep (return rules, lender and program
+settings), so every client gets the same behaviour and a hook can't change money.
+
+## Bank settlement (decided 2026-11-24, Q-162)
+
+With no bank known, Pegasus doesn't read any one bank's settlement report. Staff type the **bank's settled amount** on the Daily totals row (ACH Files page; see
+docs/02, "AchSettlement"), and Pegasus shows the difference from net expected. Later, if a client's report can be turned into one small standard file (date, lender, settled amount),
+a `begin`/`end` hook can do that conversion and Pegasus can import the standard file; that import is not built yet.

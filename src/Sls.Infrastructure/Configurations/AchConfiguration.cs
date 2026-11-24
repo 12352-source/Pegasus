@@ -108,6 +108,18 @@ public class AchNotificationOfChangeConfiguration : IEntityTypeConfiguration<Ach
     }
 }
 
+public class AchSettlementConfiguration : IEntityTypeConfiguration<AchSettlement>
+{
+    public void Configure(EntityTypeBuilder<AchSettlement> b)
+    {
+        b.HasKey(s => s.AchSettlementId);
+        b.HasOne(s => s.Lender).WithMany().HasForeignKey(s => s.LenderId);
+        b.Property(s => s.SettledAmount).Money();
+        b.Check("Amount", "[SettledAmount] >= 0");
+        b.HasIndex(s => new { s.LenderId, s.EffectiveDate }).IsUnique(); // one figure per lender and day; typing it again replaces it
+    }
+}
+
 public class AchReturnRuleConfiguration : IEntityTypeConfiguration<AchReturnRule>
 {
     public void Configure(EntityTypeBuilder<AchReturnRule> b)

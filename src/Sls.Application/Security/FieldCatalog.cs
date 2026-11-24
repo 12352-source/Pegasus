@@ -85,6 +85,7 @@ public static partial class FieldCatalog
         (typeof(AchReturn), AchExceptionsPage, Kind.SystemMaintained),
         (typeof(AchNotificationOfChange), AchExceptionsPage, Kind.SystemMaintained), // staff apply or reject one: Status = U (R-114)
         (typeof(AchReturnRule), AchReturnRulesPage, Kind.Editable),                 // R-113: what happens after each return code
+        (typeof(AchSettlement), AchFilesPage, Kind.Editable),                       // Q-162 d: the bank's settled amount per lender and day, typed in on the Daily totals
         (typeof(LoanScraBenefit), "Loans", Kind.AppendOnly), // Q-92: recording a benefit needs Add new records; ending or cancelling it needs End Date / Is Cancelled = U
         (typeof(LoanDeferment), "Loans", Kind.AppendOnly), // R-80, R-81: granting one needs Add new records (and Is Restricted Type = U for a restricted type); moving or ending it needs End Date = U
         (typeof(LoanDelinquencyDelivery), "Delinquency Actions", Kind.SystemMaintained), // 2026-11-18: who a late email or letter went to

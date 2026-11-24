@@ -288,6 +288,19 @@ switch (args[0])
         Console.WriteLine("ach: 3 sample files with 3 debits, 2 returns, 2 notices of change and 2 files with a problem");
         break;
     }
+    case "achsettled": // run after "ach": the bank's settled amount typed in for the sample file's day ($5 less than net expected), for the Daily totals picture and scan
+    {
+        await using var sp = Services();
+        await using var scope = sp.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SlsDbContext>();
+        if (await db.AchSettlements.AnyAsync()) { Console.WriteLine("achsettled: already added"); break; }
+        var file = await db.AchFiles.AsNoTracking().Where(f => f.Direction == AchFileDirections.Origination && f.EntryCount > 0 && f.EffectiveEntryDate != null).OrderByDescending(f => f.AchFileId).FirstOrDefaultAsync();
+        if (file is null) { Console.WriteLine("achsettled: run the ach step first"); break; }
+        db.AchSettlements.Add(new AchSettlement { LenderId = file.LenderId, EffectiveDate = file.EffectiveEntryDate!.Value, SettledAmount = file.TotalDebit - 125m - 5m });
+        await db.SaveChangesAsync();
+        Console.WriteLine("achsettled: 1 settled amount typed in");
+        break;
+    }
     case "achretry": // run after "ach": two returned debits on ACH Exceptions' retry list (one refused with a reason, one already asked for), for the accessibility scan
     {
         await using var sp = Services();

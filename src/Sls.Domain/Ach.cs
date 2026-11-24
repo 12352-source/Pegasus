@@ -275,6 +275,19 @@ public class AchNotificationOfChange : AuditableEntity
     public string? ReviewNote { get; set; }
 }
 
+/// <summary>
+/// What the bank actually settled for one lender's debits on one effective entry date, typed in by staff from the bank's report (docs/02-data-model.md, "AchSettlement",
+/// Q-162 d, decided 2026-11-24). Pegasus reads no bank's settlement report; the Daily totals panel compares this with the net it expected.
+/// </summary>
+public class AchSettlement : AuditableEntity
+{
+    public int AchSettlementId { get; set; }
+    public int LenderId { get; set; }
+    public Lender Lender { get; set; } = null!;
+    public DateOnly EffectiveDate { get; set; }
+    public decimal SettledAmount { get; set; }
+}
+
 /// <summary>What happens after a return code, as data staff keep, not code (docs/02-data-model.md, "AchReturnRule", R-113).</summary>
 public class AchReturnRule : AuditableEntity
 {

@@ -413,14 +413,15 @@ and creates four Task Scheduler tasks under **Pegasus**, run as SYSTEM:
 | Delinquency | Every night at 00:45 | Updates days and amount past due and charges late fees (Q-113), before the bills |
 | Deferments | Every night at 00:50 | Makes pending repayment terms ahead of the end of a deferment, and starts repayment the day after it ends (Q-131), before the disclosures |
 | Monthly bills | Every night at 01:00 | Makes the bills due today into `C:\Services\SlsJobs\print\bills` (Q-97) |
-| ACH files | Every night at 01:20 | Posts the ACH debits whose day has come, and builds each lender's Nacha file for the next banking day into `C:ServicesSlsJobschoutbound` (R-109) |
-| ACH returns | Every 15 minutes | Loads the bank's return and notification files dropped in `C:ServicesSlsJobschinbound`, reverses returned payments, and lists what needs a person; does nothing when there is no new file (R-112) |
+| ACH files | Every night at 01:20 | Posts the ACH debits whose day has come, and builds each lender's Nacha file for the next banking day into `C:\Services\SlsJobs\ach\outbound` (R-109) |
+| ACH returns | Every 15 minutes | Loads the bank's return and notification files dropped in `C:\Services\SlsJobs\ach\inbound`, reverses returned payments, and lists what needs a person; does nothing when there is no new file (R-112) |
 | Repayment disclosures | Every night at 01:30 | Makes the waiting Loan Repayment Disclosures into `C:\Services\SlsJobs\print\letters` (Q-89) |
 | End of day | Every 15 minutes | Once a business day has ended, snapshots balances and runs the cash/non-cash check |
 
 - Run one now: Task Scheduler › Pegasus › right-click › **Run**, or
   `Start-ScheduledTask -TaskPath \Pegasus\ -TaskName 'Interest accrual'`.
 - Logs: `C:\Services\SlsJobs\logs`, one file per job per month. The end-of-day job only logs real runs.
+- **Site id and hooks** (docs/12-site-setup-and-hooks.md): `.\install-jobs.ps1 -SiteId ACME` names the client; then an optional `hooks\<Job>.ACME.begin.ps1` runs before a job and `.end.ps1` after it (settings overrides, renaming or moving files). A failing begin hook stops the job (exit 91), a failing end hook is logged (exit 92). Examples are in the package's `hooks-examples` folder; the list of configuration points is in docs/12.
 - Update: build and install again after changing a job or applying a migration (the old programs are replaced,
   the logs kept). Remove: delete the tasks in Task Scheduler and `C:\Services\SlsJobs`.
 - Running a job from your PC as well is safe: interest is never charged twice and each business day is

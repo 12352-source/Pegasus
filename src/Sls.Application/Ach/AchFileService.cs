@@ -55,11 +55,13 @@ public class AchFileService(IDbContextFactory<SlsDbContext> dbFactory, IFieldPer
     /// <summary>One lender's debits for one effective entry date, added up from the entries in the files Pegasus built (R-115, Q-167 c).</summary>
     /// <param name="Check">"OK", "Not due yet", or what needs a look.</param>
     public sealed record AchDailyTotal(DateOnly EffectiveDate, string LenderCode, int Files, int DebitCount, decimal DebitAmount, int Prenotes, int PostedCount, decimal PostedAmount,
-        int ReturnedCount, decimal ReturnedAmount, int OpenCount, int ProblemCount, string Check)
+        int ReturnedCount, decimal ReturnedAmount, int OpenCount, int ProblemCount, string Check, int LenderId = 0, decimal? SettledAmount = null)
     {
-        /// <summary>What the bank should settle for the day if nothing else comes back: debits sent less debits returned. The bank's own figure joins this when its package is known (Q-162).</summary>
+        /// <summary>What the bank should settle for the day if nothing else comes back: debits sent less debits returned.</summary>
         public decimal NetExpected => DebitAmount - ReturnedAmount;
-        public bool NeedsLook => OpenCount > 0 || ProblemCount > 0;
+        /// <summary>What the bank settled less what Pegasus expected, once staff have typed the bank's figure in (Q-162 d); null until then.</summary>
+        public decimal? Difference => SettledAmount is { } s ? s - NetExpected : null;
+        public bool NeedsLook => OpenCount > 0 || ProblemCount > 0 || Difference is not null and not 0m;
     }
 
     public const int DailyTotalsDays = 30;
@@ -70,7 +72,7 @@ public class AchFileService(IDbContextFactory<SlsDbContext> dbFactory, IFieldPer
     /// </summary>
     public async Task<List<AchDailyTotal>> DailyTotalsAsync(int? lenderId, DateOnly? asOf = null, CancellationToken ct = default)
     {
-        await RequireViewAsync(ct);
+        var set = await RequireViewAsync(ct);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var today = asOf ?? business.Today;
         var since = today.AddDays(-DailyTotalsDays);
@@ -78,21 +80,62 @@ public class AchFileService(IDbContextFactory<SlsDbContext> dbFactory, IFieldPer
         if (lenderId is { } l) query = query.Where(e => e.AchFile.LenderId == l);
         var entries = await query.Select(e => new
         {
-            Effective = e.AchFile.EffectiveEntryDate!.Value, e.AchFile.Lender.LenderCode, e.AchFileId, e.IsPrenote, e.Amount, e.Status, Posted = e.PaymentId != null || e.GroupPaymentId != null,
+            Effective = e.AchFile.EffectiveEntryDate!.Value, e.AchFile.LenderId, e.AchFile.Lender.LenderCode, e.AchFileId, e.IsPrenote, e.Amount, e.Status, Posted = e.PaymentId != null || e.GroupPaymentId != null,
         }).ToListAsync(ct);
 
-        return [.. entries.GroupBy(e => (e.Effective, e.LenderCode)).OrderByDescending(g => g.Key.Effective).ThenBy(g => g.Key.LenderCode, StringComparer.Ordinal).Select(g =>
+        // The bank's settled figure, typed in by staff (Q-162 d): shown only to someone who may see it.
+        var settled = new Dictionary<(int LenderId, DateOnly Date), decimal>();
+        if (set.CanView(nameof(AchSettlement), nameof(AchSettlement.SettledAmount)))
+        {
+            var typed = db.AchSettlements.AsNoTracking().Where(s => s.EffectiveDate >= since);
+            if (lenderId is { } onlyLender) typed = typed.Where(s => s.LenderId == onlyLender);
+            foreach (var s in await typed.ToListAsync(ct)) settled[(s.LenderId, s.EffectiveDate)] = s.SettledAmount;
+        }
+
+        return [.. entries.GroupBy(e => (e.Effective, e.LenderId, e.LenderCode)).OrderByDescending(g => g.Key.Effective).ThenBy(g => g.Key.LenderCode, StringComparer.Ordinal).Select(g =>
         {
             var debits = g.Where(e => !e.IsPrenote).ToList();
             var open = g.Key.Effective <= today ? debits.Count(e => e.Status == AchEntryStatuses.Built) : 0;
             var problems = debits.Count(e => e.Status == AchEntryStatuses.Problem);
-            var check = open > 0 || problems > 0
-                ? "Needs a look: " + string.Join(", ", new[] { open > 0 ? $"{open} not posted" : null, problems > 0 ? $"{problems} with a problem" : null }.OfType<string>())
+            var returned = debits.Where(e => e.Status == AchEntryStatuses.Returned).Sum(e => e.Amount);
+            decimal? bank = settled.TryGetValue((g.Key.LenderId, g.Key.Effective), out var typedAmount) ? typedAmount : null;
+            var difference = bank is { } b ? b - (debits.Sum(e => e.Amount) - returned) : (decimal?)null;
+            var differs = difference is { } d && d != 0m ? $"the bank settled {Math.Abs(d):C} {(d > 0 ? "more" : "less")} than net expected" : null;
+            var check = open > 0 || problems > 0 || differs is not null
+                ? "Needs a look: " + string.Join(", ", new[] { open > 0 ? $"{open} not posted" : null, problems > 0 ? $"{problems} with a problem" : null, differs }.OfType<string>())
                 : g.Key.Effective > today ? "Not due yet" : "OK";
             return new AchDailyTotal(g.Key.Effective, g.Key.LenderCode, g.Select(e => e.AchFileId).Distinct().Count(), debits.Count, debits.Sum(e => e.Amount), g.Count(e => e.IsPrenote),
                 debits.Count(e => e.Posted), debits.Where(e => e.Posted).Sum(e => e.Amount), debits.Count(e => e.Status == AchEntryStatuses.Returned),
-                debits.Where(e => e.Status == AchEntryStatuses.Returned).Sum(e => e.Amount), open, problems, check);
+                returned, open, problems, check, g.Key.LenderId, bank);
         })];
+    }
+
+    /// <summary>The largest figure a settled amount may be (decimal(19,2) holds more, but nothing a lender settles in a day comes near it).</summary>
+    public const decimal MaxSettledAmount = 999_999_999_999.99m;
+
+    /// <summary>
+    /// Records what the bank settled for a lender's debits on a day, from the bank's report (Q-162 d): a new figure, or one that replaces the figure typed before. Needs
+    /// Ach Settlement › Settled Amount = U (and Add new records for the first figure of a day). The day must be one on which Pegasus built a debit file for the lender.
+    /// </summary>
+    public async Task SetSettledAsync(int lenderId, DateOnly effectiveDate, decimal amount, CancellationToken ct = default)
+    {
+        var set = await RequireViewAsync(ct);
+        if (!set.CanUpdate(nameof(AchSettlement), nameof(AchSettlement.SettledAmount))) throw new FieldPermissionException(["enter the bank's settled amount (Ach Settlement › Settled Amount)"]);
+        if (amount < 0m) throw new ValidationException("The settled amount can't be negative.");
+        if (decimal.Round(amount, 2) != amount) throw new ValidationException("Enter the amount in dollars and cents.");
+        if (amount > MaxSettledAmount) throw new ValidationException($"The settled amount can be at most {MaxSettledAmount:C}.");
+
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        if (!await db.AchFiles.AnyAsync(f => f.LenderId == lenderId && f.Direction == AchFileDirections.Origination && f.EffectiveEntryDate == effectiveDate, ct))
+            throw new ValidationException("Pegasus built no debit file for that lender and day.");
+        var row = await db.AchSettlements.SingleOrDefaultAsync(s => s.LenderId == lenderId && s.EffectiveDate == effectiveDate, ct);
+        if (row is null)
+        {
+            if (!set.CanCreate(nameof(AchSettlement))) throw new FieldPermissionException(["enter the first settled amount for a day (Ach Settlement › Add new records)"]);
+            db.AchSettlements.Add(new AchSettlement { LenderId = lenderId, EffectiveDate = effectiveDate, SettledAmount = amount });
+        }
+        else row.SettledAmount = amount;
+        await EntityEditing.SaveAsync(db, ct);
     }
 
     public async Task<AchFileDetail?> GetAsync(int fileId, CancellationToken ct = default)

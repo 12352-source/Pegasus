@@ -11,6 +11,7 @@ Bank account numbers are never shown on this page. Each debit is named by its lo
 
 - You need to see at least one **Ach File** field to open the page. To download a copy of a file you need **Ach File › Content** set to **I** or **U**. To load a bank file by hand you need
   **Ach File › Add new records**, and, because a return reverses the payment, **Payment › Is Reversed** and **Group Payment › Is Reversed** set to **U**. Ask an administrator if a button is missing.
+- To see the bank's settled amount and difference on the Daily totals you need **Ach Settlement › Settled Amount**; see "How to check the day's totals".
 
 ## How to see the files
 
@@ -32,10 +33,13 @@ For a **bank file**, the details say how many entries were returned, how many we
 
 The **Daily totals** panel at the top of the page is for the daily check. It has one row for each lender and each day debits were due, for the last 30 days (choose a lender in **Files** below and click **Show files** to see only that lender).
 
-1. Look at the **Check** column. **OK** means every debit that was due is accounted for: posted as a payment, or returned by the bank. **Not due yet** is a file built for a later day. **Needs a look** means a debit is past its date and not posted, or has a problem. Open **ACH exceptions** and handle it.
+1. Look at the **Check** column. **OK** means every debit that was due is accounted for: posted as a payment, or returned by the bank. **Not due yet** is a file built for a later day. **Needs a look** means a debit is past its date and not posted, has a problem, or the bank's figure you typed in is different from net expected (see step 5). Open **ACH exceptions** and handle what you can.
 2. **Debits sent** and **Amount sent** are what Pegasus put in the file. **Prenotes** are the $0 test entries, which are counted apart.
 3. **Posted** is how many of those debits became payments, with their total. **Returned** and **Amount returned** are what the bank sent back.
-4. **Net expected** is the amount sent less the amount returned. Match it against what the bank settles for the day. Pegasus doesn't have the bank's own figure yet, so that last comparison is done by hand.
+4. **Net expected** is the amount sent less the amount returned. It is what the bank should settle for the day.
+5. **Bank settled** is what the bank actually settled, which Pegasus can't read for itself: you type it in from the bank's report. Type the amount in dollars and cents (a day the bank settled nothing is **0**) and click **Save**.
+   **Difference** is what the bank settled less net expected. It should be **$0.00**; anything else makes the day **Needs a look**. If a return arrives after you typed the figure, net expected changes and the difference shows it.
+   Typing a new amount and saving again replaces the old one. You need **Ach Settlement › Settled Amount** set to **I** to see the figure and to **U** to type it, and **Ach Settlement › Add new records** to type the first figure for a day.
 
 ## How to download a copy of a debit file
 

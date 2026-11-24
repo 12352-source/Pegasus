@@ -24,9 +24,13 @@
 #Requires -RunAsAdministrator
 param(
     # Test = the UAT jobs (C:\Services\SlsJobs, \Pegasus\). Dev = a second set against the Dev database (C:\Services\SlsDevJobs, \Pegasus Dev\).
-    [ValidateSet('Test', 'Dev')][string]$Target = 'Test'
+    [ValidateSet('Test', 'Dev')][string]$Target = 'Test',
+    # This install's site id (docs/12-site-setup-and-hooks.md): a short name for the client, used to find that client's begin and end scripts in the hooks folder.
+    # Letters, digits, - and _ only, up to 30. Leave it out to keep the id already set; "none" removes it.
+    [string]$SiteId = ''
 )
 $ErrorActionPreference = 'Stop'
+if ($SiteId -and $SiteId -ne 'none' -and $SiteId -notmatch '^[A-Za-z0-9_-]{1,30}$') { throw "A site id is letters, digits, - and _ only, up to 30 characters." }
 $isDev = $Target -eq 'Dev'
 $installPath = if ($isDev) { 'C:\Services\SlsDevJobs' } else { 'C:\Services\SlsJobs' }
 $taskPath = if ($isDev) { '\Pegasus Dev\' } else { '\Pegasus\' }
@@ -54,6 +58,16 @@ Copy-Item (Join-Path $PSScriptRoot 'run-job.ps1'), $buildInfo $installPath -Forc
 # Point Ach:OutboundFolder and Ach:InboundFolder at the transmissions team's shared folders when they are agreed (Q-162).
 New-Item -ItemType Directory -Force (Join-Path $installPath 'ach\outbound'), (Join-Path $installPath 'ach\inbound') | Out-Null
 Write-Host "Copied the jobs to $installPath."
+
+# The site id and the hooks folder (docs/12-site-setup-and-hooks.md). The hooks run as SYSTEM, so only administrators may change them. Nothing here is replaced by a reinstall.
+$siteFile = Join-Path $installPath 'site-id.txt'
+if ($SiteId -eq 'none') { Remove-Item $siteFile -Force -ErrorAction SilentlyContinue; Write-Host 'Removed the site id: no hooks will run.' }
+elseif ($SiteId) { Set-Content $siteFile $SiteId -Encoding ascii; Write-Host "Site id set to $SiteId." }
+$hooks = Join-Path $installPath 'hooks'
+New-Item -ItemType Directory -Force $hooks | Out-Null
+& icacls $hooks /inheritance:r /grant:r 'Administrators:(OI)(CI)F' 'SYSTEM:(OI)(CI)F' | Out-Null
+$currentSite = if (Test-Path $siteFile) { (Get-Content $siteFile -Raw).Trim() } else { '' }
+Write-Host "Site id: $(if ($currentSite) { $currentSite } else { '(none)' }). Hooks go in $hooks as <Job>.<SiteId>.begin.ps1 or .end.ps1."
 
 # 2. Database access for SYSTEM.
 if (Get-Command sqlcmd -ErrorAction SilentlyContinue) {
