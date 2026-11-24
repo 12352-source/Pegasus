@@ -21,10 +21,13 @@ public partial class AchOriginationTests
     private sealed record Posted(Setup Setup, int LoanId, AchEntry Entry);
 
     /// <summary>A lender with an ACH loan whose debit has been built and posted (a $100 payment on Oct 30).</summary>
-    private async Task<Posted> PostedDebitAsync(bool fee = false)
+    private async Task<Posted> PostedDebitAsync(bool fee = false, bool noGroup = false)
     {
         var s = await NewLenderAsync();
         var loanId = await LoadAchLoanAsync(s);
+        // A loan with no billing group is billed and debited on its own details (the debit is saved with the loan, not a group).
+        if (noGroup)
+            await fixture.AsUser(System, async db => { await db.Loans.Where(l => l.LoanId == loanId).ExecuteUpdateAsync(u => u.SetProperty(l => l.BillingGroupId, (int?)null)); });
         if (fee)
             await fixture.AsUser(System, async db =>
             {

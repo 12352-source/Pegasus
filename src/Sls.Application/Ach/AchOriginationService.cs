@@ -309,18 +309,26 @@ public class AchOriginationService(IDbContextFactory<SlsDbContext> dbFactory, IS
         var changed = false;
         foreach (var original in requests)
         {
+            // The debit was for a billing group, or (a loan with no group, decided 2026-11-24) for the loan itself.
             var group = original.BillingGroupId is { } groupId
                 ? await db.BillingGroups.Include(g => g.Person).Include(g => g.Loans).SingleOrDefaultAsync(g => g.BillingGroupId == groupId, ct) : null;
-            var account = group?.AchAccountNumber is { Length: > 0 } data ? protector.Unprotect(data) : null;
+            var loan = group is null && original.BillingGroupId is null && original.LoanId is { } loanId
+                ? await db.Loans.Include(l => l.Parties).ThenInclude(p => p.Person).SingleOrDefaultAsync(l => l.LoanId == loanId, ct) : null;
+            string? method = null, routing = null, accountType = null;
+            byte[]? encrypted = null;
+            if (group is not null) (method, routing, encrypted, accountType) = (group.PaymentMethod, group.AchRoutingNumber, group.AchAccountNumber, group.AchAccountType);
+            else if (loan is not null) (method, routing, encrypted, accountType) = (loan.PaymentMethod, loan.AchRoutingNumber, loan.AchAccountNumber, loan.AchAccountType);
+            var account = encrypted is { Length: > 0 } data ? protector.Unprotect(data) : null;
+            var loansOwed = group is not null ? group.Loans.ToList() : loan is not null ? [loan] : [];
             var label = $"retry of trace {original.TraceNumber}";
             string? reason = null;
-            if (group is null) reason = "the debit isn't a billing group's";
-            else if (group.PaymentMethod != PaymentMethods.Ach) reason = "the borrower is no longer on ACH";
-            else if (!BankNumbers.IsValidRoutingNumber(group.AchRoutingNumber) || !BankNumbers.IsValidAccountNumber(account)) reason = "the routing or account number isn't valid";
-            else if (group.Loans.Any(l => l.LoanStatus != LoanStatuses.Active)) reason = "a loan in the group isn't active";
-            else if (lender.AchSendPrenotes && group.AchPrenoteDate is null) reason = "the bank details changed and haven't been tested with a prenote yet";
+            if (group is null && loan is null) reason = "the loan or billing group of the debit isn't on file";
+            else if (method != PaymentMethods.Ach) reason = "the borrower is no longer on ACH";
+            else if (!BankNumbers.IsValidRoutingNumber(routing) || !BankNumbers.IsValidAccountNumber(account)) reason = "the routing or account number isn't valid";
+            else if (loansOwed.Any(l => l.LoanStatus != LoanStatuses.Active)) reason = group is not null ? "a loan in the group isn't active" : "the loan isn't active";
+            else if (group is not null && lender.AchSendPrenotes && group.AchPrenoteDate is null) reason = "the bank details changed and haven't been tested with a prenote yet";
             else if (effective > original.AchFile.EffectiveEntryDate!.Value.AddDays(AchRetryRules.MaxDaysAfterOriginal)) reason = $"it is more than {AchRetryRules.MaxDaysAfterOriginal} days after the original debit";
-            else if (await OwedAsync(group.Loans.Select(l => l.LoanId), effective, ct) is not { } owed || owed < original.Amount)
+            else if (await OwedAsync(loansOwed.Select(l => l.LoanId), effective, ct) is not { } owed || owed < original.Amount)
                 reason = "the borrower now owes less than the returned debit, and a retry must be for the same amount";
 
             if (reason is not null)
@@ -334,8 +342,9 @@ public class AchOriginationService(IDbContextFactory<SlsDbContext> dbFactory, IS
                 }
                 continue;
             }
-            into.Add(new Candidate(null, group!.BillingGroupId, null, group.AchRoutingNumber!, account!, group.AchAccountType, original.EntryClass, original.LoanAchAuthorizationId,
-                $"{group.Person.AccountNumber}G{group.GroupNumber}", $"{group.Person.FirstName} {group.Person.LastName}", original.Amount, RetryOf: original));
+            var person = group?.Person ?? loan!.Parties.Where(p => p.Role == PartyRoles.Borrower).OrderBy(p => p.Sequence).Select(p => p.Person).FirstOrDefault();
+            into.Add(new Candidate(null, group?.BillingGroupId, group is null ? loan!.LoanId : null, routing!, account!, accountType!, original.EntryClass, original.LoanAchAuthorizationId,
+                group is not null ? $"{group.Person.AccountNumber}G{group.GroupNumber}" : loan!.LoanNumber, person is null ? "BORROWER" : $"{person.FirstName} {person.LastName}", original.Amount, RetryOf: original));
         }
         if (changed) await db.SaveChangesAsync(ct);
     }

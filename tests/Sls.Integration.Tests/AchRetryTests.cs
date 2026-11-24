@@ -18,9 +18,9 @@ public partial class AchOriginationTests
 {
     private static readonly DateOnly Asked = new(2026, 11, 3);
 
-    private async Task<Posted> ReturnedDebitAsync(string code = "R01")
+    private async Task<Posted> ReturnedDebitAsync(string code = "R01", bool noGroup = false)
     {
-        var p = await PostedDebitAsync();
+        var p = await PostedDebitAsync(noGroup: noGroup);
         var result = await LoadAsync("returned.ach", ReturnFile(p, code));
         Assert.Equal(1, result.Returns);
         return p;
@@ -74,6 +74,24 @@ public partial class AchOriginationTests
         var onTheDay = await RunAsync(D(11, 4));
         Assert.Contains(onTheDay.Posted, x => x.Posted && x.Amount == 100m);
         Assert.Equal(AchEntryStatuses.Posted, (await EntryByTraceAsync(retry.TraceNumber)).Status);
+    }
+
+    [Fact]
+    public async Task A_returned_debit_of_a_loan_with_no_billing_group_can_be_retried_for_the_loan()
+    {
+        var p = await ReturnedDebitAsync(noGroup: true);
+        Assert.Null(p.Entry.BillingGroupId);
+        Assert.Equal(p.LoanId, p.Entry.LoanId);
+        var worker = await RetryWorkerAsync();
+        var row = Assert.Single((await ExceptionsAsync(worker)).Retries, r => r.TraceNumber == p.Entry.TraceNumber);
+        Assert.Equal(1, row.AttemptsLeft);
+        await AskAsync(worker, row);
+
+        var summary = await RunAsync(Asked);
+        var built = Assert.Single(summary.Files.Where(f => f.LenderCode == p.Setup.LenderCode));
+        Assert.Equal((1, 100m, (string?)null), (built.Entries, built.TotalDebit, built.Problem));
+        var retry = Assert.Single(await EntriesAsync(p.LoanId), e => e.RetryOfAchEntryId != null);
+        Assert.Equal((p.Entry.AchEntryId, 100m, (int?)null, p.LoanId), (retry.RetryOfAchEntryId, retry.Amount, retry.BillingGroupId, retry.LoanId));
     }
 
     [Fact]

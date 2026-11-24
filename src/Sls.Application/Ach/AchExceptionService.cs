@@ -120,7 +120,10 @@ public class AchExceptionService(IDbContextFactory<SlsDbContext> dbFactory, IFie
 
         var effective = entry.AchFile?.EffectiveEntryDate ?? await db.AchFiles.AsNoTracking().Where(f => f.AchFileId == entry.AchFileId).Select(f => f.EffectiveEntryDate).SingleAsync(ct);
         if (effective is { } e && today > e.AddDays(AchRetryRules.MaxDaysAfterOriginal)) return new($"It is more than {AchRetryRules.MaxDaysAfterOriginal} days since the original debit.", 0, ret, rule);
-        var onAch = entry.BillingGroupId is { } groupId && await db.BillingGroups.AsNoTracking().AnyAsync(g => g.BillingGroupId == groupId && g.PaymentMethod == PaymentMethods.Ach, ct);
+        // A debit is for a billing group, or (a loan with no group) for the loan itself.
+        var onAch = entry.BillingGroupId is { } groupId
+            ? await db.BillingGroups.AsNoTracking().AnyAsync(g => g.BillingGroupId == groupId && g.PaymentMethod == PaymentMethods.Ach, ct)
+            : entry.LoanId is { } loanId && await db.Loans.AsNoTracking().AnyAsync(l => l.LoanId == loanId && l.PaymentMethod == PaymentMethods.Ach, ct);
         if (!onAch) return new("The borrower is no longer on ACH.", 0, ret, rule);
         return new(null, left, ret, rule);
     }
@@ -164,7 +167,10 @@ public class AchExceptionService(IDbContextFactory<SlsDbContext> dbFactory, IFie
         if ((await CheckRetryAsync(db, entry, today, ct)).Problem is { } problem) throw new ValidationException(problem);
 
         var effective = BankingDays.NextAfter(today);
-        var loanIds = await db.Loans.AsNoTracking().Where(l => l.BillingGroupId == entry.BillingGroupId && l.LoanStatus == LoanStatuses.Active).Select(l => l.LoanId).ToListAsync(ct);
+        var (groupOfDebit, loanOfDebit) = (entry.BillingGroupId, entry.LoanId);
+        var loanIds = await db.Loans.AsNoTracking()
+            .Where(l => l.LoanStatus == LoanStatuses.Active && (groupOfDebit != null ? l.BillingGroupId == groupOfDebit : l.LoanId == loanOfDebit))
+            .Select(l => l.LoanId).ToListAsync(ct);
         var owed = await origination.OwedAsync(loanIds, effective, ct) ?? 0m;
         if (owed < entry.Amount)
             throw new ValidationException($"The borrower now owes {owed:C}, less than the returned debit of {entry.Amount:C}. A retry must be for the same amount, so it can't be sent.");
