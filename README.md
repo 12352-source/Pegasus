@@ -221,6 +221,7 @@ dotnet run -- scra                                    # a SCRA check with a made
 dotnet run -- activity                                # sample staff changes (as two made-up staff) and two past-due loans: User Activity and Delinquent Loans pictures
 dotnet run -- shots                                   # all pictures; or: dotnet run -- shots payments
 dotnet run -- terms 1280                              # check the payment terms row fits, and a reversed payment, at a screen width
+dotnet run -- fit ach-return-rules 1366 1280 1024     # does a page's table need sideways scrolling at each screen width? (and a picture of each)
 ```
 
 The `ui` step takes the first sample loan's number; `setup` prints it (00000018 in a new database). Drop the `Sls_UiCheck` database afterwards.

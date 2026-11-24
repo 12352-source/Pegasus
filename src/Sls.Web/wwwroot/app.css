@@ -117,6 +117,13 @@ button.danger { color: var(--error-text); border-color: var(--error-text); }
 .nowrap { white-space: nowrap; }
 .grid.steps td, .grid.entries td { vertical-align: middle; }
 .grid.steps input:not([type=checkbox]), .grid.steps select, .grid.entries input { min-width: 0; }
+/* ACH return rules: seven columns that must fit a laptop screen, so the boxes shrink instead of keeping their usual 14rem minimum. */
+.grid.rules input:not([type=checkbox]), .grid.rules select { min-width: 0; }
+.grid.rules input:not([type=checkbox]):not(.short) { width: 100%; min-width: 10rem; }
+.grid.rules input.short { width: 5rem; }
+.grid.rules th { vertical-align: bottom; }
+.grid.rules th:nth-child(2) { width: 45%; } /* the description is the long one; the other columns take what they need */
+.grid.rules th:nth-child(4) { width: 5rem; }
 .grid.history td { font-size: .9rem; vertical-align: top; word-break: break-word; }
 button.sort { color: var(--muted); text-decoration: none; font-weight: 600; }
 th[aria-sort=ascending] button.sort::after { content: " ▲"; font-size: .7rem; }

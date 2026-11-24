@@ -648,6 +648,27 @@ switch (args[0])
         Console.WriteLine("pictures in " + outDir);
         break;
     }
+    case "fit": // fit <page path> [width...]: does the page's table need sideways scrolling at each screen width? (default 1366 1280 1024), with a picture of each
+    {
+        var path = args.Length > 1 ? args[1] : "ach-return-rules";
+        var widths = args.Length > 2 ? args.Skip(2).Select(int.Parse).ToArray() : [1366, 1280, 1024];
+        using var pw = await Playwright.CreateAsync();
+        await using var browser = await pw.Chromium.LaunchAsync(new() { Channel = "chrome", Headless = true });
+        foreach (var width in widths)
+        {
+            var page = await browser.NewPageAsync(new() { ViewportSize = new() { Width = width, Height = 900 } });
+            await page.GotoAsync(BaseUrl + path);
+            await page.Locator("h1").WaitForAsync(new() { Timeout = 30000 });
+            await page.WaitForTimeoutAsync(1500);
+            var scrolls = await page.EvaluateAsync<string>("() => [...document.querySelectorAll('.table-scroll')].map(d => d.scrollWidth + ' wide in ' + d.clientWidth).filter((s, i) => { const d = document.querySelectorAll('.table-scroll')[i]; return d.scrollWidth > d.clientWidth + 1; }).join('; ')");
+            Console.WriteLine($"{path} at {width}: {(scrolls.Length == 0 ? "fits, no sideways scrolling" : "NEEDS SIDEWAYS SCROLLING (" + scrolls + ")")}");
+            var shot = Path.Combine(outDir, $"fit-{path.Replace('/', '-').Replace('?', '-')}-{width}.png");
+            await page.ScreenshotAsync(new() { Path = shot, FullPage = true });
+            await page.CloseAsync();
+        }
+        Console.WriteLine("pictures in " + outDir);
+        break;
+    }
     case "ui2":
     {
         using var pw = await Playwright.CreateAsync();
