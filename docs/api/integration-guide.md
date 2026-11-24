@@ -8,6 +8,9 @@ A machine-readable description of every route is in [pegasus-openapi.json](pegas
 can import it into Postman or Swagger Editor, or use it to generate a client. This guide is the more complete
 source: it explains the rules, the order of events, and what to do when something goes wrong.
 
+**Building a screen where a signed-in borrower sees their loans** (for example a grant system showing earlier years' loans that Pegasus now services)? Read
+[borrower-view-guide.md](borrower-view-guide.md) too: it walks through that one use, step by step.
+
 ---
 
 ## 1. What the two systems do
@@ -345,16 +348,16 @@ Pegasus gave in the load reply; `{accountNumber}` is a person's.
 | Field | Meaning |
 |-------|---------|
 | `asOfDate` | The business date every money figure is worked out for: today in US Central time. |
-| `loanStatus` | `ACTIVE`, `PAIDOFF` or `CLOSED`. |
+| `loanStatus` | `ACTIVE`, `PAIDOFF`, `CLOSED` or `DEFERRED` (repayment is on hold: a deferment, or a loan not yet in repayment). |
 | `rateType` | `F` fixed or `V` variable. |
 | `interestRate` | **Today's** annual rate in percent, after any ACH discount. |
 | `principalBalance` | Principal still owed. |
 | `interestOwed` | Interest owed through **yesterday**, to the cent. |
 | `lateFeesOwed` | Late fees still unpaid. |
-| **`payoffAmount`** | **What a payment made today must be to pay the loan off:** principal + interest owed + late fees. |
+| **`payoffAmount`** | **What a payment made today must be to pay the loan off:** principal + interest owed + late fees, **plus any returned-payment and skip-tracing fees still owed** (those two aren't listed separately in the reply, so don't add the parts up yourself: show `payoffAmount`). |
 | **`dailyInterest`** | One more day's interest, to the cent. A payoff on a later day is about `payoffAmount + days × dailyInterest`. |
 | `nextPaymentDueDate`, `scheduledPaymentAmount` | The next due date and the payment due on it. |
-| `daysPastDue`, `amountPastDue` | **Currently always 0**: Pegasus's nightly late-payment job isn't built yet. Until then, compare `nextPaymentDueDate` with today to tell if a loan is behind. |
+| `daysPastDue`, `amountPastDue` | How late the loan is and how much is past due. Pegasus's **nightly delinquency job** brings them up to date, so they show **last night's** position, not this minute's. |
 | `dateLastPaid` | Effective date of the most recent payment, or `null`. |
 | `paymentMethod` | `ACH` or `PAPER`. |
 | `achRoutingNumber`, `achAccount` | Present only on ACH. The account shows its **last 4 digits only**, like `•••• 9012`. |
@@ -484,7 +487,7 @@ Please use **test data only** (made-up people and SSNs) in the test system.
 
 | Where | Codes |
 |-------|-------|
-| `loanStatus` | `ACTIVE`, `PAIDOFF`, `CLOSED` |
+| `loanStatus` | `ACTIVE`, `PAIDOFF`, `CLOSED`, `DEFERRED` |
 | `rateType` | `F` fixed, `V` variable |
 | `paymentMethod` | `ACH`, `PAPER` |
 | Person `role` | `B` borrower, `C` cosigner, `R` reference |
@@ -518,7 +521,6 @@ These aren't final, so check before you build around them:
   the programs your key may use is also being considered.
 - **Limits and service levels:** there's no enforced rate limit and no agreed response-time commitment yet. Send a
   batch of up to 500 loans, but start smaller until you've measured how long a batch takes.
-- **Late-payment fields:** `daysPastDue` and `amountPastDue` read 0 until Pegasus's delinquency job is built.
 - **Change-of-email notices** to the old address are queued but not sent until the email sender is built.
 - **ACH compliance:** Nelnet Compliance is still confirming the online-consent and account-validation requirements for
   web ACH sign-ups (NACHA `WEB` rules).
@@ -529,4 +531,4 @@ Questions, or a request for a new key, a new switch, or a change to a loan progr
 Nelnet. When you report a problem, include the `batchId` or loan number, the time (with time zone), and the HTTP
 status. **Never send an API key, SSN or bank number by email.**
 
-*Document version: 2026-11-10, matching the Pegasus API as built on that date (routes under `/api/v1`).*
+*Document version: 2026-11-24, matching the Pegasus API as built on that date (routes under `/api/v1`). Changed since 2026-11-10: `daysPastDue` and `amountPastDue` are now kept up to date nightly; `payoffAmount` includes returned-payment and skip-tracing fees; `loanStatus` can be `DEFERRED`.*

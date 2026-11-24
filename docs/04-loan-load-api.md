@@ -2,6 +2,7 @@
 
 > **Handing this to another team?** Give them [api/integration-guide.md](api/integration-guide.md) and
 > [api/pegasus-openapi.json](api/pegasus-openapi.json) instead: a standalone version written for outside programmers.
+> For a screen where a signed-in borrower sees their serviced loans, also give them [api/borrower-view-guide.md](api/borrower-view-guide.md).
 > **When the API changes, update this spec first, then the guide, then re-export the OpenAPI file** (run `Sls.Api` in
 > Development and save `/swagger/v1/swagger.json`).
 
@@ -243,7 +244,7 @@ the loan load, and nothing is saved. Changes are audited as the key's own user (
 
 `asOfDate` (today, business time zone), `loanStatus`, `rateType`, `interestRate` (today's rate after any ACH
 discount), `principalBalance`, `interestOwed` (through yesterday, to the cent), `lateFeesOwed`,
-**`payoffAmount`** (principal + interest owed + late fees: what a payment today must be to pay it off),
+**`payoffAmount`** (principal + interest owed + late fees, plus any returned-payment and skip-tracing fees still owed, which the reply doesn't itemize: what a payment today must be to pay it off),
 **`dailyInterest`** (one more day's interest, to the cent: a payoff on a later day is about payoff + days × this),
 **`nextPaymentDueDate`**, `scheduledPaymentAmount`, `daysPastDue`, `amountPastDue`, `dateLastPaid`,
 `paymentMethod` (`ACH` / `PAPER`), `achRoutingNumber` and `achAccount` (last 4 only, e.g. `•••• 9012`),
@@ -251,8 +252,9 @@ discount), `principalBalance`, `interestOwed` (through yesterday, to the cent), 
 total, principal / interest / late fee split, source (`A` ACH, `C` check, `O` other) and `isReversed`.
 
 The payoff is a figure for information, not a promised quote: Pegasus doesn't hold it for a later date.
-*Until the nightly delinquency job is built (Phase 7), `daysPastDue` and `amountPastDue` stay 0; use
-`nextPaymentDueDate` to see whether a loan is behind.*
+*`daysPastDue` and `amountPastDue` are brought up to date by the nightly delinquency job (built 2026-11-18), so they show last night's position.*
+`loanStatus` is `ACTIVE`, `PAIDOFF`, `CLOSED` or `DEFERRED`. For a borrower screen that merges Pegasus loans with the sender's own grants, see
+[api/borrower-view-guide.md](api/borrower-view-guide.md).
 
 ### Contact change
 
