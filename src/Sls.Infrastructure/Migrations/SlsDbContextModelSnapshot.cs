@@ -1784,6 +1784,207 @@ namespace Sls.Infrastructure.Migrations
                     b.ToTable("FieldHelp", (string)null);
                 });
 
+            modelBuilder.Entity("Sls.Domain.ForgivenessBatch", b =>
+                {
+                    b.Property<int>("ForgivenessBatchId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ForgivenessBatchId"));
+
+                    b.Property<decimal?>("AmountPerLoan")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("DiscardedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("DiscardedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("FilterText")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("LoanCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("LoanTypeCode")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)")
+                        .IsFixedLength(false);
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(8)")
+                        .IsFixedLength(false);
+
+                    b.Property<decimal?>("Percent")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<DateTime?>("PostedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("ReversalReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime?>("ReversedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("ReversedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)")
+                        .IsFixedLength(false);
+
+                    b.Property<DateTime?>("SubmittedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("SubmittedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("ForgivenessBatchId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("DiscardedByUserId");
+
+                    b.HasIndex("LoanTypeCode");
+
+                    b.HasIndex("ReversedByUserId");
+
+                    b.HasIndex("Status");
+
+                    b.HasIndex("SubmittedByUserId");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.ToTable("ForgivenessBatches", t =>
+                        {
+                            t.HasCheckConstraint("CK_ForgivenessBatch_Method", "[Method] IN ('FIXED', 'PERCENT')");
+
+                            t.HasCheckConstraint("CK_ForgivenessBatch_Status", "[Status] IN ('SAVED', 'SUBMITTED', 'POSTING', 'POSTED', 'REVERSED', 'DISCARDED')");
+
+                            t.HasCheckConstraint("CK_ForgivenessBatch_Value", "([Method] = 'FIXED' AND [AmountPerLoan] > 0 AND [Percent] IS NULL) OR ([Method] = 'PERCENT' AND [Percent] > 0 AND [Percent] <= 100 AND [AmountPerLoan] IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Sls.Domain.ForgivenessBatchLoan", b =>
+                {
+                    b.Property<int>("ForgivenessBatchLoanId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ForgivenessBatchLoanId"));
+
+                    b.Property<decimal>("BalanceAtSave")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ForgivenessBatchId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("LoanId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("PaymentId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("PlannedAmount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("SkipReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)")
+                        .IsFixedLength(false);
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("ForgivenessBatchLoanId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("LoanId");
+
+                    b.HasIndex("PaymentId");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.HasIndex("ForgivenessBatchId", "LoanId")
+                        .IsUnique();
+
+                    b.ToTable("ForgivenessBatchLoans", t =>
+                        {
+                            t.HasCheckConstraint("CK_ForgivenessBatchLoan_PlannedAmount", "[PlannedAmount] >= 0");
+
+                            t.HasCheckConstraint("CK_ForgivenessBatchLoan_Status", "[Status] IN ('PENDING', 'POSTED', 'SKIPPED', 'REVERSED')");
+                        });
+                });
+
             modelBuilder.Entity("Sls.Domain.GeneratedLetter", b =>
                 {
                     b.Property<int>("GeneratedLetterId")
@@ -6178,6 +6379,80 @@ namespace Sls.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Sls.Domain.ForgivenessBatch", b =>
+                {
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("DiscardedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sls.Domain.LoanProgram", "Program")
+                        .WithMany()
+                        .HasForeignKey("LoanTypeCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("ReversedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("SubmittedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Program");
+                });
+
+            modelBuilder.Entity("Sls.Domain.ForgivenessBatchLoan", b =>
+                {
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.ForgivenessBatch", "Batch")
+                        .WithMany("Loans")
+                        .HasForeignKey("ForgivenessBatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.Loan", "Loan")
+                        .WithMany()
+                        .HasForeignKey("LoanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.Payment", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Batch");
+
+                    b.Navigation("Loan");
+                });
+
             modelBuilder.Entity("Sls.Domain.GeneratedLetter", b =>
                 {
                     b.HasOne("Sls.Domain.AppUser", null)
@@ -7393,6 +7668,11 @@ namespace Sls.Infrastructure.Migrations
                 });
 
             modelBuilder.Entity("Sls.Domain.BillingStatement", b =>
+                {
+                    b.Navigation("Loans");
+                });
+
+            modelBuilder.Entity("Sls.Domain.ForgivenessBatch", b =>
                 {
                     b.Navigation("Loans");
                 });

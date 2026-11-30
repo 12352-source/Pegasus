@@ -3,7 +3,10 @@
 @using Sls.Application.Reporting
 @using Sls.Application.Servicing
 @using Sls.Domain
+@using Sls.Application.Security
 @inject ForgivenessQueryService Query
+@inject ForgivenessBatchService Batches
+@inject NavigationManager Nav
 @inject BusinessClock Business
 @inject IJSRuntime JS
 
@@ -111,13 +114,52 @@ else
                 </div>
             }
         </section>
+        @if (_canSave)
+        {
+            <section class="panel wide">
+                <h2>Save as a batch</h2>
+                @if (_shownFilter?.LoanTypeCode is null)
+                {
+                    <p class="hint">To save these loans as a forgiveness batch, choose one loan type above and click <strong>Show loans</strong>. A batch is for one loan program.</p>
+                }
+                else if (_method is not (ForgivenessMethods.Fixed or ForgivenessMethods.Percent))
+                {
+                    <p class="hint">Loan type @_shownFilter.LoanTypeCode forgives by "@ForgivenessMethods.Describe(_method ?? ForgivenessMethods.None)". Only a fixed amount or a percentage can be done as a batch. Change the method on the Loan Programs page.</p>
+                }
+                else
+                {
+                    <p class="hint">
+                        This saves the @r.Rows.Count loans above as a batch for @_shownFilter.LoanTypeCode. <strong>Nothing is forgiven yet</strong>: you look at a preview on the next page, and then submit it.
+                        A loan that owes nothing, is paid off or closed, or can't be forgiven by this amount is left out, with the reason.
+                    </p>
+                    <div class="form fields">
+                        @if (_method == ForgivenessMethods.Fixed)
+                        {
+                            <label><span>Amount to forgive on each loan ($)</span><input type="number" step="0.01" min="0.01" @bind="_amount" class="short" /></label>
+                        }
+                        else
+                        {
+                            <label><span>Percentage of the original amount (%)</span><input type="number" step="0.001" min="0.001" max="100" @bind="_percent" class="short" /></label>
+                        }
+                        <label><span>Reason (optional)</span><input @bind="_reason" maxlength="@ForgivenessBatchService.MaxReasonLength" class="long" /></label>
+                    </div>
+                    <div class="actions">
+                        <button type="button" class="primary" disabled="@(_saving || r.Rows.Count == 0)" @onclick="SaveBatchAsync">Save as a batch</button>
+                    </div>
+                }
+            </section>
+        }
     }
 }
 
 @code {
     private const int MaxOnScreen = 200;
 
-    private bool _loaded, _canView;
+    private bool _loaded, _canView, _canSave, _saving;
+    private ForgivenessQueryFilter? _shownFilter;
+    private string? _method;
+    private decimal? _amount, _percent;
+    private string? _reason;
     private string? _error;
     private List<LoanTypeChoice> _types = [];
     private string _loanType = "", _status = "";
@@ -128,7 +170,11 @@ else
     protected override async Task OnInitializedAsync()
     {
         _canView = await Query.CanViewAsync();
-        if (_canView) _types = await Query.LoanTypesAsync();
+        if (_canView)
+        {
+            _types = await Query.LoanTypesAsync();
+            _canSave = await Batches.CanSaveAsync();
+        }
         _loaded = true;
     }
 
@@ -151,6 +197,8 @@ else
         try
         {
             _result = await Query.GetAsync(filter);
+            _shownFilter = filter;
+            _method = filter.LoanTypeCode is null ? null : await Batches.MethodOfAsync(filter.LoanTypeCode);
         }
         catch (ValidationException ex)
         {
@@ -161,13 +209,36 @@ else
     private void Clear()
     {
         (_loanType, _status, _rateFrom, _rateTo, _balanceFrom, _balanceTo, _periodFrom, _periodTo) = ("", "", null, null, null, null, null, null);
-        (_result, _error) = (null, null);
+        (_result, _error, _shownFilter, _method) = (null, null, null, null);
     }
 
     private Task ClearAsync()
     {
         Clear();
         return Task.CompletedTask;
+    }
+
+    private async Task SaveBatchAsync()
+    {
+        if (_shownFilter is not { } filter) return;
+        (_error, _saving) = (null, true);
+        try
+        {
+            var id = await Batches.SaveFromQueryAsync(filter, _amount, _percent, _reason);
+            Nav.NavigateTo($"forgiveness-batches?batch={id}");
+        }
+        catch (ValidationException ex)
+        {
+            _error = ex.Message;
+        }
+        catch (FieldPermissionException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _saving = false;
+        }
     }
 
     private async Task CsvAsync()

@@ -32,6 +32,8 @@ public class SlsDbContext(DbContextOptions<SlsDbContext> options) : DbContext(op
     public DbSet<AchNotificationOfChange> AchNotifications => Set<AchNotificationOfChange>();
     public DbSet<AchReturnRule> AchReturnRules => Set<AchReturnRule>();
     public DbSet<AchSettlement> AchSettlements => Set<AchSettlement>();
+    public DbSet<ForgivenessBatch> ForgivenessBatches => Set<ForgivenessBatch>();
+    public DbSet<ForgivenessBatchLoan> ForgivenessBatchLoans => Set<ForgivenessBatchLoan>();
     public DbSet<LoanFee> LoanFees => Set<LoanFee>();
     public DbSet<LoanScraBenefit> LoanScraBenefits => Set<LoanScraBenefit>();
     public DbSet<DefermentType> DefermentTypes => Set<DefermentType>();

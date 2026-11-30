@@ -203,12 +203,30 @@ static class Accessibility
                     await showLoans.First.ClickAsync();
                     await page.WaitForTimeoutAsync(1500);
                     await Scan($"{label} › the loans shown");
+                    // With one loan type chosen, the page also offers to save the list as a batch.
+                    var loanType = page.GetByLabel("Loan type");
+                    if (await loanType.CountAsync() > 0 && await loanType.Locator("option").CountAsync() > 1)
+                    {
+                        await loanType.SelectOptionAsync(new SelectOptionValue { Index = 1 });
+                        await showLoans.First.ClickAsync();
+                        await page.WaitForTimeoutAsync(1500);
+                        await Scan($"{label} › the loans shown for one loan type");
+                    }
                     await page.GetByLabel("Interest rate from (%)").FillAsync("5");
                     await page.GetByLabel("Interest rate to (%)").FillAsync("1");
                     await page.GetByLabel("Interest rate to (%)").PressAsync("Tab");
                     await showLoans.First.ClickAsync();
                     await page.WaitForTimeoutAsync(1000);
                     await Scan($"{label} › a filter that makes no sense");
+                }
+                // A batch's details and its preview ("Show batch ..."), for a submitted one and a saved one (which also has the submit controls).
+                var showBatches = page.GetByRole(AriaRole.Button, new() { NameRegex = new Regex(@"^Show batch ") });
+                for (var i = 0; i < Math.Min(2, await showBatches.CountAsync()); i++)
+                {
+                    await Open(path);
+                    await page.GetByRole(AriaRole.Button, new() { NameRegex = new Regex(@"^Show batch ") }).Nth(i).ClickAsync();
+                    await page.WaitForTimeoutAsync(1200);
+                    await Scan($"{label} › a batch's details ({i + 1})");
                 }
                 Console.WriteLine($"{(findings.Count == before ? "OK  " : "FAIL")} {label}{(tabs.Count > 0 ? $" ({tabs.Count} tabs)" : "")}");
             }

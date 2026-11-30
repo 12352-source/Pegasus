@@ -88,14 +88,21 @@ public class ForgivenessQueryService(IDbContextFactory<SlsDbContext> dbFactory, 
         // The balance is worked out the way the Loans page shows it (interest to the cent, never below 0), so it is filtered here rather than in SQL.
         var result = rows.Select(l =>
         {
-            var interest = Math.Max(0m, InterestMath.ToCents(l.InterestAccrued));
+            var (interest, total) = CurrentBalanceOf(l.PrincipalBalance, l.InterestAccrued, l.Fees);
             return new ForgivenessQueryRow(l.LoanId, l.LoanNumber, l.Borrower is null ? null : $"{l.Borrower.FirstName} {l.Borrower.LastName}", l.Borrower?.AccountNumber,
                 l.LenderCode, l.LoanTypeCode, l.LoanStatus, l.CurrentInterestRate, l.AcademicPeriodStart, l.AcademicPeriodEnd, l.OriginalPrincipalAmount, l.PrincipalBalance,
-                interest, l.Fees, l.PrincipalBalance + interest + l.Fees);
+                interest, l.Fees, total);
         })
         .Where(r => (filter.BalanceFrom is not { } low || r.CurrentBalance >= low) && (filter.BalanceTo is not { } high || r.CurrentBalance <= high))
         .ToList();
         return new ForgivenessQueryResult(result);
+    }
+
+    /// <summary>The loan's unpaid interest to the cent (never below 0) and its current balance: principal + that interest + the fees owed.</summary>
+    public static (decimal Interest, decimal Total) CurrentBalanceOf(decimal principalBalance, decimal interestAccrued, decimal feesOwed)
+    {
+        var interest = Math.Max(0m, InterestMath.ToCents(interestAccrued));
+        return (interest, principalBalance + interest + feesOwed);
     }
 
     public static byte[] Csv(ForgivenessQueryResult result) => ReportCsv.Build(

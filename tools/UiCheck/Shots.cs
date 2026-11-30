@@ -66,9 +66,17 @@ static class Shots
             ("ach-files", () => Open("ach-files")),
             ("ach-exceptions", () => Open("ach-exceptions")),
             ("ach-return-rules", () => Open("ach-return-rules")),
+            // The "forgiveness" step adds a submitted batch and a saved one; the picture shows the saved one's preview with its submit controls.
+            ("forgiveness-batches", async () =>
+            {
+                await Open("forgiveness-batches");
+                await page.GetByRole(AriaRole.Button, new() { NameRegex = new System.Text.RegularExpressions.Regex(@"^Show batch ") }).First.ClickAsync();
+                await page.WaitForTimeoutAsync(1500);
+            }),
             ("forgiveness-query", async () =>
             {
                 await Open("forgiveness-query");
+                await page.GetByLabel("Loan type").SelectOptionAsync(new SelectOptionValue { Index = 1 });
                 await page.GetByRole(AriaRole.Button, new() { Name = "Show loans" }).ClickAsync();
                 await page.WaitForTimeoutAsync(1500);
             }),

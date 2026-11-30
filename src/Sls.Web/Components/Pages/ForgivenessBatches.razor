@@ -1,0 +1,248 @@
+@page "/forgiveness-batches"
+@using Sls.Application.Editing
+@using Sls.Application.Reporting
+@using Sls.Application.Security
+@using Sls.Domain
+@inject ForgivenessBatchService Batches
+
+<PageTitle>Forgiveness batches · Pegasus</PageTitle>
+
+<div class="page-head"><h1>Forgiveness batches</h1><PageHelp Guide="forgiveness-batches" /></div>
+
+@if (!_loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!_canView)
+{
+    <p class="notice">You don't have access to forgiveness batches. Ask an administrator if you need it.</p>
+}
+else
+{
+    <p class="hint">
+        A batch is a saved list of loans to forgive, made on the <a href="forgiveness-query">Forgiveness query</a> page. Look at the preview, then submit it.
+        <strong>Submitting does not forgive anything by itself</strong>: the nightly run posts exactly this list, loan by loan, and a loan that no longer qualifies is skipped.
+    </p>
+    <Feedback Error="@_error" Message="@_message" />
+
+    <section class="panel wide">
+        <h2>Batches</h2>
+        @if (_list.Count == 0)
+        {
+            <p class="hint">No batches yet.</p>
+        }
+        else
+        {
+            <div class="table-scroll">
+                <table class="grid">
+                    <thead>
+                        <tr>
+                            <th scope="col" class="num">Batch</th>
+                            <th scope="col">Program</th>
+                            <th scope="col">What is forgiven</th>
+                            <th scope="col">Status</th>
+                            <th scope="col" class="num">Loans</th>
+                            <th scope="col" class="num">Total</th>
+                            <th scope="col">Saved</th>
+                            <th scope="col">Submitted</th>
+                            <th scope="col"><span class="visually-hidden">Buttons</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var b in _list)
+                        {
+                            <tr class="@(_detail?.Batch.ForgivenessBatchId == b.ForgivenessBatchId ? "selected" : "")">
+                                <td class="num">@b.ForgivenessBatchId</td>
+                                <td>@b.LoanTypeCode<br /><span class="hint">@b.ProgramName</span></td>
+                                <td class="nowrap">@b.Rule</td>
+                                <td>@ShortStatus(b.Status)</td>
+                                <td class="num">@b.LoanCount@(b.SkippedCount > 0 ? $" (+{b.SkippedCount} left out)" : "")</td>
+                                <td class="num">@b.TotalAmount.ToString("C")</td>
+                                <td class="nowrap">@b.SavedAt.ToString("yyyy-MM-dd HH:mm")<br /><span class="hint">@b.SavedBy</span></td>
+                                <td class="nowrap">@(b.SubmittedAt is { } at ? at.ToString("yyyy-MM-dd HH:mm") : "")<br /><span class="hint">@b.SubmittedBy</span></td>
+                                <td><button type="button" class="small" @onclick="() => ShowAsync(b.ForgivenessBatchId)" aria-label="@($"Show batch {b.ForgivenessBatchId}")">Show</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    @if (_detail is { } d)
+    {
+        <section class="panel wide">
+            <h2>Batch @d.Batch.ForgivenessBatchId <span class="hint">· @StatusText(d.Batch.Status)</span></h2>
+            <dl class="facts">
+                <dt>Program</dt><dd>@d.Batch.LoanTypeCode — @d.Batch.ProgramName</dd>
+                <dt>What is forgiven</dt><dd>@d.Batch.Rule</dd>
+                <dt>The list was made from</dt><dd>@d.Batch.FilterText</dd>
+                @if (!string.IsNullOrEmpty(d.Batch.Reason))
+                {
+                    <dt>Reason</dt><dd>@d.Batch.Reason</dd>
+                }
+                <dt>Loans to forgive</dt><dd>@d.Batch.LoanCount, @d.Batch.TotalAmount.ToString("C") in all</dd>
+                @if (d.Batch.SkippedCount > 0)
+                {
+                    <dt>Left out</dt><dd>@d.Batch.SkippedCount (the reason is on each row)</dd>
+                }
+                <dt>Saved</dt><dd>@d.Batch.SavedAt.ToString("yyyy-MM-dd HH:mm") by @d.Batch.SavedBy</dd>
+                @if (d.Batch.SubmittedAt is { } submittedAt)
+                {
+                    <dt>Submitted</dt><dd>@submittedAt.ToString("yyyy-MM-dd HH:mm") by @d.Batch.SubmittedBy</dd>
+                }
+            </dl>
+
+            @if (d.CanSubmit)
+            {
+                <p>
+                    <label class="check"><input type="checkbox" @bind="_checked" /> <span>I have looked at the list and the total of @d.Batch.TotalAmount.ToString("C")</span></label>
+                </p>
+                <div class="actions">
+                    <button type="button" class="primary" disabled="@(!_checked || _busy)" @onclick="SubmitAsync">Submit the batch</button>
+                    <button type="button" disabled="@_busy" @onclick="DiscardAsync">Discard the batch</button>
+                    <span class="hint">Each loan is checked again when you submit. A discarded batch is kept, marked discarded.</span>
+                </div>
+            }
+            else if (d.Batch.Status == ForgivenessBatchStatuses.Saved)
+            {
+                <p class="hint">This batch is saved and waiting. You don't have permission to submit it. Ask someone who does.</p>
+            }
+
+            <h3>Loans</h3>
+            <div class="table-scroll">
+                <table class="grid">
+                    <thead>
+                        <tr>
+                            <th scope="col">Loan</th>
+                            <th scope="col">Borrower</th>
+                            <th scope="col" class="num">Original amount</th>
+                            <th scope="col" class="num">Balance</th>
+                            <th scope="col" class="num">To forgive</th>
+                            <th scope="col">Result</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var l in d.Lines.Take(MaxOnScreen))
+                        {
+                            <tr>
+                                <td><a href="loans/@l.LoanId">@l.LoanNumber</a></td>
+                                <td>@l.BorrowerName @(l.BorrowerAccountNumber is null ? "" : $"({l.BorrowerAccountNumber})")</td>
+                                <td class="num">@l.OriginalAmount.ToString("C")</td>
+                                <td class="num">@l.BalanceAtSave.ToString("C")</td>
+                                <td class="num">@(l.Status == ForgivenessBatchLoanStatuses.Skipped ? "" : l.PlannedAmount.ToString("C"))</td>
+                                <td>@LineText(l)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (d.Lines.Count > MaxOnScreen)
+            {
+                <p class="notice">Showing the first @MaxOnScreen of @d.Lines.Count loans.</p>
+            }
+        </section>
+    }
+}
+
+@code {
+    private const int MaxOnScreen = 200;
+
+    [SupplyParameterFromQuery(Name = "batch")] public int? BatchQuery { get; set; }
+
+    private bool _loaded, _canView, _checked, _busy;
+    private string? _error, _message;
+    private List<ForgivenessBatchSummary> _list = [];
+    private ForgivenessBatchDetail? _detail;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canView = await Batches.CanViewAsync();
+        if (_canView)
+        {
+            _list = await Batches.ListAsync();
+            if (BatchQuery is { } id) await ShowAsync(id);
+        }
+        _loaded = true;
+    }
+
+    private async Task ShowAsync(int id)
+    {
+        (_error, _checked) = (null, false);
+        _detail = await Batches.GetAsync(id);
+        if (_detail is null) _error = "That batch isn't on file.";
+    }
+
+    private async Task SubmitAsync()
+    {
+        await RunAsync(async d =>
+        {
+            var done = await Batches.SubmitAsync(d.Batch.ForgivenessBatchId, d.Batch.RowVersion);
+            _message = $"Batch {done.ForgivenessBatchId} is submitted: {done.LoanCount} loans, {done.TotalAmount:C}. The nightly run will post it."
+                + (done.SkippedCount > d.Batch.SkippedCount ? $" {done.SkippedCount - d.Batch.SkippedCount} loans no longer qualified and were left out." : "");
+        });
+    }
+
+    private async Task DiscardAsync()
+    {
+        await RunAsync(async d =>
+        {
+            await Batches.DiscardAsync(d.Batch.ForgivenessBatchId, d.Batch.RowVersion);
+            _message = $"Batch {d.Batch.ForgivenessBatchId} is discarded.";
+        });
+    }
+
+    private async Task RunAsync(Func<ForgivenessBatchDetail, Task> action)
+    {
+        if (_detail is not { } d) return;
+        (_error, _message, _busy) = (null, null, true);
+        try
+        {
+            await action(d);
+            _list = await Batches.ListAsync();
+            await ShowAsync(d.Batch.ForgivenessBatchId);
+        }
+        catch (ValidationException ex)
+        {
+            _error = ex.Message;
+        }
+        catch (FieldPermissionException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static string ShortStatus(string status) => status switch
+    {
+        ForgivenessBatchStatuses.Saved => "Saved",
+        ForgivenessBatchStatuses.Submitted => "Submitted",
+        ForgivenessBatchStatuses.Posting => "Being posted",
+        ForgivenessBatchStatuses.Posted => "Posted",
+        ForgivenessBatchStatuses.Reversed => "Reversed",
+        ForgivenessBatchStatuses.Discarded => "Discarded",
+        _ => status,
+    };
+
+    private static string StatusText(string status) => status switch
+    {
+        ForgivenessBatchStatuses.Saved => "Saved, not submitted",
+        ForgivenessBatchStatuses.Submitted => "Submitted, waiting for the nightly run",
+        ForgivenessBatchStatuses.Posting => "Being posted",
+        ForgivenessBatchStatuses.Posted => "Posted",
+        ForgivenessBatchStatuses.Reversed => "Reversed",
+        ForgivenessBatchStatuses.Discarded => "Discarded",
+        _ => status,
+    };
+
+    private static string LineText(ForgivenessBatchLine l) => l.Status switch
+    {
+        ForgivenessBatchLoanStatuses.Skipped => "Left out: " + l.SkipReason,
+        ForgivenessBatchLoanStatuses.Posted => "Forgiven",
+        ForgivenessBatchLoanStatuses.Reversed => "Reversed",
+        _ => l.Note ?? "To be forgiven",
+    };
+}

@@ -234,6 +234,23 @@ switch (args[0])
         Console.WriteLine("grouppay: $60.00 posted to billing group " + groupId);
         break;
     }
+    case "forgiveness": // two sample forgiveness batches (one submitted, one only saved), for the Forgiveness pages' accessibility scan and pictures
+    {
+        await using var sp = Services();
+        await using var scope = sp.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SlsDbContext>();
+        if (await db.ForgivenessBatches.AnyAsync()) { Console.WriteLine("forgiveness: already added"); break; }
+        var typeCode = await db.Loans.AsNoTracking().Where(l => l.SourceLoanId == "SMK-A").Select(l => l.LoanTypeCode).SingleAsync();
+        var program = await db.LoanPrograms.SingleAsync(p => p.LoanTypeCode == typeCode);
+        program.ForgivenessMethod = ForgivenessMethods.Percent;
+        await db.SaveChangesAsync();
+        var batches = scope.ServiceProvider.GetRequiredService<Sls.Application.Reporting.ForgivenessBatchService>();
+        var first = await batches.SaveFromQueryAsync(new(LoanTypeCode: typeCode, LoanStatus: LoanStatuses.Active), null, 10m, "Spring 2026 awards");
+        await batches.SubmitAsync(first, (await batches.GetAsync(first))!.Batch.RowVersion);
+        await batches.SaveFromQueryAsync(new(LoanTypeCode: typeCode, LoanStatus: LoanStatuses.Deferred), null, 5m, "Deferred loans");
+        Console.WriteLine($"forgiveness: program {typeCode} forgives by percentage, one batch submitted and one saved");
+        break;
+    }
     case "ach": // sample ACH files, a returned debit for review, an unmatched return, notices of change and a refused file, for the ACH pages' accessibility scan and pictures
     {
         await using var sp = Services();

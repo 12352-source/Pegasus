@@ -7,7 +7,7 @@ This page finds the loans to look at when deciding whom to forgive. You narrow t
 ## Before you start
 
 - You need to see these fields: **Loan › Loan Number, Loan Status, Loan Type Code, Current Interest Rate and Principal Balance**, and **Person › First Name and Last Name**. Ask an administrator if the page is missing from the **Servicing** menu.
-- To forgive a loan, a loan program needs a forgiveness method (see **Loan Programs**), and the forgiveness is posted with a payment code that has **Forgiveness** ticked (see **Payment Codes**).
+- To save the list as a batch you also need **Forgiveness Batch › Add new records**. To forgive a loan, a loan program needs a forgiveness method (see **Loan Programs**), and the forgiveness is posted with a payment code that has **Forgiveness** ticked (see **Payment Codes**).
 
 ## How to find loans
 
@@ -38,4 +38,4 @@ The file never holds a Social Security number or a bank account number.
 
 - A loan with **no academic period** is left out as soon as either academic period box is filled in.
 - The percentage method forgives a percentage of the **original amount**, which is why the list shows it.
-- Saving a list as a forgiveness batch, with a preview and a nightly posting, is the next step and isn't on this page yet.
+- To forgive the loans on the list, choose one loan type and use **Save as a batch** under the list. It saves the list with each loan's amount and takes you to **Forgiveness Batches**, where you look at a preview and submit it. See that guide.

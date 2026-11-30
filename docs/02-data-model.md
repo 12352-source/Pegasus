@@ -2149,16 +2149,16 @@ The **added columns** in the first table below are **built** (2026-11-30, migrat
 | `Loan` | `AcademicPeriodStart` | date | | The **month and year** the grant or scholarship starts, stored as the first day of the month, shown as, for example, *Sep 2025*. Optional unless the program requires it |
 | `Loan` | `AcademicPeriodEnd` | date | | The month and year it ends, stored as the first day of that month. Not before the start. The load API takes both as `yyyy-MM` (docs/04 gets the two optional fields when this is built) |
 
-### ForgivenessBatch (new, one per submitted list)
+### ForgivenessBatch (new, one per saved list) ✅ built 2026-11-30 (saving, preview, submitting and discarding; the nightly posting and reversal are not built)
 | Column | Type | Required | Notes |
 |--------|------|----------|-------|
 | `ForgivenessBatchId` | int identity PK | ✔ | |
-| `LoanProgramId` | int FK | ✔ | A batch is for **one program**, so one method |
+| `LoanTypeCode` | varchar(10) FK | ✔ | → LoanProgram (a program's key is its loan type code). A batch is for **one program**, so one method |
 | `Method` | varchar(8) | ✔ | `FIXED` or `PERCENT`, copied from the program when saved |
 | `Percent` | decimal(9,6) | | For `PERCENT` (of the original principal amount, R-119) |
 | `AmountPerLoan` | decimal(19,2) | | For `FIXED`: the same amount for every loan |
 | `FilterText` | nvarchar(1000) | ✔ | What the query was filtered by, as text, so the log shows it |
-| `Status` | varchar(10) | ✔ | `SAVED`, `SUBMITTED`, `POSTING`, `POSTED`, `REVERSED` |
+| `Status` | varchar(10) | ✔ | `SAVED`, `SUBMITTED`, `POSTING`, `POSTED`, `REVERSED`, `DISCARDED` (a saved list thrown away: **kept, never deleted**, with `DiscardedByUserId` and `DiscardedAtUtc`) |
 | `LoanCount`, `TotalAmount` | int, decimal(19,2) | ✔ | From the preview |
 | `Reason` | nvarchar(200) | | Why the batch was made |
 | `SubmittedByUserId`, `SubmittedAtUtc` | int FK, datetime2 | | Set on submit. **No second approver** (R-123) |
@@ -2166,7 +2166,7 @@ The **added columns** in the first table below are **built** (2026-11-30, migrat
 | `ReversedByUserId`, `ReversedAtUtc`, `ReversalReason` | | | Set when the whole batch is reversed (R-124) |
 
 ### ForgivenessBatchLoan (new, the saved list)
-`ForgivenessBatchLoanId`, `ForgivenessBatchId`, `LoanId`, `PlannedAmount` decimal(19,2) (worked out when the list is saved), `Status` (`PENDING`, `POSTED`, `SKIPPED`, `REVERSED`), `SkipReason` nvarchar(200) (for example *Paid off since the list was saved*), `PaymentId` int FK (the forgiveness payment, once posted). The job posts **these rows**, never a new query. It posts the planned amount, or less if the loan now owes less (a row that can no longer be posted is skipped with a reason). It is safe to rerun: a row already `POSTED` is not posted again.
+`ForgivenessBatchLoanId`, `ForgivenessBatchId`, `LoanId`, `BalanceAtSave` decimal(19,2) (the current balance when saved or last checked), `PlannedAmount` decimal(19,2) (worked out when the list is saved, and again at submit), `Note` (for example *Reduced to the current balance*), `Status` (`PENDING`, `POSTED`, `SKIPPED`, `REVERSED`), `SkipReason` nvarchar(200) (for example *Paid off since the list was saved*), `PaymentId` int FK (the forgiveness payment, once posted). The job posts **these rows**, never a new query. It posts the planned amount, or less if the loan now owes less (a row that can no longer be posted is skipped with a reason). It is safe to rerun: a row already `POSTED` is not posted again.
 
 ### LoanIrsReport (new, what was reported for the year, R-125)
 `LoanIrsReportId`, `LoanId`, `TaxYear` (smallint), `Kind` (`ORIGINAL`, `CORRECTION`), `Amount` decimal(19,2) (the **total** for the year, not the difference; 0 voids the form), `ReportedDate`, `Reference`. Append-only. The year-end run compares the year's forgiveness-flagged payments (less those reversed) with the last row for the loan and year, and writes a correction when they differ. The exact IRS file is Q-128.
@@ -2175,10 +2175,10 @@ The **added columns** in the first table below are **built** (2026-11-30, migrat
 - A **manual** forgiveness is a payment posted with a forgiveness code (Payments page, same checks as any payment: a fixed amount is from $0.01 to the current balance, a percentage is of `OriginalPrincipalAmount`, never more than what is owed). Its reason is `FORGIVEN`; the timeline gets `FORGIVEN`.
 - **The nightly job** `Sls.Jobs.Forgiveness` posts every `SUBMITTED` batch (a row per loan, as one payment each), then marks the batch `POSTED`. It does nothing when no batch is waiting, like the other jobs.
 - **Reversal** is the payment reversal that already exists (R-73): the forgiveness payment stays, its effect is undone, and the reason is kept. Reversing a batch reverses each of its posted payments and marks the rows `REVERSED`.
-- **Permissions**: `Forgiveness Batch` fields in the catalog, and permissions of their own to **submit a batch** and to **reverse a forgiveness**. Both are logged.
+- **Permissions** (built): **Forgiveness Batch › Add new records** saves a list from the query (its rows are written for the person), **Forgiveness Batch › Status = U** submits or discards a saved batch; both are logged with the user and time. A batch row is left out when the loan is paid off or closed, owes nothing, owes less than a fixed amount, or is already on a submitted or posting batch; a percentage is cut to the balance. Each loan is checked again when the batch is submitted. A permission to **reverse a forgiveness** comes with reversal.
 
 ### Pages (R-121, R-123)
-- **Forgiveness Query** (✅ built 2026-11-30, Servicing menu): the filters and columns of R-121 and **Export to CSV**; **Save as a batch** is not built yet. *Current balance* is principal + unpaid interest to the cent (never below 0) + fees owed, as the nightly job last worked them out.
+- **Forgiveness Query** (✅ built 2026-11-30, Servicing menu): the filters and columns of R-121 and **Export to CSV** and **Save as a batch** (✅ built 2026-11-30: with one loan type chosen, the amount or percentage and a reason). *Current balance* is principal + unpaid interest to the cent (never below 0) + fees owed, as the nightly job last worked them out.
 - **Forgiveness Batches**: the saved and submitted batches, the preview, **Submit**, each batch's loans and what happened to them, **Reverse**.
 - Each gets its Help guide, and passes the accessibility scan (R-99).
 

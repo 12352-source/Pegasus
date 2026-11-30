@@ -28,6 +28,7 @@ public static partial class FieldCatalog
     public const string AchFilesPage = "ACH Files";
     public const string AchExceptionsPage = "ACH Exceptions";
     public const string AchReturnRulesPage = "ACH Return Rules";
+    public const string ForgivenessBatchesPage = "Forgiveness Batches";
 
     /// <summary>Only administrators can change these; they are not on the permission grid.</summary>
     public static readonly IReadOnlySet<string> AdminEntities = new HashSet<string>
@@ -85,6 +86,9 @@ public static partial class FieldCatalog
         (typeof(AchReturn), AchExceptionsPage, Kind.SystemMaintained),
         (typeof(AchNotificationOfChange), AchExceptionsPage, Kind.SystemMaintained), // staff apply or reject one: Status = U (R-114)
         (typeof(AchReturnRule), AchReturnRulesPage, Kind.Editable),                 // R-113: what happens after each return code
+        // R-123: Add new records = saving a list from the Forgiveness Query; Status = U submits or discards it. The list's rows are written by the system.
+        (typeof(ForgivenessBatch), ForgivenessBatchesPage, Kind.AppendOnly),
+        (typeof(ForgivenessBatchLoan), ForgivenessBatchesPage, Kind.SystemMaintained),
         (typeof(AchSettlement), AchFilesPage, Kind.Editable),                       // Q-162 d: the bank's settled amount per lender and day, typed in on the Daily totals
         (typeof(LoanScraBenefit), "Loans", Kind.AppendOnly), // Q-92: recording a benefit needs Add new records; ending or cancelling it needs End Date / Is Cancelled = U
         (typeof(LoanDeferment), "Loans", Kind.AppendOnly), // R-80, R-81: granting one needs Add new records (and Is Restricted Type = U for a restricted type); moving or ending it needs End Date = U
@@ -115,6 +119,7 @@ public static partial class FieldCatalog
         new(nameof(AchEntry), nameof(AchEntry.ResolvedDate)),
         new(nameof(AchEntry), nameof(AchEntry.RetryRequestedDate)),                   // staff ask for a returned debit to be tried again (2026-11-23)
         new(nameof(AchFile), nameof(AchFile.ResolvedDate)),
+        new(nameof(ForgivenessBatch), nameof(ForgivenessBatch.Status)),                 // submitting or discarding a saved forgiveness batch (R-123, 2026-11-30)
         new(nameof(LoanFee), nameof(LoanFee.WaivedAmount)),                       // waiving a returned payment or skip tracing fee (Q-137, Q-139)
         new(nameof(LoanScraBenefit), nameof(LoanScraBenefit.EndDate)),            // ending an SCRA benefit (Q-152)
         new(nameof(LoanScraBenefit), nameof(LoanScraBenefit.IsCancelled)),        // cancelling one entered by mistake
