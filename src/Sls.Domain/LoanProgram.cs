@@ -74,6 +74,8 @@ public class LoanProgram : AuditableEntity
     public string ForgivenessMethod { get; set; } = ForgivenessMethods.None;
     /// <summary>Whether the program's loans must have an academic period start and end (R-122). Where off, the period is optional and the load API doesn't require it.</summary>
     public bool AcademicPeriodRequired { get; set; }
+    /// <summary>The payment code (one marked as a forgiveness code) the program's forgiveness is posted with (R-120, R-123). Needed once the program forgives by anything but none.</summary>
+    public string? ForgivenessPaymentCode { get; set; }
     /// <summary>What is refunded when a stopped loan's service is completed (R-103c): A all payments, F only the part forgiven. Needed once a program has a service duty.</summary>
     public string? RefundBasis { get; set; }
     /// <summary>Whether collection costs and fees the borrower paid are refunded too (R-103c). Default no.</summary>

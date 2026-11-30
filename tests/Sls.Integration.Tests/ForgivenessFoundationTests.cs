@@ -22,17 +22,25 @@ public class ForgivenessFoundationTests(DatabaseFixture fixture)
     [Fact]
     public async Task A_forgiveness_code_is_applied_the_standard_way()
     {
-        var wrong = new PaymentApplicationCode { ApplicationCode = NewCode(), Description = "Forgive", ApplicationMethod = ApplicationMethods.PrincipalOnly, IsForgiveness = true };
+        var wrong = new PaymentApplicationCode { ApplicationCode = NewCode(), Description = "Forgive", ApplicationMethod = ApplicationMethods.PrincipalOnly, IsForgiveness = true, AdvancesDueDate = false };
         var ex = await Assert.ThrowsAsync<ValidationException>(() => SaveCodeAsync(wrong, isNew: true));
         Assert.Contains("standard way", ex.Message);
 
         var code = NewCode();
-        await SaveCodeAsync(new PaymentApplicationCode { ApplicationCode = code, Description = "Forgive", ApplicationMethod = ApplicationMethods.Standard, IsForgiveness = true }, isNew: true);
+        await SaveCodeAsync(new PaymentApplicationCode { ApplicationCode = code, Description = "Forgive", ApplicationMethod = ApplicationMethods.Standard, IsForgiveness = true, AdvancesDueDate = false }, isNew: true);
         await fixture.AsUser(AppUser.SystemUserId, async (sp, db) =>
         {
             Assert.True((await db.PaymentApplicationCodes.FindAsync(code))!.IsForgiveness);
             return 0;
         });
+    }
+
+    [Fact]
+    public async Task A_forgiveness_code_does_not_move_the_due_date()
+    {
+        var moves = new PaymentApplicationCode { ApplicationCode = NewCode(), Description = "Forgive", ApplicationMethod = ApplicationMethods.Standard, IsForgiveness = true, AdvancesDueDate = true };
+        var ex = await Assert.ThrowsAsync<ValidationException>(() => SaveCodeAsync(moves, isNew: true));
+        Assert.Contains("doesn't move the due date", ex.Message);
     }
 
     [Fact]
@@ -42,7 +50,7 @@ public class ForgivenessFoundationTests(DatabaseFixture fixture)
         await SaveCodeAsync(new PaymentApplicationCode { ApplicationCode = code, Description = "Ordinary", ApplicationMethod = ApplicationMethods.Standard }, isNew: true);
 
         // Before it's used, the flag can be changed.
-        await SaveCodeAsync(new PaymentApplicationCode { ApplicationCode = code, Description = "Ordinary", ApplicationMethod = ApplicationMethods.Standard, IsForgiveness = true }, isNew: false);
+        await SaveCodeAsync(new PaymentApplicationCode { ApplicationCode = code, Description = "Ordinary", ApplicationMethod = ApplicationMethods.Standard, IsForgiveness = true, AdvancesDueDate = false }, isNew: false);
         await SaveCodeAsync(new PaymentApplicationCode { ApplicationCode = code, Description = "Ordinary", ApplicationMethod = ApplicationMethods.Standard, IsForgiveness = false }, isNew: false);
 
         // A payment using it locks the flag.
@@ -69,7 +77,7 @@ public class ForgivenessFoundationTests(DatabaseFixture fixture)
             return 0;
         });
         var ex = await Assert.ThrowsAsync<ValidationException>(() =>
-            SaveCodeAsync(new PaymentApplicationCode { ApplicationCode = code, Description = "Ordinary", ApplicationMethod = ApplicationMethods.Standard, IsForgiveness = true }, isNew: false));
+            SaveCodeAsync(new PaymentApplicationCode { ApplicationCode = code, Description = "Ordinary", ApplicationMethod = ApplicationMethods.Standard, IsForgiveness = true, AdvancesDueDate = false }, isNew: false));
         Assert.Contains("can't be changed", ex.Message);
     }
 

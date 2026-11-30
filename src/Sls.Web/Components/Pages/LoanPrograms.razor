@@ -296,6 +296,15 @@ else
                                     }
                                 </select>
                             </FieldBox>
+                            <FieldBox Field="@nameof(LoanProgram.ForgivenessPaymentCode)" Label="Forgiveness payment code" Hint="The payment code a forgiveness is posted with. Needed once the program forgives. Add one on the Payment Codes page: tick Forgiveness, untick Moves due date">
+                                <select @bind="_program.ForgivenessPaymentCode" disabled="@context">
+                                    <option value="">Not set</option>
+                                    @foreach (var c in _forgivenessCodes)
+                                    {
+                                        <option value="@c.ApplicationCode">@c.ApplicationCode — @c.Description</option>
+                                    }
+                                </select>
+                            </FieldBox>
                             <FieldBox Field="@nameof(LoanProgram.AcademicPeriodRequired)" Label="Loans need an academic period" Check="true" Hint="The month and year the grant or scholarship starts and ends. When off, it is optional and the loan load doesn't require it">
                                 <input type="checkbox" @bind="_program.AcademicPeriodRequired" disabled="@context" />
                             </FieldBox>
@@ -513,6 +522,7 @@ else
     private int _page;
     private List<LenderOption> _lenders = [];
     private List<TemplateOption> _templates = [];
+    private List<PaymentCodeOption> _forgivenessCodes = [];
     private List<Sls.Application.Billing.BillTemplateSummary> _disclosureTemplates = [];
     private List<RateScheduleOption> _schedules = [];
 
@@ -560,6 +570,7 @@ else
         await SearchAsync();
         _lenders = await Programs.ListLendersAsync();
         _templates = await Programs.ListTemplatesAsync();
+        _forgivenessCodes = await Programs.ListForgivenessCodesAsync();
         _disclosureTemplates = (await BillTemplates.ListAsync()).Where(t => t.Use == Sls.Application.Billing.TemplateUse.RepaymentDisclosure).ToList();
         _schedules = await Programs.ListRateSchedulesAsync();
     }

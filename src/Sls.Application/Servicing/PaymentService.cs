@@ -43,8 +43,12 @@ public class PaymentService(
     }
 
     /// <param name="applicationCode">A payment application code (Q-91), or null for the standard order, moving the due date.</param>
+    public Task<int> PostAsync(int loanId, byte[] loanRowVersion, decimal amount, DateOnly effectiveDate, string source, string? applicationCode = null, CancellationToken ct = default) =>
+        PostAsync(loanId, loanRowVersion, amount, effectiveDate, source, applicationCode, alsoSave: null, ct);
+
+    /// <param name="alsoSave">Called with the payment and the context just before the save, so something else (a forgiveness batch row pointing at the payment) is saved in the same transaction.</param>
     public async Task<int> PostAsync(int loanId, byte[] loanRowVersion, decimal amount, DateOnly effectiveDate, string source,
-        string? applicationCode = null, CancellationToken ct = default)
+        string? applicationCode, Action<SlsDbContext, Payment>? alsoSave, CancellationToken ct = default)
     {
         var set = await permissions.GetForCurrentUserAsync(ct);
         if (!set.CanCreate(nameof(Payment))) throw new FieldPermissionException(["add Payment records"]);
@@ -70,12 +74,13 @@ public class PaymentService(
         {
             var code = await db.PaymentApplicationCodes.AsNoTracking().SingleOrDefaultAsync(c => c.ApplicationCode == applicationCode.Trim() && c.IsActive, ct)
                 ?? throw new ValidationException("Choose an active payment code.");
-            (payment.ApplicationCode, payment.ApplicationMethod, payment.AdvancesDueDate) = (code.ApplicationCode, code.ApplicationMethod, code.AdvancesDueDate);
+            (payment.ApplicationCode, payment.ApplicationMethod, payment.AdvancesDueDate, payment.IsForgiveness) = (code.ApplicationCode, code.ApplicationMethod, code.AdvancesDueDate, code.IsForgiveness);
         }
         try { ledger.Recalculate(effectiveDate, (payment, amount), reverse: null, today); }
         catch (PaymentTooLargeException ex) when (ex.Balance is null) { throw new ValidationException(ex.Message + " Payments can't be more than the payoff (Q-63)."); }
         catch (PaymentTooLargeException ex) { throw new ValidationException(ex.Message + $" Payment code {payment.ApplicationCode} puts it all on {ex.Balance}, so it can't be more than that (Q-91)."); }
         ledger.WriteJournal(accrualRunId: null);
+        alsoSave?.Invoke(db, payment);
 
         await SaveAsync(db, ct);
         return payment.PaymentId;

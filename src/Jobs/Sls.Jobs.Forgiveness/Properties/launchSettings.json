@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "Sls.Jobs.Forgiveness": {
+      "commandName": "Project",
+      "environmentVariables": { "DOTNET_ENVIRONMENT": "Development" }
+    }
+  }
+}

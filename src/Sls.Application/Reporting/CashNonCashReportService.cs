@@ -286,6 +286,8 @@ public class CashNonCashReportService(
         TransactionTypes.Load => "Loans loaded",
         TransactionTypes.Payment => "Payments",
         TransactionTypes.Reversal => "Payment reversals",
+        TransactionTypes.Forgive => "Forgiveness (no cash)",
+        TransactionTypes.ForgiveReversal => "Forgiveness reversed (no cash)",
         TransactionTypes.Interest => "Interest accrued",
         TransactionTypes.Recalc => "Recalculated (backdated changes)",
         TransactionTypes.LateFee => "Late fees charged",

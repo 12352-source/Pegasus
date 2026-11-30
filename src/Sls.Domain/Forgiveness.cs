@@ -75,4 +75,5 @@ public class ForgivenessBatchLoan : AuditableEntity
     public string? Note { get; set; }
     /// <summary>The forgiveness payment, once the nightly job has posted it.</summary>
     public int? PaymentId { get; set; }
+    public Payment? Payment { get; set; }
 }

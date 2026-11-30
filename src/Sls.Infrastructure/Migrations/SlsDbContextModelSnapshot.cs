@@ -3981,6 +3981,12 @@ namespace Sls.Infrastructure.Migrations
                         .HasDefaultValue("NONE")
                         .IsFixedLength(false);
 
+                    b.Property<string>("ForgivenessPaymentCode")
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)")
+                        .IsFixedLength(false);
+
                     b.Property<decimal?>("LateFeeLifetimeMaximum")
                         .HasPrecision(19, 2)
                         .HasColumnType("decimal(19,2)");
@@ -4120,6 +4126,8 @@ namespace Sls.Infrastructure.Migrations
                     b.HasIndex("CreatedByUserId");
 
                     b.HasIndex("DisclosureTemplateCode");
+
+                    b.HasIndex("ForgivenessPaymentCode");
 
                     b.HasIndex("LenderId");
 
@@ -4443,7 +4451,7 @@ namespace Sls.Infrastructure.Migrations
 
                     b.ToTable("LoanTransactions", t =>
                         {
-                            t.HasCheckConstraint("CK_LoanTransaction_TransactionType", "[TransactionType] IN ('LOAD', 'PAYMENT', 'REVERSAL', 'INTEREST', 'RECALC', 'LATEFEE', 'FEEWAIVE', 'ADJUST', 'FEE')");
+                            t.HasCheckConstraint("CK_LoanTransaction_TransactionType", "[TransactionType] IN ('LOAD', 'PAYMENT', 'REVERSAL', 'INTEREST', 'RECALC', 'LATEFEE', 'FEEWAIVE', 'ADJUST', 'FEE', 'FORGIVE', 'FORGIVEREV')");
                         });
                 });
 
@@ -4566,6 +4574,11 @@ namespace Sls.Infrastructure.Migrations
                     b.Property<decimal>("InterestAmount")
                         .HasPrecision(19, 2)
                         .HasColumnType("decimal(19,2)");
+
+                    b.Property<bool>("IsForgiveness")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
 
                     b.Property<bool>("IsReversed")
                         .HasColumnType("bit");
@@ -6437,7 +6450,7 @@ namespace Sls.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Sls.Domain.Payment", null)
+                    b.HasOne("Sls.Domain.Payment", "Payment")
                         .WithMany()
                         .HasForeignKey("PaymentId")
                         .OnDelete(DeleteBehavior.Restrict);
@@ -6451,6 +6464,8 @@ namespace Sls.Infrastructure.Migrations
                     b.Navigation("Batch");
 
                     b.Navigation("Loan");
+
+                    b.Navigation("Payment");
                 });
 
             modelBuilder.Entity("Sls.Domain.GeneratedLetter", b =>
@@ -7049,6 +7064,11 @@ namespace Sls.Infrastructure.Migrations
                     b.HasOne("Sls.Domain.CorrespondenceTemplate", null)
                         .WithMany()
                         .HasForeignKey("DisclosureTemplateCode")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sls.Domain.PaymentApplicationCode", null)
+                        .WithMany()
+                        .HasForeignKey("ForgivenessPaymentCode")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Sls.Domain.Lender", "Lender")

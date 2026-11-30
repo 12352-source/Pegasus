@@ -59,11 +59,12 @@ On the **Details** tab, under **Forgiveness and academic period**:
 1. **How loans are forgiven**: a program forgives its loans one way: **no forgiveness**, **a fixed dollar amount**, **a percentage of the
    original amount**, or **teaching service**. A fixed amount can be from $0.01 up to the loan's current balance; a percentage is of
    the original principal amount, never of the current balance.
-2. Tick **Loans need an academic period** if every loan of the program must have the month and year its grant or scholarship starts and
+2. Choose the **Forgiveness payment code**: the code a forgiveness is posted with. It must be a code marked **Forgiveness** on **Payment Codes**. It is needed as soon as the program forgives (not "No forgiveness"), and a forgiveness batch can't be saved without it.
+3. Tick **Loans need an academic period** if every loan of the program must have the month and year its grant or scholarship starts and
    ends. When it is off, the period is optional and the loan load doesn't require it.
-3. **What a stop refunds**, **Refund collection costs and fees too** and **A stop pauses the term** are for a program with a teaching
+4. **What a stop refunds**, **Refund collection costs and fees too** and **A stop pauses the term** are for a program with a teaching
    service duty. They aren't used yet.
-4. Click **Save**.
+5. Click **Save**.
 
 Forgiving a loan is done with a payment code that has **Forgiveness** ticked (see **Payment Codes**).
 
@@ -94,7 +95,7 @@ These two fees are **off** for every program until you turn them on, because Com
 1. Under **Returned payment and skip tracing fees**, tick **Charge a returned payment fee** and/or **Charge a skip tracing fee**.
 2. Type the amount in dollars, for example 25. It is a fixed amount.
 3. Optionally type a **maximum**. The fee is never more than it, and the maximum can't be less than the fee.
-4. Click **Save**.
+5. Click **Save**.
 
 Unticking a box stops that fee being charged for the program. Fees already charged stay on the loans.
 

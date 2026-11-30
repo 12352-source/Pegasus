@@ -94,7 +94,7 @@ internal sealed class LoanLedger
             ? await db.LoanDailyInterest.Where(x => x.LoanId == loanId && x.InterestDate >= d).ToListAsync(ct)
             : [];
         var lastPaidBefore = from is { } b
-            ? await db.Payments.Where(p => p.LoanId == loanId && !p.IsReversed && p.EffectiveDate < b).MaxAsync(p => (DateOnly?)p.EffectiveDate, ct)
+            ? await db.Payments.Where(p => p.LoanId == loanId && !p.IsReversed && !p.IsForgiveness && p.EffectiveDate < b).MaxAsync(p => (DateOnly?)p.EffectiveDate, ct)
             : null;
         return new LoanLedger(db, loan, program, terms, entries, payments, days, lastPaidBefore);
     }
@@ -216,12 +216,12 @@ internal sealed class LoanLedger
 
         // A payment lowers what's owed by its split; a reversal puts back the split it had.
         if (_added is { } added)
-            Add(TransactionTypes.Payment, -added.PrincipalAmount, -added.InterestAmount, -added.LateFeeAmount, -added.ReturnedFeeAmount, -added.SkipTraceFeeAmount, added.EffectiveDate, added);
+            Add(added.IsForgiveness ? TransactionTypes.Forgive : TransactionTypes.Payment, -added.PrincipalAmount, -added.InterestAmount, -added.LateFeeAmount, -added.ReturnedFeeAmount, -added.SkipTraceFeeAmount, added.EffectiveDate, added);
         foreach (var p in _payments)
         {
             var before = _paymentsBefore[p.PaymentId];
             if (ReferenceEquals(p, _reversed))
-                Add(TransactionTypes.Reversal, before.Principal, before.Interest, before.LateFee, before.ReturnedFee, before.SkipTraceFee, p.EffectiveDate, p);
+                Add(p.IsForgiveness ? TransactionTypes.ForgiveReversal : TransactionTypes.Reversal, before.Principal, before.Interest, before.LateFee, before.ReturnedFee, before.SkipTraceFee, p.EffectiveDate, p);
             else if (!p.IsReversed && (p.PrincipalAmount, p.InterestAmount, p.LateFeeAmount, p.ReturnedFeeAmount, p.SkipTraceFeeAmount) != (before.Principal, before.Interest, before.LateFee, before.ReturnedFee, before.SkipTraceFee))
                 Add(TransactionTypes.Recalc, before.Principal - p.PrincipalAmount, before.Interest - p.InterestAmount, before.LateFee - p.LateFeeAmount, before.ReturnedFee - p.ReturnedFeeAmount, before.SkipTraceFee - p.SkipTraceFeeAmount,
                     p.EffectiveDate, p, $"Split of the payment effective {p.EffectiveDate:yyyy-MM-dd} recalculated");
@@ -339,7 +339,8 @@ internal sealed class LoanLedger
         Loan.PrincipalBalance -= split.Principal;
         Loan.NextPaymentDueDate = current is null ? null : due.NextDueDate;
         Loan.PartialPaymentAmount = due.PartialAfter;
-        Loan.DateLastPaid = Loan.DateLastPaid is { } last && last > p.EffectiveDate ? last : p.EffectiveDate;
+        if (!p.IsForgiveness) // a forgiveness isn't a payment by the borrower
+            Loan.DateLastPaid = Loan.DateLastPaid is { } last && last > p.EffectiveDate ? last : p.EffectiveDate;
 
         if (Loan.PrincipalBalance == 0 && InterestMath.ToCents(Loan.InterestAccrued) <= 0 && Loan.LateFeeAssessed - Loan.LateFeePaid - Loan.LateFeeWaived <= 0 && ReturnedFeeOwed <= 0 && SkipTraceFeeOwed <= 0)
         {

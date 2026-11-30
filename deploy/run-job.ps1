@@ -15,7 +15,7 @@
       - An end hook that fails is logged and this script exits 92 (unless the job itself failed). The job is never run again because of it.
 #>
 param(
-    [Parameter(Mandatory)][ValidateSet('Accrual', 'Delinquency', 'Deferment', 'EndOfDay', 'Billing', 'Ach', 'AchReturns', 'Letters')][string]$Job,
+    [Parameter(Mandatory)][ValidateSet('Accrual', 'Delinquency', 'Deferment', 'EndOfDay', 'Billing', 'Ach', 'AchReturns', 'Letters', 'Forgiveness')][string]$Job,
     # Test = the UAT database (the package's own settings). Dev = the Dev database and print folders under this install folder, set here so the same programs serve both.
     [ValidateSet('Test', 'Dev')][string]$Target = 'Test'
 )
@@ -77,7 +77,7 @@ $endWorked = Invoke-Hook 'end' @{ JobExitCode = $code; JobOutput = "$output" }
 if ($code -eq 0 -and -not $endWorked) { $code = 92 }
 
 # The end-of-day job runs every 15 minutes and usually has nothing to do; only its real runs are logged (and any hook that did or said something).
-$quiet = ($Job -in 'EndOfDay', 'AchReturns') -and $code -eq 0 -and "$output" -match 'Nothing to do' -and $hookLog.Count -eq 0
+$quiet = ($Job -in 'EndOfDay', 'AchReturns', 'Forgiveness') -and $code -eq 0 -and "$output" -match 'Nothing to do' -and $hookLog.Count -eq 0
 if (-not $quiet) {
     Write-Log "===== $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') (exit code $code)"
     Write-Log $output

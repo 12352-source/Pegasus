@@ -21,6 +21,8 @@ public sealed record RateScheduleOption(Guid VariableRateScheduleId, string Labe
 
 public sealed record TemplateOption(string TemplateCode, string Channel, string? Description, bool IsActive);
 
+public sealed record PaymentCodeOption(string ApplicationCode, string Description);
+
 /// <summary>The Loan Programs page, including its late schedule sub-grid (docs/05-website-pages.md).</summary>
 public class LoanProgramService(IDbContextFactory<SlsDbContext> dbFactory, IFieldPermissionService permissions, BusinessClock business)
 {
@@ -77,6 +79,14 @@ public class LoanProgramService(IDbContextFactory<SlsDbContext> dbFactory, IFiel
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         return await db.VariableRateSchedules.AsNoTracking().OrderBy(s => s.Label)
             .Select(s => new RateScheduleOption(s.VariableRateScheduleId, s.Label)).ToListAsync(ct);
+    }
+
+    /// <summary>The active payment codes marked Forgiveness: what a program can post its forgiveness with (R-120).</summary>
+    public async Task<List<PaymentCodeOption>> ListForgivenessCodesAsync(CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.PaymentApplicationCodes.AsNoTracking().Where(c => c.IsForgiveness && c.IsActive).OrderBy(c => c.ApplicationCode)
+            .Select(c => new PaymentCodeOption(c.ApplicationCode, c.Description)).ToListAsync(ct);
     }
 
     public async Task<List<TemplateOption>> ListTemplatesAsync(CancellationToken ct = default)
@@ -150,6 +160,14 @@ public class LoanProgramService(IDbContextFactory<SlsDbContext> dbFactory, IFiel
 
         // Forgiveness (R-117) and the refund settings (R-103c): fixed lists, so a bad value can't be saved.
         if (!ForgivenessMethods.All.Contains(p.ForgivenessMethod)) problems.Add("Choose how this program forgives loans.");
+        if (string.IsNullOrWhiteSpace(p.ForgivenessPaymentCode)) p.ForgivenessPaymentCode = null; // the page's "Not set"
+        if (p.ForgivenessPaymentCode is { } forgivenessCode)
+        {
+            if (!await db.PaymentApplicationCodes.AnyAsync(c => c.ApplicationCode == forgivenessCode && c.IsForgiveness && c.IsActive))
+                problems.Add("Choose an active payment code that is marked Forgiveness.");
+        }
+        else if (p.ForgivenessMethod != ForgivenessMethods.None)
+            problems.Add("Choose the payment code this program's forgiveness is posted with (a code marked Forgiveness, on the Payment Codes page).");
         if (string.IsNullOrWhiteSpace(p.RefundBasis)) p.RefundBasis = null; // the page's "Not set"
         if (p.RefundBasis is { } refundBasis && !RefundBases.All.Contains(refundBasis)) problems.Add("Choose what is refunded: all payments, or only the part forgiven.");
 

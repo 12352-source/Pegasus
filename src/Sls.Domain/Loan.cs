@@ -177,6 +177,8 @@ public class Payment : AuditableEntity
     public PaymentApplicationCode? Code { get; set; }
     public string ApplicationMethod { get; set; } = ApplicationMethods.Standard;
     public bool AdvancesDueDate { get; set; } = true;
+    /// <summary>Copied from the payment code when posted (R-120): this payment is a forgiveness. It is non-cash, and it is not a payment by the borrower (it doesn't set the date last paid or appear on a bill).</summary>
+    public bool IsForgiveness { get; set; }
 
     /// <summary>Set when this is one loan's piece of a billing group payment (Q-96). Reversed only with the whole group payment.</summary>
     public int? GroupPaymentId { get; set; }

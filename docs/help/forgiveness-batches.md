@@ -9,7 +9,7 @@ A forgiveness batch is a **saved list of loans to forgive**, each with the amoun
 - You need to see at least one **Forgiveness Batch** field to open the page.
 - To save a list from the query you need **Forgiveness Batch › Add new records**, and to be able to use the **Forgiveness Query**.
 - To submit or discard a batch you need **Forgiveness Batch › Status** set to **U**. Ask an administrator if a button is missing. Nobody else has to approve a batch you submit: it is logged with your name and the time.
-- The loan program must forgive by **a fixed amount** or **a percentage** (see **Loan Programs**). A batch is for **one** loan program.
+- The loan program must forgive by **a fixed amount** or **a percentage**, and have a **forgiveness payment code** (see **Loan Programs**; the code is one marked **Forgiveness** on **Payment Codes**). A batch is for **one** loan program.
 
 ## How to make a batch
 
@@ -39,5 +39,5 @@ If you don't want a saved batch, click **Discard the batch**. It is **kept**, ma
 
 ## Good to know
 
-- **The nightly run** that posts submitted batches is not built yet. Until it is, a submitted batch stays *Submitted* and no loan is changed.
-- The forgiveness is posted like a payment, using a payment code marked **Forgiveness**: late fees first, then interest, then principal. It is recorded as non-cash.
+- **The nightly run** posts a submitted batch at about 00:55: one forgiveness payment for each loan on the list, using the loan program's **forgiveness payment code**. Each loan is checked again first; a loan that no longer qualifies is left out, with the reason on its row. When every loan is done the batch becomes **Posted**, with its real count and total. A loan that can't be posted stays on the list with a note and is tried again the next night.
+- The forgiveness is posted like a payment: late fees first, then interest, then principal. It is recorded as **non-cash**, and it is not counted as a payment by the borrower: it doesn't change the date last paid or the due date, and it isn't listed as a payment received on the next bill.

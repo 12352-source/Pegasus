@@ -40,6 +40,8 @@ public class PaymentCodeService(IDbContextFactory<SlsDbContext> dbFactory, IFiel
         if (!ApplicationMethods.All.Contains(code.ApplicationMethod)) problems.Add("Choose how the payment is applied.");
         // A forgiveness code (R-120) applies the standard way: late fees, then interest, then principal. Once payments use it,
         // whether it is a forgiveness can't change, or last year's forgiveness total (and the 1099) would change with it.
+        if (code.IsForgiveness && code.AdvancesDueDate)
+            problems.Add("A forgiveness doesn't move the due date. Untick Moves due date.");
         if (code.IsForgiveness && code.ApplicationMethod != ApplicationMethods.Standard)
             problems.Add("A forgiveness code is applied the standard way (late fees, then interest, then principal).");
         if (!isNew && entry.Property(c => c.IsForgiveness).IsModified && await db.Payments.AnyAsync(p => p.ApplicationCode == code.ApplicationCode, ct))

@@ -22,7 +22,7 @@ Task Scheduler starts `run-job.ps1`, which starts the job program. In the instal
 | `<Job>.<SiteId>.begin.ps1` | just **before** the job | set `$env:Section__Name` variables that override the job's settings for this run (for example `$env:Ach__FileNamePattern`); prepare files (turn the bank's own format into the standard Nacha file in `ach\inbound`; decrypt or unzip) |
 | `<Job>.<SiteId>.end.ps1` | just **after** the job | rename, move or encrypt what the job wrote (for example the ACH debit file for this client's pick-up) |
 
-`<Job>` is the job's name in `run-job.ps1`: `Accrual`, `Delinquency`, `Deferment`, `EndOfDay`, `Billing`, `Ach`, `AchReturns`, `Letters`. A hook that isn't there is skipped
+`<Job>` is the job's name in `run-job.ps1`: `Accrual`, `Delinquency`, `Deferment`, `EndOfDay`, `Billing`, `Ach`, `AchReturns`, `Letters`, `Forgiveness`. A hook that isn't there is skipped
 without a word. Examples are in the package's `hooks-examples` folder (not installed): copy one to `hooks`, rename `EXAMPLE` to the site id, and change it.
 
 **Parameters.** Both hooks are called with `-Job -SiteId -Root -Target`. The end hook also gets `-JobExitCode` and `-JobOutput`. Whatever a hook writes goes to the job's log

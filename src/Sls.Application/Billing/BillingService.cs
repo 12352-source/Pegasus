@@ -223,7 +223,7 @@ public class BillingService(
             .MaxAsync(r => (DateOnly?)r.BillingStatement.BilledDate, ct);
         bill.PeriodStartDate = previous?.AddDays(1) ?? loans.Min(l => l.LoanOpenDate);
         var payments = await db.Payments.AsNoTracking()
-            .Where(p => loanIds.Contains(p.LoanId) && !p.IsReversed && p.ProcessedDate >= bill.PeriodStartDate && p.ProcessedDate <= billedDate)
+            .Where(p => loanIds.Contains(p.LoanId) && !p.IsReversed && !p.IsForgiveness && p.ProcessedDate >= bill.PeriodStartDate && p.ProcessedDate <= billedDate)
             .ToListAsync(ct);
 
         byte sequence = 0;

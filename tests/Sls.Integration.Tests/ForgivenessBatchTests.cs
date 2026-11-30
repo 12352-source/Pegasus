@@ -56,11 +56,12 @@ public class ForgivenessBatchTests(DatabaseFixture fixture)
         return await fixture.AsUser(System, async (_, db) =>
         {
             var lender = new Lender { LenderCode = code, LenderName = "Forgiveness batch test" };
+            var payCode = new PaymentApplicationCode { ApplicationCode = "F" + code[..8], Description = "Forgiveness test", ApplicationMethod = ApplicationMethods.Standard, AdvancesDueDate = false, IsForgiveness = true };
             var program = new LoanProgram
             {
                 LoanTypeCode = code, LoanProgramName = "Forgiveness batch test", Lender = lender, MinimumPaymentAmount = 50m, MaximumRepaymentTermMonths = 120,
                 RateType = RateTypes.Fixed, FixedInterestRate = 0m, ZeroRateAllowed = true, DaysToFirstPayment = 31, LateFeeType = LateFeeTypes.None, OnTimePaymentPercent = 90m,
-                ForgivenessMethod = method,
+                ForgivenessMethod = method, ForgivenessPaymentCode = payCode.ApplicationCode,
             };
             Loan NewLoan(string status, decimal original, decimal principal) => new()
             {
@@ -70,7 +71,7 @@ public class ForgivenessBatchTests(DatabaseFixture fixture)
                 NextPaymentDueDate = new DateOnly(2026, 8, 1), PaymentDueDay = 1,
             };
             Loan a = NewLoan(LoanStatuses.Active, 1000m, 1000m), b = NewLoan(LoanStatuses.Active, 500m, 80m), c = NewLoan(LoanStatuses.PaidOff, 300m, 0m);
-            db.AddRange(lender, program, a, b, c);
+            db.AddRange(lender, payCode, program, a, b, c);
             await db.SaveChangesAsync();
             return (code, a.LoanId, b.LoanId, c.LoanId);
         });

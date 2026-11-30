@@ -76,6 +76,16 @@ public class ForgivenessBatchService(IDbContextFactory<SlsDbContext> dbFactory, 
     }
 
     // ---- saving the list ----
+    /// <summary>Why a program's forgiveness can't be posted, or null: its forgiveness payment code must be set, active and marked Forgiveness (R-120).</summary>
+    public async Task<string?> ProgramCodeProblemAsync(string loanTypeCode, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var code = await db.LoanPrograms.AsNoTracking().Where(p => p.LoanTypeCode == loanTypeCode).Select(p => p.ForgivenessPaymentCode).FirstOrDefaultAsync(ct);
+        if (code is null) return "This program has no forgiveness payment code. Choose one on the Loan Programs page, so a batch can be posted.";
+        return await db.PaymentApplicationCodes.AsNoTracking().AnyAsync(c => c.ApplicationCode == code && c.IsForgiveness && c.IsActive, ct)
+            ? null : $"The program's forgiveness payment code {code} isn't an active code marked Forgiveness. Fix it on the Payment Codes or Loan Programs page.";
+    }
+
 
     /// <summary>
     /// Saves the loans the query finds as a batch, each with what will be forgiven. The filter must name one loan type, because a batch is for one program and one method.
@@ -106,6 +116,8 @@ public class ForgivenessBatchService(IDbContextFactory<SlsDbContext> dbFactory, 
             amountPerLoan = null;
         }
 
+        if (await ProgramCodeProblemAsync(filter.LoanTypeCode, ct) is { } codeProblem) throw new ValidationException(codeProblem);
+
         var found = await query.GetAsync(filter, ct); // checks the person may use the query
         var inOtherBatches = await LoansInSubmittedBatchesAsync(found.Rows.Select(r => r.LoanId).ToList(), exceptBatch: null, ct);
         var lines = found.Rows.Select(r =>
@@ -121,7 +133,7 @@ public class ForgivenessBatchService(IDbContextFactory<SlsDbContext> dbFactory, 
         var pending = lines.Where(l => l.Status == ForgivenessBatchLoanStatuses.Pending).ToList();
         if (pending.Count == 0)
             throw new ValidationException(lines.Count == 0 ? "No loans match the filter, so there is nothing to save."
-                : $"None of the {lines.Count} loans can be forgiven with this {(method == ForgivenessMethods.Fixed ? "amount" : "percentage")}. The first reason: {lines[0].SkipReason}.");
+                : $"None of the {lines.Count} loans can be forgiven with this {(method == ForgivenessMethods.Fixed ? "amount" : "percentage")}. Why: {SkipSummary(lines)}.");
 
         var batch = new ForgivenessBatch
         {
@@ -134,6 +146,10 @@ public class ForgivenessBatchService(IDbContextFactory<SlsDbContext> dbFactory, 
         using (allowances.Allow(new FieldKey(nameof(ForgivenessBatchLoan), FieldCatalog.CreateField))) await EntityEditing.SaveAsync(db, ct);
         return batch.ForgivenessBatchId;
     }
+
+    /// <summary>The reasons loans were left out, most common first, for example "The loan is paid off or closed (2); The loan is already in submitted batch 4 (1)".</summary>
+    private static string SkipSummary(IEnumerable<ForgivenessBatchLoan> lines) =>
+        string.Join("; ", lines.Where(l => l.SkipReason is not null).GroupBy(l => l.SkipReason!).OrderByDescending(g => g.Count()).Take(4).Select(g => $"{g.Key} ({g.Count()})"));
 
     // ---- looking at batches ----
 
@@ -231,9 +247,9 @@ public class ForgivenessBatchService(IDbContextFactory<SlsDbContext> dbFactory, 
 
     // ---- helpers ----
 
-    private sealed record LoanNow(string LoanStatus, decimal Original, decimal CurrentBalance);
+    internal sealed record LoanNow(string LoanStatus, decimal Original, decimal CurrentBalance);
 
-    private static async Task<Dictionary<int, LoanNow>> CurrentAsync(SlsDbContext db, List<int> loanIds, CancellationToken ct)
+    internal static async Task<Dictionary<int, LoanNow>> CurrentAsync(SlsDbContext db, List<int> loanIds, CancellationToken ct)
     {
         var rows = await db.Loans.AsNoTracking().Where(l => loanIds.Contains(l.LoanId)).Select(l => new
         {

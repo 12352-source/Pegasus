@@ -37,7 +37,7 @@ public class ForgivenessBatchLoanConfiguration : IEntityTypeConfiguration<Forgiv
         b.HasKey(x => x.ForgivenessBatchLoanId);
         b.HasOne(x => x.Batch).WithMany(x => x.Loans).HasForeignKey(x => x.ForgivenessBatchId).OnDelete(DeleteBehavior.NoAction);
         b.HasOne(x => x.Loan).WithMany().HasForeignKey(x => x.LoanId).OnDelete(DeleteBehavior.NoAction);
-        b.HasOne<Payment>().WithMany().HasForeignKey(x => x.PaymentId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne(x => x.Payment).WithMany().HasForeignKey(x => x.PaymentId).OnDelete(DeleteBehavior.NoAction);
         b.Property(x => x.BalanceAtSave).Money();
         b.Property(x => x.PlannedAmount).Money();
         b.Property(x => x.Status).Code(10);

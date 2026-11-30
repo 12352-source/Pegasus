@@ -145,6 +145,7 @@ public class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         b.CheckIn(nameof(Payment.ApplicationMethod), ApplicationMethods.All);
         // The default is for payments posted before codes existed. True is the sentinel, so a false is always sent.
         b.Property(p => p.AdvancesDueDate).HasDefaultValue(true).HasSentinel(true);
+        b.Property(p => p.IsForgiveness).HasDefaultValue(false);
 
         b.HasOne(p => p.GroupPayment).WithMany(g => g.Pieces).HasForeignKey(p => p.GroupPaymentId); // Q-96
     }

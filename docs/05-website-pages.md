@@ -85,7 +85,7 @@ The top bar shows the signed-in user.
 
 ## Forgiveness ✅ (R-117 – R-125, decided 2026-11-30, nothing built)
 - **Forgiveness Query** (✅ built 2026-11-30, Servicing menu, guide `forgiveness-query`; *Save as a batch* built too): filters (loan type, interest rate, activity status, academic period, balance from and to), the columns of R-121, **Export to CSV** and **Save as a batch**.
-- **Forgiveness Batches** (✅ built 2026-11-30, guide `forgiveness-batches`; Reverse and the nightly posting are not built yet): saved and submitted batches, a preview before **Submit** (a permission of its own), each batch's loans and what became of them, and **Reverse**.
+- **Forgiveness Batches** (✅ built 2026-11-30, guide `forgiveness-batches`; the nightly posting is built, Reverse is not): saved and submitted batches, a preview before **Submit** (a permission of its own), each batch's loans and what became of them, and **Reverse**.
 - **Loan Programs**: the forgiveness method, whether the academic period is required, and the refund and stop settings. **Loans**: the academic period start and end. **Payment Codes**: the *Is forgiveness* tick.
 - Each has a how-to guide, and every page, tab and form state passes `tools/UiCheck a11y` before it counts as done (R-99).
 

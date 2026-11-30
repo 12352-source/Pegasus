@@ -239,10 +239,21 @@ switch (args[0])
         await using var sp = Services();
         await using var scope = sp.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<SlsDbContext>();
-        if (await db.ForgivenessBatches.AnyAsync()) { Console.WriteLine("forgiveness: already added"); break; }
+        // The program's forgiveness payment code: a code marked Forgiveness that doesn't move the due date (added on its own, so a database made before it existed gets it too).
+        if (!await db.PaymentApplicationCodes.AnyAsync(c => c.ApplicationCode == "FORGIVE"))
+            db.PaymentApplicationCodes.Add(new PaymentApplicationCode { ApplicationCode = "FORGIVE", Description = "Forgiveness (non-cash)", ApplicationMethod = ApplicationMethods.Standard, AdvancesDueDate = false, IsForgiveness = true });
+        await db.SaveChangesAsync();
+        if (await db.ForgivenessBatches.AnyAsync())
+        {
+            var existing = await db.LoanPrograms.SingleAsync(p => p.LoanTypeCode == "DEMOFIX");
+            existing.ForgivenessPaymentCode ??= "FORGIVE";
+            await db.SaveChangesAsync();
+            Console.WriteLine("forgiveness: already added");
+            break;
+        }
         var typeCode = await db.Loans.AsNoTracking().Where(l => l.SourceLoanId == "SMK-A").Select(l => l.LoanTypeCode).SingleAsync();
         var program = await db.LoanPrograms.SingleAsync(p => p.LoanTypeCode == typeCode);
-        program.ForgivenessMethod = ForgivenessMethods.Percent;
+        (program.ForgivenessMethod, program.ForgivenessPaymentCode) = (ForgivenessMethods.Percent, "FORGIVE");
         await db.SaveChangesAsync();
         var batches = scope.ServiceProvider.GetRequiredService<Sls.Application.Reporting.ForgivenessBatchService>();
         var first = await batches.SaveFromQueryAsync(new(LoanTypeCode: typeCode, LoanStatus: LoanStatuses.Active), null, 10m, "Spring 2026 awards");

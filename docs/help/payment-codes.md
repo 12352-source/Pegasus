@@ -28,7 +28,7 @@ Payment codes are the choices staff pick from when posting a payment. Each code 
 6. Leave **Moves due date** ticked if a payment with this code should count toward the next due date. Untick
    it if it shouldn't (for example, an extra principal payment).
 7. Tick **Forgiveness** only for a code used to forgive a balance. A forgiveness code must be applied the standard
-   way, and what it posts is counted for year-end tax reporting. Once a payment has been posted with the code,
+   way and must have **Moves due date** unticked (a forgiveness isn't a payment by the borrower), and what it posts is counted for year-end tax reporting. Once a payment has been posted with the code,
    this can't be changed.
 8. Leave **Active** ticked so staff can choose it.
 9. Click **Add** on that row. You see *"Payment code ... saved."* Click **Cancel** to drop the row instead.

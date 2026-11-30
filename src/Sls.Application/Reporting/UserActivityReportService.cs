@@ -448,6 +448,8 @@ public class UserActivityReportService(
     {
         TransactionTypes.Payment => "Payment",
         TransactionTypes.Reversal => "Reversal",
+        TransactionTypes.Forgive => "Forgiveness",
+        TransactionTypes.ForgiveReversal => "Forgiveness reversed",
         TransactionTypes.Recalc => "Recalculation",
         TransactionTypes.FeeWaive => "Late fee waived",
         TransactionTypes.LateFee => "Late fee",

@@ -65,6 +65,8 @@ public class LoanProgramConfiguration : IEntityTypeConfiguration<LoanProgram>
         b.Property(p => p.RefundBasis).Code(1, fixedLength: true);
         b.CheckIn(nameof(LoanProgram.RefundBasis), RefundBases.All, nullable: true);
         b.Property(p => p.StopPausesTerm).HasDefaultValue(true).HasSentinel(true);
+        b.Property(p => p.ForgivenessPaymentCode).Code(10);
+        b.HasOne<PaymentApplicationCode>().WithMany().HasForeignKey(p => p.ForgivenessPaymentCode).OnDelete(DeleteBehavior.NoAction);
 
         b.Property(p => p.Metro2PortfolioType).Code(1, fixedLength: true);
         b.Property(p => p.Metro2AccountType).Code(2, fixedLength: true);

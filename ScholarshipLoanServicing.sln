@@ -41,6 +41,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sls.Jobs.Ach", "src\Jobs\Sl
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sls.Jobs.AchReturns", "src\Jobs\Sls.Jobs.AchReturns\Sls.Jobs.AchReturns.csproj", "{2AF8D127-5BA9-464A-AC9A-3F00AD5C02E3}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sls.Jobs.Forgiveness", "src\Jobs\Sls.Jobs.Forgiveness\Sls.Jobs.Forgiveness.csproj", "{185EAD03-8775-4A75-90EA-471A72824A9F}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -243,6 +245,18 @@ Global
 		{2AF8D127-5BA9-464A-AC9A-3F00AD5C02E3}.Release|x64.Build.0 = Release|Any CPU
 		{2AF8D127-5BA9-464A-AC9A-3F00AD5C02E3}.Release|x86.ActiveCfg = Release|Any CPU
 		{2AF8D127-5BA9-464A-AC9A-3F00AD5C02E3}.Release|x86.Build.0 = Release|Any CPU
+		{185EAD03-8775-4A75-90EA-471A72824A9F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{185EAD03-8775-4A75-90EA-471A72824A9F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{185EAD03-8775-4A75-90EA-471A72824A9F}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{185EAD03-8775-4A75-90EA-471A72824A9F}.Debug|x64.Build.0 = Debug|Any CPU
+		{185EAD03-8775-4A75-90EA-471A72824A9F}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{185EAD03-8775-4A75-90EA-471A72824A9F}.Debug|x86.Build.0 = Debug|Any CPU
+		{185EAD03-8775-4A75-90EA-471A72824A9F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{185EAD03-8775-4A75-90EA-471A72824A9F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{185EAD03-8775-4A75-90EA-471A72824A9F}.Release|x64.ActiveCfg = Release|Any CPU
+		{185EAD03-8775-4A75-90EA-471A72824A9F}.Release|x64.Build.0 = Release|Any CPU
+		{185EAD03-8775-4A75-90EA-471A72824A9F}.Release|x86.ActiveCfg = Release|Any CPU
+		{185EAD03-8775-4A75-90EA-471A72824A9F}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -265,5 +279,6 @@ Global
 		{51640A2B-7F99-4794-9F32-8F9BFCD0C937} = {0F03D60C-EA0D-AFB7-5553-E150CF0A02A2}
 		{28348CB3-0EA9-4935-B287-41FB556AB32C} = {0F03D60C-EA0D-AFB7-5553-E150CF0A02A2}
 		{2AF8D127-5BA9-464A-AC9A-3F00AD5C02E3} = {0F03D60C-EA0D-AFB7-5553-E150CF0A02A2}
+		{185EAD03-8775-4A75-90EA-471A72824A9F} = {0F03D60C-EA0D-AFB7-5553-E150CF0A02A2}
 	EndGlobalSection
 EndGlobal

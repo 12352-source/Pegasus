@@ -141,8 +141,10 @@ public static class LoanLoadStatuses
 public static class TransactionTypes
 {
     public const string Load = "LOAD", Payment = "PAYMENT", Reversal = "REVERSAL", Interest = "INTEREST", Recalc = "RECALC",
-        LateFee = "LATEFEE", FeeWaive = "FEEWAIVE", Adjust = "ADJUST", Fee = "FEE";
-    public static readonly string[] All = [Load, Payment, Reversal, Interest, Recalc, LateFee, FeeWaive, Adjust, Fee];
+        LateFee = "LATEFEE", FeeWaive = "FEEWAIVE", Adjust = "ADJUST", Fee = "FEE",
+        /// <summary>A forgiveness payment (R-73, R-120) and its reversal: they change the balances but no money moves, so they are non-cash.</summary>
+        Forgive = "FORGIVE", ForgiveReversal = "FORGIVEREV";
+    public static readonly string[] All = [Load, Payment, Reversal, Interest, Recalc, LateFee, FeeWaive, Adjust, Fee, Forgive, ForgiveReversal];
 
     public static bool IsCash(string type) => type is Payment or Reversal;
 }

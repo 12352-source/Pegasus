@@ -41,7 +41,7 @@ Write-Host "Installing from $PSScriptRoot"
 Write-Host "  $(if (Test-Path $buildInfo) { Get-Content $buildInfo } else { 'a package with no build label' })"
 
 # 1. Copy the programs, keeping the logs. A job that's running right now is waited for.
-foreach ($name in 'Interest accrual', 'Delinquency', 'Deferments', 'End of day', 'Monthly bills', 'ACH files', 'ACH returns', 'Repayment disclosures') {
+foreach ($name in 'Interest accrual', 'Delinquency', 'Deferments', 'End of day', 'Monthly bills', 'ACH files', 'ACH returns', 'Repayment disclosures', 'Forgiveness') {
     $task = Get-ScheduledTask -TaskPath $taskPath -TaskName $name -ErrorAction SilentlyContinue
     if ($task) {
         $task | Disable-ScheduledTask | Out-Null
@@ -49,7 +49,7 @@ foreach ($name in 'Interest accrual', 'Delinquency', 'Deferments', 'End of day',
     }
 }
 New-Item -ItemType Directory -Force $installPath | Out-Null
-foreach ($job in 'Accrual', 'Delinquency', 'Deferment', 'EndOfDay', 'Billing', 'Ach', 'AchReturns', 'Letters') {
+foreach ($job in 'Accrual', 'Delinquency', 'Deferment', 'EndOfDay', 'Billing', 'Ach', 'AchReturns', 'Letters', 'Forgiveness') {
     & robocopy (Join-Path $PSScriptRoot $job) (Join-Path $installPath $job) /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "Copying $job to $installPath failed (robocopy $LASTEXITCODE)." }
 }
@@ -97,6 +97,9 @@ Register-Job 'Delinquency' 'Delinquency' (New-ScheduledTaskTrigger -Daily -At '0
 
 Register-Job 'Deferments' 'Deferment' (New-ScheduledTaskTrigger -Daily -At '00:50') `
     'Pegasus: for deferred loans, makes the pending repayment terms ahead of the end of the deferment and starts repayment the day after it ends, after the interest run and before the repayment disclosures. Safe to run again.'
+
+Register-Job 'Forgiveness' 'Forgiveness' (New-ScheduledTaskTrigger -Daily -At '00:55') `
+    "Pegasus ($Target): posts the saved list of every forgiveness batch a person has submitted, after the late fees are charged and before the bills and the ACH files. Does nothing when no batch is waiting. Safe to run again."
 
 Register-Job 'Monthly bills' 'Billing' (New-ScheduledTaskTrigger -Daily -At '01:00') `
     "Pegasus ($Target): makes the monthly bills due today, after the interest run, into $installPath\print\bills. Safe to run again."

@@ -158,6 +158,23 @@ and fill in the lender's **Billing** tab (payment mailing address and template).
 set, so bills are kept in the database only; download them on **Billing Statements**. A loan is billed once per
 due date, so running it twice makes nothing new. Exit code 1 means some bills couldn't be made; the report says why.
 
+### Forgiveness run (forgiveness batches)
+
+Its own program (`src/Jobs/Sls.Jobs.Forgiveness`, [docs/02-data-model.md](docs/02-data-model.md), "Forgiveness methods, the query, batches and reversal").
+It posts the saved list of every forgiveness batch a person has submitted (Forgiveness Batches page): one forgiveness payment per loan, with the loan
+program's **forgiveness payment code**, in the standard order (late fees, interest, principal), as **non-cash**. Each loan is checked again first; a loan that no
+longer qualifies is skipped with the reason. A loan's payment and its place on the list are saved together, so rerunning never forgives a loan twice. It runs
+at 00:55, after the late fees are charged and before the bills and the ACH files, and does nothing (and logs nothing) when no batch is waiting.
+
+```powershell
+$env:DOTNET_ENVIRONMENT = "Development"
+dotnet run --project src/Jobs/Sls.Jobs.Forgiveness -- --dry-run              # work out what it would post, save nothing
+dotnet run --project src/Jobs/Sls.Jobs.Forgiveness                           # post what's waiting, effective today
+dotnet run --project src/Jobs/Sls.Jobs.Forgiveness -- --as-of 2026-11-30     # as if it were another day
+```
+
+Exit code 0 = nothing to do or all done, 1 = a batch with a problem (for example its program has no forgiveness payment code) or a loan that couldn't be posted, 2 = bad arguments.
+
 ### Letter run (repayment disclosures)
 
 Its own program (`src/Jobs/Sls.Jobs.Letters`, [docs/02-data-model.md](docs/02-data-model.md), "The disclosure run").
