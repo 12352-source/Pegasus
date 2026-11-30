@@ -768,6 +768,7 @@ The codes staff choose from when posting a payment.
 | `Description` | nvarchar(100) | ✔ | |
 | `ApplicationMethod` | varchar(10) | ✔ | `STANDARD` (late fees → interest → principal), `PRINCIPAL`, `INTEREST` or `LATEFEE` (all of the money to that one balance). Fixed once added |
 | `AdvancesDueDate` | bit | ✔ | Only payments with this set move `NextPaymentDueDate` (the due date rules below). Without it, the due date and `PartialPaymentAmount` stay as they were |
+| `IsForgiveness` ⚠ | bit | ✔ | ✅ (R-120, decided 2026-11-30, not built) Default 0. Marks a forgiveness code: non-cash, and what the year-end 1099 processing counts. See "Forgiveness methods, the query, batches and reversal" |
 | `IsActive` | bit | ✔ | Only active codes can be chosen. A code that's been used can't be deleted |
 
 - A **single-balance payment can't be more than that balance** on its effective date (interest is the accrued
@@ -2132,6 +2133,55 @@ Seeded from the reference's list, **as a starting point for staff to confirm** (
 ### Checks that go with it (from the reference's list)
 Test cases: checking and savings debits, zero and maximum amounts, several batches, addenda, padding, duplicate file IDs, a bad ABA or account number, **R01, R02, R03, R04, R07, R10 and R11**, notifications of change, a duplicate inbound file, a **partly processed** file, and retransmission. Production controls: reconciled control totals, an alert on unmatched returns, daily settlement balancing and the aged exception report.
 
+## Forgiveness methods, the query, batches and reversal ✅ (R-117 – R-125, decided 2026-11-30, Q-155; not built)
+
+Every column and table below is decided but **not built**.
+
+### Added columns
+| Table | Column | Type | Required | Notes |
+|-------|--------|------|----------|-------|
+| `PaymentApplicationCode` | `IsForgiveness` | bit | ✔ | Default 0. Marks a forgiveness code (R-120): its payments are non-cash and are what the year-end 1099 processing counts (R-125). Fixed once the code has been used. A forgiveness code applies the standard way (late fees → interest → principal) |
+| `LoanProgram` | `ForgivenessMethod` | varchar(8) | ✔ | `NONE` (default), `FIXED`, `PERCENT` or `SERVICE` (R-117) |
+| `LoanProgram` | `AcademicPeriodRequired` | bit | ✔ | Default 0. When 1 the two period dates below must be filled on the program's loans, and the Loan Load API requires them (R-122) |
+| `LoanProgram` | `RefundBasis` | char(1) | | `A` refund all payments made, `F` only the part forgiven (R-103c). Required when `ServiceObligationEnabled` |
+| `LoanProgram` | `RefundFees` | bit | ✔ | Default 0. Whether collection costs and fees paid are refunded too |
+| `LoanProgram` | `StopPausesTerm` | bit | ✔ | Default 1. Whether the term's end date moves out by the length of a stop (R-103f) |
+| `Loan` | `AcademicPeriodStart` | date | | The **month and year** the grant or scholarship starts, stored as the first day of the month, shown as, for example, *Sep 2025*. Optional unless the program requires it |
+| `Loan` | `AcademicPeriodEnd` | date | | The month and year it ends, stored as the first day of that month. Not before the start. The load API takes both as `yyyy-MM` (docs/04 gets the two optional fields when this is built) |
+
+### ForgivenessBatch (new, one per submitted list)
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `ForgivenessBatchId` | int identity PK | ✔ | |
+| `LoanProgramId` | int FK | ✔ | A batch is for **one program**, so one method |
+| `Method` | varchar(8) | ✔ | `FIXED` or `PERCENT`, copied from the program when saved |
+| `Percent` | decimal(9,6) | | For `PERCENT` (of the original principal amount, R-119) |
+| `AmountPerLoan` | decimal(19,2) | | For `FIXED`: the same amount for every loan |
+| `FilterText` | nvarchar(1000) | ✔ | What the query was filtered by, as text, so the log shows it |
+| `Status` | varchar(10) | ✔ | `SAVED`, `SUBMITTED`, `POSTING`, `POSTED`, `REVERSED` |
+| `LoanCount`, `TotalAmount` | int, decimal(19,2) | ✔ | From the preview |
+| `Reason` | nvarchar(200) | | Why the batch was made |
+| `SubmittedByUserId`, `SubmittedAtUtc` | int FK, datetime2 | | Set on submit. **No second approver** (R-123) |
+| `PostedAtUtc` | datetime2 | | When the nightly job finished |
+| `ReversedByUserId`, `ReversedAtUtc`, `ReversalReason` | | | Set when the whole batch is reversed (R-124) |
+
+### ForgivenessBatchLoan (new, the saved list)
+`ForgivenessBatchLoanId`, `ForgivenessBatchId`, `LoanId`, `PlannedAmount` decimal(19,2) (worked out when the list is saved), `Status` (`PENDING`, `POSTED`, `SKIPPED`, `REVERSED`), `SkipReason` nvarchar(200) (for example *Paid off since the list was saved*), `PaymentId` int FK (the forgiveness payment, once posted). The job posts **these rows**, never a new query. It posts the planned amount, or less if the loan now owes less (a row that can no longer be posted is skipped with a reason). It is safe to rerun: a row already `POSTED` is not posted again.
+
+### LoanIrsReport (new, what was reported for the year, R-125)
+`LoanIrsReportId`, `LoanId`, `TaxYear` (smallint), `Kind` (`ORIGINAL`, `CORRECTION`), `Amount` decimal(19,2) (the **total** for the year, not the difference; 0 voids the form), `ReportedDate`, `Reference`. Append-only. The year-end run compares the year's forgiveness-flagged payments (less those reversed) with the last row for the loan and year, and writes a correction when they differ. The exact IRS file is Q-128.
+
+### Posting, reversal and the job
+- A **manual** forgiveness is a payment posted with a forgiveness code (Payments page, same checks as any payment: a fixed amount is from $0.01 to the current balance, a percentage is of `OriginalPrincipalAmount`, never more than what is owed). Its reason is `FORGIVEN`; the timeline gets `FORGIVEN`.
+- **The nightly job** `Sls.Jobs.Forgiveness` posts every `SUBMITTED` batch (a row per loan, as one payment each), then marks the batch `POSTED`. It does nothing when no batch is waiting, like the other jobs.
+- **Reversal** is the payment reversal that already exists (R-73): the forgiveness payment stays, its effect is undone, and the reason is kept. Reversing a batch reverses each of its posted payments and marks the rows `REVERSED`.
+- **Permissions**: `Forgiveness Batch` fields in the catalog, and permissions of their own to **submit a batch** and to **reverse a forgiveness**. Both are logged.
+
+### Pages (R-121, R-123)
+- **Forgiveness Query** (Loans area): the filters and columns of R-121, **Export to CSV**, and **Save as a batch**.
+- **Forgiveness Batches**: the saved and submitted batches, the preview, **Submit**, each batch's loans and what happened to them, **Reverse**.
+- Each gets its Help guide, and passes the accessibility scan (R-99).
+
 ## Service-obligation forgiveness ⚠ (R-100 – R-108, proposed 2026-11-20, Q-153 – Q-160)
 
 **Not built.** Every column below is a proposal. It is the first use of the forgiveness payment (R-73) and of grace as a deferment (R-89).
@@ -2182,7 +2232,8 @@ One row per program and years of funding: `LoanProgramId`, `FundingYears` (tinyi
 ### Posting
 - **Forgiveness payment**: a payment code `FORGIVE` (application method principal only, **no cash**, does not move the due date), reason `SERVICE`, amount **= the award × months credited by this period ÷ months required** (proposed, Q-155a; rounded to the cent, the last period takes the remainder so the total is exact). Appears in the journal and in the **non-cash** side of the cash / non-cash report; the end-of-day check covers it (R-73).
 - **Conversion** is a **status change**, not a money movement when the loan was loaded at the award (Q-153a). If instead the loan is created at conversion, the load carries the awards and the service already credited.
-- **Refund** (R-103): a `REFUND` journal type (cash **out**) and a `LoanRefund` row (`LoanRefundId`, `LoanId`, `Amount` decimal(19,2), `DueDate`, `PaidDate`, `Reference`, `Reason`). Pegasus **works out and records what is owed back**; **paying it** (a check, ACH, or a file for the agency's accounts payable) is Q-156. Refunds are never deleted, only voided with a reason.
+- **Refund** (R-103): a `REFUND` journal type (cash **out**) and a `LoanRefund` row (`LoanRefundId`, `LoanId`, `Amount` decimal(19,2), `DueDate`, `PaidDate`, `Reference`, `Reason`). Pegasus **works out and records what is owed back**: all payments made, or only the part forgiven, by the program's `RefundBasis`; fees only when `RefundFees` is set (✅ Q-156c, 2026-11-30). **Paying it happens outside Pegasus**: staff click **Record refund paid** with a reference (a check number); no accounts-payable file and no ACH credit for now (✅ Q-156d). A refund is **not a reversal**. Refunds are never deleted, only voided with a reason.
+- **Stop** (R-103, ✅ Q-156): `LoanServiceObligation` also keeps `StoppedDate`, `TeachingStartDate` (typed from the verification form), `StoppedByUserId` and `StopNote`. While stopped: no bills, late fees, delinquency, calls or payment letters, and no interest (for a rate above 0%). If the service is not completed, the stop ends and payments restart, the months stopped **skipped** (the due date moves to after the stop). If the program's `StopPausesTerm` is on (default), the term's end date moves out by the length of the stop.
 
 ### Letters and the update (R-105, R-106)
 - An **EPP update** is a row in a new `EppStatusUpdate` (`LoanId`, `Status`, `ReportedDate`, `Source`, `ReportedBy`, `LetterGeneratedLetterId`), **append-only**. Saving one sets `EppStatus` and, in the same save, queues the program's matching letter for the nightly letter run (the repayment-disclosure mechanism, 6f), so a letter goes out **once per update** and a **correction** is a new update (Q-158d).

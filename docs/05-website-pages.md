@@ -83,6 +83,12 @@ The top bar shows the signed-in user.
 - **ACH Return Rules** (menu: Controls): what happens after each return code (retry, stop ACH, review, none), whether the returned payment fee is charged, and the retries. A code is fixed once added.
 - Each has a how-to guide (`ach-files`, `ach-exceptions`, `ach-return-rules`). Every page, tab and form state passes `tools/UiCheck a11y` (R-99); the scan has an `ach` step that adds sample files, returns and notices to its throwaway database.
 
+## Forgiveness ✅ (R-117 – R-125, decided 2026-11-30, nothing built)
+- **Forgiveness Query**: filters (loan type, interest rate, activity status, academic period, balance from and to), the columns of R-121, **Export to CSV** and **Save as a batch**.
+- **Forgiveness Batches**: saved and submitted batches, a preview before **Submit** (a permission of its own), each batch's loans and what became of them, and **Reverse**.
+- **Loan Programs**: the forgiveness method, whether the academic period is required, and the refund and stop settings. **Loans**: the academic period start and end. **Payment Codes**: the *Is forgiveness* tick.
+- Each has a how-to guide, and every page, tab and form state passes `tools/UiCheck a11y` before it counts as done (R-99).
+
 ## Service obligation (teaching fellowship) ⚠ (R-100 – R-108, proposed 2026-11-20, nothing built)
 - **Loan Programs**: a *Service obligation* section: the funding-years table (1→3, 2→4, 3→5), the critical-needs years, the grace months (12 and 6) and the three templates (Completed letter, Not completed letter, Employment Verification form).
 - **Loans › Service tab**: the years owed and credited, the employment periods (add, verify), the EPP updates, **Record EPP status**, **Convert to loan**, **Stop loan for service** and **Record refund paid**.
