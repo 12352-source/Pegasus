@@ -30,7 +30,8 @@ builder.Services.AddSlsApplication();
 using var host = builder.Build();
 
 var dryRun = args.Contains("--dry-run");
-var unknown = args.FirstOrDefault(a => a.StartsWith("--", StringComparison.Ordinal) && a != "--dry-run");
+// --environment <name> is passed by deploy/run-job.ps1 to every job; the host reads it itself, so it is not an error here.
+var unknown = args.FirstOrDefault(a => a.StartsWith("--", StringComparison.Ordinal) && a != "--dry-run" && !a.Equals("--environment", StringComparison.OrdinalIgnoreCase));
 if (unknown is not null)
 {
     Console.Error.WriteLine($"Unknown option {unknown}.");
