@@ -83,6 +83,7 @@ Dates are `YYYY-MM-DD`. Amounts are JSON numbers with at most 2 decimals; rates 
 | `lenderCode`, `loanTypeCode` | ✔ | Must exist, and the program must belong to that lender |
 | `loanOpenDate`, `interestStartDate` | ✔ | |
 | `originalPrincipalAmount`, `principalBalance` | ✔ | More than 0 |
+| `academicPeriodStart`, `academicPeriodEnd` | | ✅ (R-122, built 2026-11-30) Optional **month and year** the grant or scholarship starts and ends, as `yyyy-MM` (for example `2025-09`). **Required when the loan program says so** (its *Loans need an academic period* setting); where it isn't, you can leave both out. The end can't be before the start. Kept as the first day of each month |
 | `paymentTerm` | | ✅ (Q-88) Optional. Left out, or either field left out, the system makes it up (see [Payment terms](#payment-terms-q-88)) |
 | `repaymentTriggerDate` | | ✅ (R-77, Q-131 a; built 2026-11-18) Optional date. For a program that **loads deferred** only: the day repayment starts, which must be after `interestStartDate`. Left out, it is the load date plus the program's default deferment months; if the program has none, the loan is refused. Ignored (no warning) for other programs |
 | `paymentTerm.expectedPaymentAmount` | | At least the program's minimum payment |

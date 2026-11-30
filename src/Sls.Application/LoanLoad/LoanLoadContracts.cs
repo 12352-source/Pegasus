@@ -21,6 +21,12 @@ public sealed class LoanLoadItem
     public string? LoanTypeCode { get; set; }
     public DateOnly? LoanOpenDate { get; set; }
     public decimal? OriginalPrincipalAmount { get; set; }
+    /// <summary>
+    /// Optional (R-122): the month and year the grant or scholarship starts and ends, as <c>yyyy-MM</c> (for example <c>2025-09</c>).
+    /// Required only when the loan program says so.
+    /// </summary>
+    public string? AcademicPeriodStart { get; set; }
+    public string? AcademicPeriodEnd { get; set; }
     public decimal? PrincipalBalance { get; set; }
     public DateOnly? InterestStartDate { get; set; }
     // No rate fields: the loan program decides the rate (Q-58). No payment method or bank details:

@@ -223,6 +223,50 @@ public class LoanLoadTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task The_academic_period_is_optional_unless_the_program_requires_it_and_is_a_month_and_year()
+    {
+        var s = await SetUpAsync();
+
+        // Optional where the program doesn't require it: a loan without one loads, and one with one keeps it as the first of each month.
+        var without = NewLoan(s);
+        var withPeriod = NewLoan(s);
+        (withPeriod.AcademicPeriodStart, withPeriod.AcademicPeriodEnd) = ("2025-09", "2026-05");
+        var loaded = await LoadAsync(s, without, withPeriod);
+        Assert.All(loaded.Results, r => Assert.Equal(LoanLoadStatuses.Loaded, r.Status));
+        await fixture.AsUser(System, async (sp, db) =>
+        {
+            Assert.Null((await db.Loans.AsNoTracking().SingleAsync(l => l.SourceLoanId == without.SourceLoanId)).AcademicPeriodStart);
+            var loan = await db.Loans.AsNoTracking().SingleAsync(l => l.SourceLoanId == withPeriod.SourceLoanId);
+            Assert.Equal((new DateOnly(2025, 9, 1), new DateOnly(2026, 5, 1)), (loan.AcademicPeriodStart, loan.AcademicPeriodEnd));
+            return 0;
+        });
+
+        // A bad month, an end before the start.
+        var bad = NewLoan(s);
+        (bad.AcademicPeriodStart, bad.AcademicPeriodEnd) = ("September 2025", "2026-13");
+        var backwards = NewLoan(s);
+        (backwards.AcademicPeriodStart, backwards.AcademicPeriodEnd) = ("2026-05", "2025-09");
+        var rejected = await LoadAsync(s, bad, backwards);
+        Assert.All(rejected.Results, r => Assert.Equal(LoanLoadStatuses.Rejected, r.Status));
+        Assert.Contains(rejected.Results[0].Errors, e => e.Field == "loans[0].academicPeriodStart" && e.Message.Contains("yyyy-MM"));
+        Assert.Contains(rejected.Results[0].Errors, e => e.Field == "loans[0].academicPeriodEnd");
+        Assert.Contains(rejected.Results[1].Errors, e => e.Field == "loans[1].academicPeriodEnd" && e.Message.Contains("before"));
+
+        // Required by the program: missing is refused.
+        await fixture.AsUser(System, async (sp, db) =>
+        {
+            (await db.LoanPrograms.SingleAsync(p => p.LoanTypeCode == s.FixedCode)).AcademicPeriodRequired = true;
+            await db.SaveChangesAsync();
+            return 0;
+        });
+        var missing = await LoadAsync(s, NewLoan(s));
+        var result = Assert.Single(missing.Results);
+        Assert.Equal(LoanLoadStatuses.Rejected, result.Status);
+        Assert.Contains(result.Errors, e => e.Field == "loans[0].academicPeriodStart" && e.Message.Contains("required"));
+        Assert.Contains(result.Errors, e => e.Field == "loans[0].academicPeriodEnd" && e.Message.Contains("required"));
+    }
+
+    [Fact]
     public async Task A_first_due_date_on_the_29th_to_31st_moves_to_the_1st()
     {
         var s = await SetUpAsync();

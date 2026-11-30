@@ -23,6 +23,8 @@ recorded as keyed in by you.
    optionally **Source account number**.
 5. Pick the **Lender**, then the **Loan program** (only that lender's programs are listed).
 6. Fill in **Loan open date**, **Interest start date**, **Original principal ($)** and **Principal balance ($)**.
+   Pick the month and year of **Academic period starts** and **Academic period ends** for the grant or scholarship. They are marked
+   as needed only when the program asks for them.
 7. Optionally fill in **Monthly payment ($)** and **Number of payments**. Leave them blank to have them worked out.
 8. Under **Borrower**, fill in the name, **SSN** and the other details. Add one address and one phone.
 9. To add a cosigner, click **Add a cosigner**. To add references, click **Add a reference** (up to 3).

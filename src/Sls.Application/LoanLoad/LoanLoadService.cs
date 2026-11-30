@@ -254,6 +254,8 @@ public class LoanLoadService(
             LoanStatusDate = item.LoanOpenDate!.Value,
             LoanOpenDate = item.LoanOpenDate.Value,
             OriginalPrincipalAmount = item.OriginalPrincipalAmount!.Value,
+            AcademicPeriodStart = AcademicPeriods.TryParse(item.AcademicPeriodStart, out var periodStart) ? periodStart : null,
+            AcademicPeriodEnd = AcademicPeriods.TryParse(item.AcademicPeriodEnd, out var periodEnd) ? periodEnd : null,
             PrincipalBalance = item.PrincipalBalance!.Value,
             InterestStartDate = item.InterestStartDate!.Value,
             // Copied from the program and kept: a later program change affects new loans only (Q-58).

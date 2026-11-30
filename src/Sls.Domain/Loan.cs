@@ -20,6 +20,10 @@ public class Loan : AuditableEntity
     public string LoanStatus { get; set; } = LoanStatuses.Active;
     public DateOnly LoanStatusDate { get; set; }
     public decimal OriginalPrincipalAmount { get; set; }
+    /// <summary>The month the grant or scholarship starts (R-122), kept as the first day of that month. Required only where the program says so.</summary>
+    public DateOnly? AcademicPeriodStart { get; set; }
+    /// <summary>The month the grant or scholarship ends, kept as the first day of that month. Not before the start.</summary>
+    public DateOnly? AcademicPeriodEnd { get; set; }
     public DateOnly LoanOpenDate { get; set; }
     public DateOnly? LoanClosedDate { get; set; }
 
@@ -137,6 +141,8 @@ public class PaymentApplicationCode : AuditableEntity
     public string Description { get; set; } = "";
     public string ApplicationMethod { get; set; } = ApplicationMethods.Standard;
     public bool AdvancesDueDate { get; set; } = true;
+    /// <summary>Marks a forgiveness code (R-120): its payments are non-cash and are what the year-end 1099 processing counts (R-125).</summary>
+    public bool IsForgiveness { get; set; }
     public bool IsActive { get; set; } = true;
 }
 

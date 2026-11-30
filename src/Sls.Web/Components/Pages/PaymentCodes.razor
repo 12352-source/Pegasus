@@ -32,6 +32,7 @@ else
                     <th scope="col">Description<HelpTip Entity="@nameof(PaymentApplicationCode)" Field="@nameof(PaymentApplicationCode.Description)" /></th>
                     <th scope="col">Applied to<HelpTip Entity="@nameof(PaymentApplicationCode)" Field="@nameof(PaymentApplicationCode.ApplicationMethod)" /></th>
                     <th scope="col">Moves due date<HelpTip Entity="@nameof(PaymentApplicationCode)" Field="@nameof(PaymentApplicationCode.AdvancesDueDate)" /></th>
+                    <th scope="col">Forgiveness<HelpTip Entity="@nameof(PaymentApplicationCode)" Field="@nameof(PaymentApplicationCode.IsForgiveness)" /></th>
                     <th scope="col">Active<HelpTip Entity="@nameof(PaymentApplicationCode)" Field="@nameof(PaymentApplicationCode.IsActive)" /></th>
                     <th scope="col"><span class="visually-hidden">Buttons</span></th>
                 </tr>
@@ -77,6 +78,12 @@ else
                             @if (a.Visible(nameof(PaymentApplicationCode.AdvancesDueDate)))
                             {
                                 <input type="checkbox" @bind="c.AdvancesDueDate" aria-label="Moves due date" disabled="@(!a.Editable(nameof(PaymentApplicationCode.AdvancesDueDate)))" />
+                            }
+                        </td>
+                        <td>
+                            @if (a.Visible(nameof(PaymentApplicationCode.IsForgiveness)))
+                            {
+                                <input type="checkbox" @bind="c.IsForgiveness" aria-label="Forgiveness" disabled="@(!a.Editable(nameof(PaymentApplicationCode.IsForgiveness)))" />
                             }
                         </td>
                         <td>

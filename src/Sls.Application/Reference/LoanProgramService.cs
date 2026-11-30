@@ -148,6 +148,11 @@ public class LoanProgramService(IDbContextFactory<SlsDbContext> dbFactory, IFiel
         }
         if (p.OnTimePaymentPercent is <= 0 or > 100) problems.Add("On-time payment percent must be more than 0 and at most 100.");
 
+        // Forgiveness (R-117) and the refund settings (R-103c): fixed lists, so a bad value can't be saved.
+        if (!ForgivenessMethods.All.Contains(p.ForgivenessMethod)) problems.Add("Choose how this program forgives loans.");
+        if (string.IsNullOrWhiteSpace(p.RefundBasis)) p.RefundBasis = null; // the page's "Not set"
+        if (p.RefundBasis is { } refundBasis && !RefundBases.All.Contains(refundBasis)) problems.Add("Choose what is refunded: all payments, or only the part forgiven.");
+
         // Deferment (R-76, R-81): a program loads into at most one type, and only one of the types it allows.
         if (p.DefaultDefermentMonths is < 0 or > 240) problems.Add("Default deferment length must be from 0 to 240 months.");
         if (p.LoadsIntoDefermentTypeCode is { } loadsInto && !await db.LoanProgramDefermentTypes.AnyAsync(a => a.LoanTypeCode == p.LoanTypeCode && a.DefermentTypeCode == loadsInto, ct))

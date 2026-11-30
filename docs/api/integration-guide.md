@@ -179,6 +179,7 @@ curl -X POST https://<pegasus-host>/api/v1/loan-loads \
 | `interestStartDate` | yes | The date interest starts. |
 | `originalPrincipalAmount` | yes | More than 0, at most 2 decimals. |
 | `principalBalance` | yes | More than 0, at most 2 decimals. The balance today. |
+| `academicPeriodStart`, `academicPeriodEnd` | no | The month and year the grant or scholarship starts and ends, as `yyyy-MM` (for example `2025-09`). Required only for a loan program that asks for it; the end can't be before the start. |
 | `paymentTerm` | no | See "Payment terms" below. Leave it out and Pegasus makes one up. |
 | `paymentTerm.expectedPaymentAmount` | no | At least the program's minimum payment. |
 | `paymentTerm.numberOfPayments` | no | From 1 up to the program's maximum term. |

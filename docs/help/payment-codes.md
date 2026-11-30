@@ -27,8 +27,11 @@ Payment codes are the choices staff pick from when posting a payment. Each code 
    - **Late fees only**
 6. Leave **Moves due date** ticked if a payment with this code should count toward the next due date. Untick
    it if it shouldn't (for example, an extra principal payment).
-7. Leave **Active** ticked so staff can choose it.
-8. Click **Add** on that row. You see *"Payment code ... saved."* Click **Cancel** to drop the row instead.
+7. Tick **Forgiveness** only for a code used to forgive a balance. A forgiveness code must be applied the standard
+   way, and what it posts is counted for year-end tax reporting. Once a payment has been posted with the code,
+   this can't be changed.
+8. Leave **Active** ticked so staff can choose it.
+9. Click **Add** on that row. You see *"Payment code ... saved."* Click **Cancel** to drop the row instead.
 
 ## How to change a code
 
@@ -61,6 +64,8 @@ code, so it can't be deleted. Untick Active to stop it being used."*
   payment can't be more than that balance on its effective date. Posting one that is, is refused.
 - **Moves due date** unticked means the payment doesn't change the loan's next due date or count toward a
   partial payment. It still lowers the balance it's applied to.
+- **Forgiveness** ticked marks the code as a forgiveness. It is not a payment of cash: it is how forgiven money is
+  recorded, so the year-end forgiveness report can find it.
 - **Backdating and reversals.** Each payment keeps what its code said when it was posted, so it's reapplied
   the same way if an earlier payment is backdated or reversed. If that would make a later single-balance
   payment too big for its balance, the backdate or reversal is refused, naming the payment that wouldn't fit.

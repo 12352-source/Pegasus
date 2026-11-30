@@ -20,6 +20,9 @@ on it, its payment terms, ACH, payments, notes and daily interest. Each loan has
    **Borrower name** (the start of the first or last name) and **Status**.
 3. Click **Search**, then click the loan number in the results.
 
+The **Details** tab shows the loan's **Academic period starts** and **Academic period ends** (the month and year its grant or
+scholarship covers), when the loan has them. They come from the loan load or Loan Entry.
+
 If only one loan matches, it opens straight away. The results show the borrower, program, status and, if you can
 see them, the principal and days late. While a loan is open beside the list, the program is left out so the
 list fits.

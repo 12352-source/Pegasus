@@ -123,6 +123,8 @@ else
                     <div class="form fields">
                         <label><span>Original principal ($)<Req /><HelpTip Entity="@nameof(Loan)" Field="@nameof(Loan.OriginalPrincipalAmount)" /></span><input type="number" step="0.01" min="0.01" @bind="_loan.OriginalPrincipalAmount" class="short" /></label>
                         <label><span>Principal balance ($)<Req /><HelpTip Entity="@nameof(Loan)" Field="@nameof(Loan.PrincipalBalance)" /></span><input type="number" step="0.01" min="0.01" @bind="_loan.PrincipalBalance" class="short" /></label>
+                        <label><span>Academic period starts@if (SelectedProgram?.AcademicPeriodRequired == true) { <Req /> }<HelpTip Entity="@nameof(Loan)" Field="@nameof(Loan.AcademicPeriodStart)" /></span><input type="month" value="@_loan.AcademicPeriodStart" @onchange="e => _loan.AcademicPeriodStart = e.Value?.ToString()" class="short" /></label>
+                        <label><span>Academic period ends@if (SelectedProgram?.AcademicPeriodRequired == true) { <Req /> }<HelpTip Entity="@nameof(Loan)" Field="@nameof(Loan.AcademicPeriodEnd)" /></span><input type="month" value="@_loan.AcademicPeriodEnd" @onchange="e => _loan.AcademicPeriodEnd = e.Value?.ToString()" class="short" /></label>
                         <label><span>Monthly payment ($)<HelpTip Entity="@nameof(PaymentTerm)" Field="@nameof(PaymentTerm.ExpectedPaymentAmount)" /></span><input type="number" step="0.01" min="0.01" @bind="_loan.PaymentTerm!.ExpectedPaymentAmount" class="short" />
                             @if (SelectedProgram is { } program)
                             {

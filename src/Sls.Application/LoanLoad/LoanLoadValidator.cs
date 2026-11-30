@@ -56,6 +56,11 @@ internal sealed class LoanLoadValidator(ReferenceData reference, DateOnly today)
         Money(loan.OriginalPrincipalAmount, $"{p}.originalPrincipalAmount", mustBePositive: true);
         Money(loan.PrincipalBalance, $"{p}.principalBalance", mustBePositive: true);
 
+        // The academic period (R-122): a month and a year, "yyyy-MM". Required only where the program says so.
+        var periodStart = Month(loan.AcademicPeriodStart, $"{p}.academicPeriodStart", program?.AcademicPeriodRequired == true);
+        var periodEnd = Month(loan.AcademicPeriodEnd, $"{p}.academicPeriodEnd", program?.AcademicPeriodRequired == true);
+        if (periodStart is { } from && periodEnd is { } to && to < from) Add($"{p}.academicPeriodEnd", "can't be before the academic period start");
+
         // The program supplies the rate (Q-58); these are set-up problems on our side, reported on the program.
         if (program is not null && loan.InterestStartDate is { } interestStart)
         {
@@ -191,6 +196,22 @@ internal sealed class LoanLoadValidator(ReferenceData reference, DateOnly today)
         else if (!allowed.Contains(code)) Add(field, "must be one of " + string.Join(", ", allowed));
         else return code;
         return null;
+    }
+
+    /// <summary>A month and year sent as <c>yyyy-MM</c>, returned as the first day of that month (R-122).</summary>
+    private DateOnly? Month(string? value, string field, bool required)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            if (required) Add(field, "is required: this program needs the academic period");
+            return null;
+        }
+        if (!AcademicPeriods.TryParse(value, out var month))
+        {
+            Add(field, "must be a month and year as yyyy-MM, for example 2025-09");
+            return null;
+        }
+        return month;
     }
 
     private void Required<T>(T? value, string field) where T : struct

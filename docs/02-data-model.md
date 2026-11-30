@@ -768,7 +768,7 @@ The codes staff choose from when posting a payment.
 | `Description` | nvarchar(100) | ✔ | |
 | `ApplicationMethod` | varchar(10) | ✔ | `STANDARD` (late fees → interest → principal), `PRINCIPAL`, `INTEREST` or `LATEFEE` (all of the money to that one balance). Fixed once added |
 | `AdvancesDueDate` | bit | ✔ | Only payments with this set move `NextPaymentDueDate` (the due date rules below). Without it, the due date and `PartialPaymentAmount` stay as they were |
-| `IsForgiveness` ⚠ | bit | ✔ | ✅ (R-120, decided 2026-11-30, not built) Default 0. Marks a forgiveness code: non-cash, and what the year-end 1099 processing counts. See "Forgiveness methods, the query, batches and reversal" |
+| `IsForgiveness` | bit | ✔ | ✅ (R-120, built 2026-11-30) Default 0. Marks a forgiveness code: non-cash, and what the year-end 1099 processing counts. See "Forgiveness methods, the query, batches and reversal" |
 | `IsActive` | bit | ✔ | Only active codes can be chosen. A code that's been used can't be deleted |
 
 - A **single-balance payment can't be more than that balance** on its effective date (interest is the accrued
@@ -2135,7 +2135,7 @@ Test cases: checking and savings debits, zero and maximum amounts, several batch
 
 ## Forgiveness methods, the query, batches and reversal ✅ (R-117 – R-125, decided 2026-11-30, Q-155; not built)
 
-Every column and table below is decided but **not built**.
+The **added columns** in the first table below are **built** (2026-11-30, migration ForgivenessFoundations; the payment code flag, the program settings and the loan's academic period, with the load API and the pages). The tables, the nightly job, the query and batch pages and the reversal are decided but **not built**.
 
 ### Added columns
 | Table | Column | Type | Required | Notes |

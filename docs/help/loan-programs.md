@@ -52,6 +52,21 @@ only.** For a variable-rate program, each loan copies the **rate schedule**: cho
 new loans only, but rate changes made on the **Variable Rates** page reach every loan on that schedule. The
 **History** tab shows who changed what, and when.
 
+## How to set forgiveness and the academic period
+
+On the **Details** tab, under **Forgiveness and academic period**:
+
+1. **How loans are forgiven**: a program forgives its loans one way: **no forgiveness**, **a fixed dollar amount**, **a percentage of the
+   original amount**, or **teaching service**. A fixed amount can be from $0.01 up to the loan's current balance; a percentage is of
+   the original principal amount, never of the current balance.
+2. Tick **Loans need an academic period** if every loan of the program must have the month and year its grant or scholarship starts and
+   ends. When it is off, the period is optional and the loan load doesn't require it.
+3. **What a stop refunds**, **Refund collection costs and fees too** and **A stop pauses the term** are for a program with a teaching
+   service duty. They aren't used yet.
+4. Click **Save**.
+
+Forgiving a loan is done with a payment code that has **Forgiveness** ticked (see **Payment Codes**).
+
 ## How to set the late fee
 
 1. Choose the **Late fee type**:

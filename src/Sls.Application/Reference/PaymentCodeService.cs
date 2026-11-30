@@ -38,6 +38,12 @@ public class PaymentCodeService(IDbContextFactory<SlsDbContext> dbFactory, IFiel
             problems.Add($"Payment code {code.ApplicationCode} is already used.");
         if (code.Description.Length == 0) problems.Add("Enter a description.");
         if (!ApplicationMethods.All.Contains(code.ApplicationMethod)) problems.Add("Choose how the payment is applied.");
+        // A forgiveness code (R-120) applies the standard way: late fees, then interest, then principal. Once payments use it,
+        // whether it is a forgiveness can't change, or last year's forgiveness total (and the 1099) would change with it.
+        if (code.IsForgiveness && code.ApplicationMethod != ApplicationMethods.Standard)
+            problems.Add("A forgiveness code is applied the standard way (late fees, then interest, then principal).");
+        if (!isNew && entry.Property(c => c.IsForgiveness).IsModified && await db.Payments.AnyAsync(p => p.ApplicationCode == code.ApplicationCode, ct))
+            problems.Add("Payments have been posted with this code, so whether it is a forgiveness code can't be changed. Add a new code instead.");
         EntityEditing.CheckColumnSizes(entry, problems);
         EntityEditing.ThrowIfAny(problems);
 

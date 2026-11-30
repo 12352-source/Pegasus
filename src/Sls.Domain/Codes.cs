@@ -15,6 +15,27 @@ public static class LateFeeTypes
     public static readonly string[] All = [Fixed, Percent, None];
 }
 
+/// <summary>How a loan program forgives (R-117, docs/01): one method for the whole program.</summary>
+public static class ForgivenessMethods
+{
+    public const string None = "NONE", Fixed = "FIXED", Percent = "PERCENT", Service = "SERVICE";
+    public static readonly string[] All = [None, Fixed, Percent, Service];
+    public static string Describe(string method) => method switch
+    {
+        Fixed => "A fixed dollar amount",
+        Percent => "A percentage of the original amount",
+        Service => "Teaching service",
+        _ => "No forgiveness",
+    };
+}
+
+/// <summary>What a stop-and-refund refunds when the service is completed (R-103c): all payments made, or only the part forgiven.</summary>
+public static class RefundBases
+{
+    public const string AllPayments = "A", ForgivenPart = "F";
+    public static readonly string[] All = [AllPayments, ForgivenPart];
+}
+
 public static class LoanStatuses
 {
     public const string Active = "ACTIVE", PaidOff = "PAIDOFF", Closed = "CLOSED", Deferred = "DEFERRED";

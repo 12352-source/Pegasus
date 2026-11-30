@@ -2255,6 +2255,12 @@ namespace Sls.Infrastructure.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("LoanId"));
 
+                    b.Property<DateOnly?>("AcademicPeriodEnd")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("AcademicPeriodStart")
+                        .HasColumnType("date");
+
                     b.Property<byte[]>("AchAccountNumber")
                         .HasMaxLength(256)
                         .HasColumnType("varbinary(256)");
@@ -2490,6 +2496,8 @@ namespace Sls.Infrastructure.Migrations
 
                     b.ToTable("Loans", t =>
                         {
+                            t.HasCheckConstraint("CK_Loan_AcademicPeriod", "[AcademicPeriodEnd] IS NULL OR [AcademicPeriodStart] IS NULL OR [AcademicPeriodEnd] >= [AcademicPeriodStart]");
+
                             t.HasCheckConstraint("CK_Loan_AchAccountType", "[AchAccountType] IN ('C', 'S')");
 
                             t.HasCheckConstraint("CK_Loan_AchDetails", "[PaymentMethod] <> 'A' OR ([AchRoutingNumber] IS NOT NULL AND [AchAccountNumber] IS NOT NULL)");
@@ -3722,6 +3730,9 @@ namespace Sls.Infrastructure.Migrations
                         .HasColumnType("varchar(10)")
                         .IsFixedLength(false);
 
+                    b.Property<bool>("AcademicPeriodRequired")
+                        .HasColumnType("bit");
+
                     b.Property<byte>("AchDebitDaysBeforeDue")
                         .HasColumnType("tinyint");
 
@@ -3759,6 +3770,15 @@ namespace Sls.Infrastructure.Migrations
                     b.Property<decimal?>("FixedInterestRate")
                         .HasPrecision(9, 6)
                         .HasColumnType("decimal(9,6)");
+
+                    b.Property<string>("ForgivenessMethod")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(8)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(8)")
+                        .HasDefaultValue("NONE")
+                        .IsFixedLength(false);
 
                     b.Property<decimal?>("LateFeeLifetimeMaximum")
                         .HasPrecision(19, 2)
@@ -3831,6 +3851,15 @@ namespace Sls.Infrastructure.Migrations
                         .HasColumnType("char(1)")
                         .IsFixedLength();
 
+                    b.Property<string>("RefundBasis")
+                        .HasMaxLength(1)
+                        .IsUnicode(false)
+                        .HasColumnType("char(1)")
+                        .IsFixedLength();
+
+                    b.Property<bool>("RefundFees")
+                        .HasColumnType("bit");
+
                     b.Property<string>("RepaymentNoticeEmailTemplateCode")
                         .HasMaxLength(20)
                         .IsUnicode(false)
@@ -3867,6 +3896,11 @@ namespace Sls.Infrastructure.Migrations
                     b.Property<decimal?>("SkipTraceFeeMaximum")
                         .HasPrecision(19, 2)
                         .HasColumnType("decimal(19,2)");
+
+                    b.Property<bool>("StopPausesTerm")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
 
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("datetime2");
@@ -3908,6 +3942,8 @@ namespace Sls.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_LoanProgram_FixedInterestRate", "[FixedInterestRate] IS NULL OR [FixedInterestRate] >= 0");
 
+                            t.HasCheckConstraint("CK_LoanProgram_ForgivenessMethod", "[ForgivenessMethod] IN ('NONE', 'FIXED', 'PERCENT', 'SERVICE')");
+
                             t.HasCheckConstraint("CK_LoanProgram_LateFeeLifetimeRange", "[LateFeeLifetimeMaximum] IS NULL OR [LateFeeMaximum] IS NULL OR [LateFeeLifetimeMaximum] >= [LateFeeMaximum]");
 
                             t.HasCheckConstraint("CK_LoanProgram_LateFeeRange", "[LateFeeMinimum] IS NULL OR [LateFeeMaximum] IS NULL OR [LateFeeMaximum] >= [LateFeeMinimum]");
@@ -3925,6 +3961,8 @@ namespace Sls.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_LoanProgram_RateSource", "[FixedInterestRate] IS NULL OR [VariableRateScheduleId] IS NULL");
 
                             t.HasCheckConstraint("CK_LoanProgram_RateType", "[RateType] IN ('F', 'V')");
+
+                            t.HasCheckConstraint("CK_LoanProgram_RefundBasis", "[RefundBasis] IS NULL OR [RefundBasis] IN ('A', 'F')");
 
                             t.HasCheckConstraint("CK_LoanProgram_ReturnedPaymentFeeRange", "[ReturnedPaymentFeeAmount] >= 0 AND ([ReturnedPaymentFeeMaximum] IS NULL OR [ReturnedPaymentFeeMaximum] >= [ReturnedPaymentFeeAmount])");
 
@@ -4450,6 +4488,11 @@ namespace Sls.Infrastructure.Migrations
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
+
+                    b.Property<bool>("IsForgiveness")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()

@@ -121,6 +121,8 @@ else
                             <FieldBox Field="@nameof(Loan.SourceAccountNumber)" Label="Source account number"><input value="@loan.SourceAccountNumber" readonly /></FieldBox>
                             <FieldBox Field="@nameof(Loan.LenderId)" Label="Lender"><input value="@($"{d.LenderCode} — {d.LenderName}")" readonly class="long" /></FieldBox>
                             <FieldBox Field="@nameof(Loan.LoanTypeCode)" Label="Program"><input value="@($"{loan.LoanTypeCode} — {d.ProgramName}")" readonly class="long" /></FieldBox>
+                            <FieldBox Field="@nameof(Loan.AcademicPeriodStart)" Label="Academic period starts"><input value="@AcademicPeriods.Show(loan.AcademicPeriodStart)" readonly class="short" /></FieldBox>
+                            <FieldBox Field="@nameof(Loan.AcademicPeriodEnd)" Label="Academic period ends"><input value="@AcademicPeriods.Show(loan.AcademicPeriodEnd)" readonly class="short" /></FieldBox>
                         </div>
                         <h3>Status</h3>
                         <div class="form fields">

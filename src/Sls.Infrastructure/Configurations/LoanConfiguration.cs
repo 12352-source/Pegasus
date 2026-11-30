@@ -30,6 +30,9 @@ public class LoanConfiguration : IEntityTypeConfiguration<Loan>
         b.HasIndex(l => new { l.LoanStatus, l.NextPaymentDueDate }); // nightly delinquency job
 
         b.Property(l => l.OriginalPrincipalAmount).Money();
+        b.Property(l => l.AcademicPeriodStart).HasColumnType("date");
+        b.Property(l => l.AcademicPeriodEnd).HasColumnType("date");
+        b.Check("AcademicPeriod", "[AcademicPeriodEnd] IS NULL OR [AcademicPeriodStart] IS NULL OR [AcademicPeriodEnd] >= [AcademicPeriodStart]");
         b.Property(l => l.PrincipalBalance).Money();
         b.Property(l => l.RateType).Code(1, fixedLength: true);
         b.CheckIn(nameof(Loan.RateType), RateTypes.All);
@@ -156,6 +159,7 @@ public class PaymentApplicationCodeConfiguration : IEntityTypeConfiguration<Paym
         b.Property(c => c.Description).HasMaxLength(100);
         b.Property(c => c.ApplicationMethod).Code(10);
         b.CheckIn(nameof(PaymentApplicationCode.ApplicationMethod), ApplicationMethods.All);
+        b.Property(c => c.IsForgiveness).HasDefaultValue(false);
     }
 }
 

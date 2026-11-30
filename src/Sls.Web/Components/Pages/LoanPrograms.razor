@@ -285,6 +285,35 @@ else
                             </FieldBox>
                         </div>
 
+                        <h3>Forgiveness and academic period</h3>
+                        <p class="hint">A program forgives its loans one way. Forgiveness is posted with a payment code marked <strong>Forgiveness</strong> (see Payment Codes).</p>
+                        <div class="form fields">
+                            <FieldBox Field="@nameof(LoanProgram.ForgivenessMethod)" Label="How loans are forgiven" Hint="A fixed amount is from $0.01 up to the current balance. A percentage is of the original amount">
+                                <select @bind="_program.ForgivenessMethod" disabled="@context">
+                                    @foreach (var m in ForgivenessMethods.All)
+                                    {
+                                        <option value="@m">@ForgivenessMethods.Describe(m)</option>
+                                    }
+                                </select>
+                            </FieldBox>
+                            <FieldBox Field="@nameof(LoanProgram.AcademicPeriodRequired)" Label="Loans need an academic period" Check="true" Hint="The month and year the grant or scholarship starts and ends. When off, it is optional and the loan load doesn't require it">
+                                <input type="checkbox" @bind="_program.AcademicPeriodRequired" disabled="@context" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(LoanProgram.RefundBasis)" Label="What a stop refunds" Hint="For a program with a service duty: when the service is completed, refund all payments made or only the part forgiven. Not used yet">
+                                <select @bind="_program.RefundBasis" disabled="@context">
+                                    <option value="">Not set</option>
+                                    <option value="@RefundBases.AllPayments">All payments made</option>
+                                    <option value="@RefundBases.ForgivenPart">Only the part forgiven</option>
+                                </select>
+                            </FieldBox>
+                            <FieldBox Field="@nameof(LoanProgram.RefundFees)" Label="Refund collection costs and fees too" Check="true" Hint="Off means only payments are refunded">
+                                <input type="checkbox" @bind="_program.RefundFees" disabled="@context" />
+                            </FieldBox>
+                            <FieldBox Field="@nameof(LoanProgram.StopPausesTerm)" Label="A stop pauses the term" Check="true" Hint="On means the term's end date moves out by the length of the stop">
+                                <input type="checkbox" @bind="_program.StopPausesTerm" disabled="@context" />
+                            </FieldBox>
+                        </div>
+
                         <h3>Returned payment and skip tracing fees</h3>
                         <p class="hint">Both are off until Compliance confirms they may be charged. Each is a fixed amount, cut to the maximum when there is one. They are separate from the late fee and don't count toward its lifetime maximum.</p>
                         <div class="form fields">

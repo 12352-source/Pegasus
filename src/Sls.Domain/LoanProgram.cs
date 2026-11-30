@@ -70,6 +70,17 @@ public class LoanProgram : AuditableEntity
     /// <summary>For a loan that loads deferred without a repayment date: how many months after loading repayment starts (Q-131 a).</summary>
     public int? DefaultDefermentMonths { get; set; }
 
+    /// <summary>How this program's loans are forgiven (R-117): none, a fixed amount, a percentage of the original amount, or teaching service. One method per program.</summary>
+    public string ForgivenessMethod { get; set; } = ForgivenessMethods.None;
+    /// <summary>Whether the program's loans must have an academic period start and end (R-122). Where off, the period is optional and the load API doesn't require it.</summary>
+    public bool AcademicPeriodRequired { get; set; }
+    /// <summary>What is refunded when a stopped loan's service is completed (R-103c): A all payments, F only the part forgiven. Needed once a program has a service duty.</summary>
+    public string? RefundBasis { get; set; }
+    /// <summary>Whether collection costs and fees the borrower paid are refunded too (R-103c). Default no.</summary>
+    public bool RefundFees { get; set; }
+    /// <summary>Whether the term's end date moves out by the length of a stop (R-103f). Default yes.</summary>
+    public bool StopPausesTerm { get; set; } = true;
+
     public bool ReportToCreditBureaus { get; set; }
     public string? Metro2PortfolioType { get; set; }
     public string? Metro2AccountType { get; set; }

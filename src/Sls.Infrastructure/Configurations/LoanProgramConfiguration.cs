@@ -60,6 +60,11 @@ public class LoanProgramConfiguration : IEntityTypeConfiguration<LoanProgram>
         b.Property(p => p.LoadsIntoDefermentTypeCode).Code(10);
         b.HasOne<DefermentType>().WithMany().HasForeignKey(p => p.LoadsIntoDefermentTypeCode);
         b.Check("DefaultDefermentMonths", "[DefaultDefermentMonths] IS NULL OR [DefaultDefermentMonths] BETWEEN 0 AND 240");
+        b.Property(p => p.ForgivenessMethod).Code(8).HasDefaultValue(ForgivenessMethods.None);
+        b.CheckIn(nameof(LoanProgram.ForgivenessMethod), ForgivenessMethods.All);
+        b.Property(p => p.RefundBasis).Code(1, fixedLength: true);
+        b.CheckIn(nameof(LoanProgram.RefundBasis), RefundBases.All, nullable: true);
+        b.Property(p => p.StopPausesTerm).HasDefaultValue(true).HasSentinel(true);
 
         b.Property(p => p.Metro2PortfolioType).Code(1, fixedLength: true);
         b.Property(p => p.Metro2AccountType).Code(2, fixedLength: true);
