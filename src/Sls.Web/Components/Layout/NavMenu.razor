@@ -39,6 +39,7 @@
             ("Loans", Page("Loans"), "loans"),
             ("Payment Terms", Page("Payment Terms"), "payment-terms"),
             ("Payments", Page("Payments"), "payments"),
+            ("Forgiveness Query", ForgivenessQueryService.CanView, "forgiveness-query"),
             (FieldCatalog.LoanEntryPage, Page(FieldCatalog.LoanEntryPage), "loan-entry"),
             (FieldCatalog.ScraChecksPage, Page(FieldCatalog.ScraChecksPage), "scra-checks"),
         ]),
@@ -144,6 +145,7 @@
         ["ach-files"] = new(2026, 11, 20),
         ["ach-exceptions"] = new(2026, 11, 20),
         ["ach-return-rules"] = new(2026, 11, 20),
+        ["forgiveness-query"] = new(2026, 11, 30),
     };
 
     private const int NewForDays = 30;

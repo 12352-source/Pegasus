@@ -38,6 +38,7 @@ public sealed class HelpLibrary(IFileProvider files)
         new("ach-exceptions", "ACH Exceptions", "Borrowers and loans"),
         new("scra-checks", "SCRA Checks", "Borrowers and loans"),
         new("loan-entry", "Loan Entry", "Borrowers and loans"),
+        new("forgiveness-query", "Forgiveness Query", "Borrowers and loans"),
         new("lenders", "Lenders", "Setup"),
         new("loan-programs", "Loan Programs", "Setup"),
         new("variable-rates", "Variable Rates", "Setup"),

@@ -1,0 +1,178 @@
+@page "/forgiveness-query"
+@using Sls.Application.Editing
+@using Sls.Application.Reporting
+@using Sls.Application.Servicing
+@using Sls.Domain
+@inject ForgivenessQueryService Query
+@inject BusinessClock Business
+@inject IJSRuntime JS
+
+<PageTitle>Forgiveness query · Pegasus</PageTitle>
+
+<div class="page-head"><h1>Forgiveness query</h1><PageHelp Guide="forgiveness-query" /></div>
+
+@if (!_loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!_canView)
+{
+    <p class="notice">You don't have access to the forgiveness query. Ask an administrator if you need it.</p>
+}
+else
+{
+    <p class="hint">
+        Find the loans to look at when deciding whom to forgive. Fill in only what you want to narrow by, then click <strong>Show loans</strong>.
+        Nothing is changed on this page. <strong>Current balance</strong> is the principal, the unpaid interest and the fees owed, as the nightly interest job last worked them out.
+    </p>
+    <Feedback Error="@_error" />
+    <section class="panel">
+        <form class="toolbar" @onsubmit="ShowAsync" @onsubmit:preventDefault>
+            <label>Loan type
+                <select @bind="_loanType">
+                    <option value="">All loan types</option>
+                    @foreach (var type in _types)
+                    {
+                        <option value="@type.LoanTypeCode">@type.LoanTypeCode — @type.LoanProgramName</option>
+                    }
+                </select>
+            </label>
+            <label>Status
+                <select @bind="_status">
+                    <option value="">Any status</option>
+                    @foreach (var s in LoanStatuses.All)
+                    {
+                        <option value="@s">@s</option>
+                    }
+                </select>
+            </label>
+            <label>Interest rate from (%) <input type="number" step="0.001" min="0" @bind="_rateFrom" style="width:6.5rem" /></label>
+            <label>Interest rate to (%) <input type="number" step="0.001" min="0" @bind="_rateTo" style="width:6.5rem" /></label>
+            <label>Current balance from ($) <input type="number" step="0.01" min="0" @bind="_balanceFrom" style="width:8rem" /></label>
+            <label>Current balance to ($) <input type="number" step="0.01" min="0" @bind="_balanceTo" style="width:8rem" /></label>
+            <label>Academic period from <input type="month" value="@_periodFrom" @onchange="e => _periodFrom = e.Value?.ToString()" /></label>
+            <label>Academic period to <input type="month" value="@_periodTo" @onchange="e => _periodTo = e.Value?.ToString()" /></label>
+            <button type="submit" class="primary">Show loans</button>
+            <button type="button" @onclick="ClearAsync">Clear</button>
+        </form>
+        <p class="hint">
+            The academic period filter finds loans whose period starts in or after the first month and ends in or before the last. To find one month, pick it in both boxes.
+            Loans with no academic period are left out when either box is filled in.
+        </p>
+    </section>
+
+    @if (_result is { } r)
+    {
+        <section class="panel wide">
+            <h2>Loans <span class="hint">· @r.Rows.Count loan@(r.Rows.Count == 1 ? "" : "s"), current balance @r.TotalCurrentBalance.ToString("C")</span></h2>
+            <div class="toolbar">
+                <button type="button" @onclick="CsvAsync" disabled="@(r.Rows.Count == 0)">Download CSV</button>
+            </div>
+            @if (r.Rows.Count == 0)
+            {
+                <p class="notice">No loans match.</p>
+            }
+            else
+            {
+                @if (r.Rows.Count > MaxOnScreen)
+                {
+                    <p class="notice">Showing the first @MaxOnScreen of @r.Rows.Count. The CSV has all of them.</p>
+                }
+                <div class="table-scroll">
+                    <table class="grid">
+                        <thead>
+                            <tr>
+                                <th scope="col">Loan</th>
+                                <th scope="col">Borrower</th>
+                                <th scope="col">Loan type</th>
+                                <th scope="col">Status</th>
+                                <th scope="col" class="num">Interest rate</th>
+                                <th scope="col">Academic period</th>
+                                <th scope="col" class="num">Original amount</th>
+                                <th scope="col" class="num">Current balance</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var l in r.Rows.Take(MaxOnScreen))
+                            {
+                                <tr>
+                                    <td><a href="loans/@l.LoanId">@l.LoanNumber</a> <span class="hint">@l.LenderCode</span></td>
+                                    <td>@l.BorrowerName @(l.BorrowerAccountNumber is null ? "" : $"({l.BorrowerAccountNumber})")</td>
+                                    <td>@l.LoanTypeCode</td>
+                                    <td>@l.LoanStatus</td>
+                                    <td class="num">@l.InterestRate.ToString("0.###")%</td>
+                                    <td class="nowrap">@AcademicPeriods.Show(l.PeriodStart, l.PeriodEnd)</td>
+                                    <td class="num">@l.OriginalPrincipalAmount.ToString("C")</td>
+                                    <td class="num">@l.CurrentBalance.ToString("C")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    }
+}
+
+@code {
+    private const int MaxOnScreen = 200;
+
+    private bool _loaded, _canView;
+    private string? _error;
+    private List<LoanTypeChoice> _types = [];
+    private string _loanType = "", _status = "";
+    private decimal? _rateFrom, _rateTo, _balanceFrom, _balanceTo;
+    private string? _periodFrom, _periodTo;
+    private ForgivenessQueryResult? _result;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canView = await Query.CanViewAsync();
+        if (_canView) _types = await Query.LoanTypesAsync();
+        _loaded = true;
+    }
+
+    private async Task ShowAsync()
+    {
+        _error = null;
+        _result = null;
+        DateOnly? from = null, to = null;
+        if (!string.IsNullOrWhiteSpace(_periodFrom))
+        {
+            if (!AcademicPeriods.TryParse(_periodFrom, out var f)) { _error = "Pick the academic period's first month as a month and year."; return; }
+            from = f;
+        }
+        if (!string.IsNullOrWhiteSpace(_periodTo))
+        {
+            if (!AcademicPeriods.TryParse(_periodTo, out var t)) { _error = "Pick the academic period's last month as a month and year."; return; }
+            to = t;
+        }
+        var filter = new ForgivenessQueryFilter(_loanType == "" ? null : _loanType, _status == "" ? null : _status, _rateFrom, _rateTo, _balanceFrom, _balanceTo, from, to);
+        try
+        {
+            _result = await Query.GetAsync(filter);
+        }
+        catch (ValidationException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private void Clear()
+    {
+        (_loanType, _status, _rateFrom, _rateTo, _balanceFrom, _balanceTo, _periodFrom, _periodTo) = ("", "", null, null, null, null, null, null);
+        (_result, _error) = (null, null);
+    }
+
+    private Task ClearAsync()
+    {
+        Clear();
+        return Task.CompletedTask;
+    }
+
+    private async Task CsvAsync()
+    {
+        using var stream = new DotNetStreamReference(new MemoryStream(ForgivenessQueryService.Csv(_result!)));
+        await JS.InvokeVoidAsync("slsDownload", $"forgiveness-query-{Business.Today:yyyy-MM-dd}.csv", "text/csv", stream);
+    }
+}

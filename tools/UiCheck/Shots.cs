@@ -66,6 +66,12 @@ static class Shots
             ("ach-files", () => Open("ach-files")),
             ("ach-exceptions", () => Open("ach-exceptions")),
             ("ach-return-rules", () => Open("ach-return-rules")),
+            ("forgiveness-query", async () =>
+            {
+                await Open("forgiveness-query");
+                await page.GetByRole(AriaRole.Button, new() { Name = "Show loans" }).ClickAsync();
+                await page.WaitForTimeoutAsync(1500);
+            }),
             ("bill-messages", async () => { await Open("bill-messages"); await ClickFirstRow(); }),
             ("bill-templates", () => Open("bill-templates")),
             ("repayment-disclosures", () => Open($"repayment-disclosures?loan={loanNumber}")),

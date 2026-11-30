@@ -24,6 +24,7 @@ public static class DependencyInjection
         services.AddScoped<DefermentRunner>();
         services.AddScoped<DefermentService>();
         services.AddScoped<Reporting.DeferredLoansReportService>();
+        services.AddScoped<Reporting.ForgivenessQueryService>();
         services.AddScoped<LoanProgramService>();
         services.AddSingleton<FieldHelpCache>();
         services.AddScoped<FieldHelpService>();

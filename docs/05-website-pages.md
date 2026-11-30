@@ -84,7 +84,7 @@ The top bar shows the signed-in user.
 - Each has a how-to guide (`ach-files`, `ach-exceptions`, `ach-return-rules`). Every page, tab and form state passes `tools/UiCheck a11y` (R-99); the scan has an `ach` step that adds sample files, returns and notices to its throwaway database.
 
 ## Forgiveness ✅ (R-117 – R-125, decided 2026-11-30, nothing built)
-- **Forgiveness Query**: filters (loan type, interest rate, activity status, academic period, balance from and to), the columns of R-121, **Export to CSV** and **Save as a batch**.
+- **Forgiveness Query** (✅ built 2026-11-30, Servicing menu, guide `forgiveness-query`; *Save as a batch* is not built yet): filters (loan type, interest rate, activity status, academic period, balance from and to), the columns of R-121, **Export to CSV** and **Save as a batch**.
 - **Forgiveness Batches**: saved and submitted batches, a preview before **Submit** (a permission of its own), each batch's loans and what became of them, and **Reverse**.
 - **Loan Programs**: the forgiveness method, whether the academic period is required, and the refund and stop settings. **Loans**: the academic period start and end. **Payment Codes**: the *Is forgiveness* tick.
 - Each has a how-to guide, and every page, tab and form state passes `tools/UiCheck a11y` before it counts as done (R-99).

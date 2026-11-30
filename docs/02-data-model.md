@@ -2178,7 +2178,7 @@ The **added columns** in the first table below are **built** (2026-11-30, migrat
 - **Permissions**: `Forgiveness Batch` fields in the catalog, and permissions of their own to **submit a batch** and to **reverse a forgiveness**. Both are logged.
 
 ### Pages (R-121, R-123)
-- **Forgiveness Query** (Loans area): the filters and columns of R-121, **Export to CSV**, and **Save as a batch**.
+- **Forgiveness Query** (✅ built 2026-11-30, Servicing menu): the filters and columns of R-121 and **Export to CSV**; **Save as a batch** is not built yet. *Current balance* is principal + unpaid interest to the cent (never below 0) + fees owed, as the nightly job last worked them out.
 - **Forgiveness Batches**: the saved and submitted batches, the preview, **Submit**, each batch's loans and what happened to them, **Reverse**.
 - Each gets its Help guide, and passes the accessibility scan (R-99).
 

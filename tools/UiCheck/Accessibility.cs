@@ -195,6 +195,21 @@ static class Accessibility
                     await page.WaitForTimeoutAsync(1200);
                     await Scan($"{label} › a file's details");
                 }
+                // The results of a query page ("Show loans"), and the message when its filter makes no sense.
+                var showLoans = page.GetByRole(AriaRole.Button, new() { Name = "Show loans", Exact = true });
+                if (await showLoans.CountAsync() > 0)
+                {
+                    await Open(path);
+                    await showLoans.First.ClickAsync();
+                    await page.WaitForTimeoutAsync(1500);
+                    await Scan($"{label} › the loans shown");
+                    await page.GetByLabel("Interest rate from (%)").FillAsync("5");
+                    await page.GetByLabel("Interest rate to (%)").FillAsync("1");
+                    await page.GetByLabel("Interest rate to (%)").PressAsync("Tab");
+                    await showLoans.First.ClickAsync();
+                    await page.WaitForTimeoutAsync(1000);
+                    await Scan($"{label} › a filter that makes no sense");
+                }
                 Console.WriteLine($"{(findings.Count == before ? "OK  " : "FAIL")} {label}{(tabs.Count > 0 ? $" ({tabs.Count} tabs)" : "")}");
             }
             catch (Exception ex)
