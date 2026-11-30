@@ -120,6 +120,7 @@ public static partial class FieldCatalog
         new(nameof(AchEntry), nameof(AchEntry.RetryRequestedDate)),                   // staff ask for a returned debit to be tried again (2026-11-23)
         new(nameof(AchFile), nameof(AchFile.ResolvedDate)),
         new(nameof(ForgivenessBatch), nameof(ForgivenessBatch.Status)),                 // submitting or discarding a saved forgiveness batch (R-123, 2026-11-30)
+        new(nameof(ForgivenessBatch), nameof(ForgivenessBatch.ReversedAtUtc)),          // reversing a forgiveness, one loan or a whole batch (R-124, 2026-11-30)
         new(nameof(LoanFee), nameof(LoanFee.WaivedAmount)),                       // waiving a returned payment or skip tracing fee (Q-137, Q-139)
         new(nameof(LoanScraBenefit), nameof(LoanScraBenefit.EndDate)),            // ending an SCRA benefit (Q-152)
         new(nameof(LoanScraBenefit), nameof(LoanScraBenefit.IsCancelled)),        // cancelling one entered by mistake

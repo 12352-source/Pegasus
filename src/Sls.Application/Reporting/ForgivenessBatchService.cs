@@ -13,12 +13,12 @@ public sealed record ForgivenessPlan(decimal Amount, string? SkipReason, string?
 
 public sealed record ForgivenessBatchLine(
     int ForgivenessBatchLoanId, int LoanId, string LoanNumber, string? BorrowerName, string? BorrowerAccountNumber, decimal OriginalAmount, decimal BalanceAtSave,
-    decimal PlannedAmount, string Status, string? SkipReason, string? Note, int? PaymentId);
+    decimal PlannedAmount, string Status, string? SkipReason, string? Note, int? PaymentId, byte[] RowVersion);
 
 public sealed record ForgivenessBatchSummary(
     int ForgivenessBatchId, byte[] RowVersion, string LoanTypeCode, string ProgramName, string Method, decimal? Percent, decimal? AmountPerLoan, string Status,
     int LoanCount, int SkippedCount, decimal TotalAmount, string? Reason, string FilterText, string SavedBy, DateTime SavedAt, string? SubmittedBy, DateTime? SubmittedAt,
-    DateTime? PostedAt)
+    DateTime? PostedAt, string? ReversedBy = null, DateTime? ReversedAt = null, string? ReversalReason = null)
 {
     /// <summary>"10% of the original amount" or "$250.00 on each loan".</summary>
     public string Rule => Method == ForgivenessMethods.Percent
@@ -26,7 +26,10 @@ public sealed record ForgivenessBatchSummary(
         : $"{AmountPerLoan?.ToString("C", CultureInfo.GetCultureInfo("en-US"))} on each loan";
 }
 
-public sealed record ForgivenessBatchDetail(ForgivenessBatchSummary Batch, IReadOnlyList<ForgivenessBatchLine> Lines, bool CanSubmit);
+public sealed record ForgivenessBatchDetail(ForgivenessBatchSummary Batch, IReadOnlyList<ForgivenessBatchLine> Lines, bool CanSubmit, bool CanReverse = false);
+
+/// <summary>What reversing a batch (or one loan of it) did. <paramref name="Problems"/> lists the loans that could not be reversed and why; they stay forgiven.</summary>
+public sealed record ForgivenessReversalResult(int Reversed, IReadOnlyList<string> Problems, bool BatchReversed);
 
 /// <summary>
 /// Forgiveness batches (R-123, docs/02 "Forgiveness methods, the query, batches and reversal"): the list made from the Forgiveness Query is saved with each loan's
@@ -34,7 +37,7 @@ public sealed record ForgivenessBatchDetail(ForgivenessBatchSummary Batch, IRead
 /// slice) posts exactly the saved list. A saved list that is not wanted is discarded, never deleted.
 /// </summary>
 public class ForgivenessBatchService(IDbContextFactory<SlsDbContext> dbFactory, IFieldPermissionService permissions, SaveAllowances allowances, ICurrentUser currentUser,
-    BusinessClock business, ForgivenessQueryService query)
+    BusinessClock business, ForgivenessQueryService query, PaymentService payments)
 {
     public const int MaxReasonLength = 200;
 
@@ -174,14 +177,15 @@ public class ForgivenessBatchService(IDbContextFactory<SlsDbContext> dbFactory, 
         var rows = await db.ForgivenessBatchLoans.AsNoTracking().Where(l => l.ForgivenessBatchId == batchId).OrderBy(l => l.Loan.LoanNumber)
             .Select(l => new
             {
-                l.ForgivenessBatchLoanId, l.LoanId, l.Loan.LoanNumber, l.Loan.OriginalPrincipalAmount, l.BalanceAtSave, l.PlannedAmount, l.Status, l.SkipReason, l.Note, l.PaymentId,
+                l.ForgivenessBatchLoanId, l.LoanId, l.Loan.LoanNumber, l.Loan.OriginalPrincipalAmount, l.BalanceAtSave, l.PlannedAmount, l.Status, l.SkipReason, l.Note, l.PaymentId, l.RowVersion,
                 Borrower = l.Loan.Parties.Where(p => p.Role == PartyRoles.Borrower).Select(p => new { p.Person.FirstName, p.Person.LastName, p.Person.AccountNumber }).FirstOrDefault(),
             }).ToListAsync(ct);
         var lines = rows.Select(r => new ForgivenessBatchLine(r.ForgivenessBatchLoanId, r.LoanId, r.LoanNumber, r.Borrower is null ? null : $"{r.Borrower.FirstName} {r.Borrower.LastName}",
-            r.Borrower?.AccountNumber, r.OriginalPrincipalAmount, r.BalanceAtSave, r.PlannedAmount, r.Status, r.SkipReason, r.Note, r.PaymentId)).ToList();
+            r.Borrower?.AccountNumber, r.OriginalPrincipalAmount, r.BalanceAtSave, r.PlannedAmount, r.Status, r.SkipReason, r.Note, r.PaymentId, r.RowVersion)).ToList();
         var names = await NamesAsync(db, [batch], ct);
         var summary = Summarize(batch, lines.Count(l => l.Status == ForgivenessBatchLoanStatuses.Skipped), names);
-        return new ForgivenessBatchDetail(summary, lines, batch.Status == ForgivenessBatchStatuses.Saved && set.CanUpdate(nameof(ForgivenessBatch), nameof(ForgivenessBatch.Status)));
+        var canReverse = set.CanUpdate(nameof(ForgivenessBatch), nameof(ForgivenessBatch.ReversedAtUtc)) && lines.Any(l => l.Status == ForgivenessBatchLoanStatuses.Posted);
+        return new ForgivenessBatchDetail(summary, lines, batch.Status == ForgivenessBatchStatuses.Saved && set.CanUpdate(nameof(ForgivenessBatch), nameof(ForgivenessBatch.Status)), canReverse);
     }
 
     // ---- submitting and discarding ----
@@ -245,6 +249,87 @@ public class ForgivenessBatchService(IDbContextFactory<SlsDbContext> dbFactory, 
         using (allowances.Allow(BatchCompanions)) await EntityEditing.SaveAsync(db, ct);
     }
 
+    // ---- reversing (R-124) ----
+
+    private static readonly FieldKey[] ReversalKeys =
+    [
+        new(nameof(ForgivenessBatchLoan), nameof(ForgivenessBatchLoan.Status)), new(nameof(ForgivenessBatchLoan), nameof(ForgivenessBatchLoan.Note)),
+        new(nameof(ForgivenessBatch), nameof(ForgivenessBatch.Status)), new(nameof(ForgivenessBatch), nameof(ForgivenessBatch.ReversedByUserId)),
+        new(nameof(ForgivenessBatch), nameof(ForgivenessBatch.ReversalReason)),
+    ];
+
+    private async Task RequireReversePermissionAsync(string? reason, CancellationToken ct)
+    {
+        var set = await permissions.GetForCurrentUserAsync(ct);
+        if (!set.CanUpdate(nameof(ForgivenessBatch), nameof(ForgivenessBatch.ReversedAtUtc)))
+            throw new FieldPermissionException(["reverse a forgiveness (Forgiveness Batch › Reversed At Utc)"]);
+        if (string.IsNullOrWhiteSpace(reason)) throw new ValidationException("Type why the forgiveness is being reversed.");
+        if (reason.Trim().Length > MaxReasonLength) throw new ValidationException($"The reason can be at most {MaxReasonLength} characters.");
+    }
+
+    /// <summary>
+    /// Reverses the forgiveness on one loan of a posted batch (R-124): the forgiveness payment stays in the history, marked reversed, and the loan's balances go back as if it had not been
+    /// posted. The batch's row is marked reversed in the same transaction, and when it was the last one the batch becomes Reversed. Needs Forgiveness Batch › Reversed At Utc = U and a reason.
+    /// </summary>
+    public async Task ReverseLoanAsync(int batchLoanId, byte[] rowVersion, string reason, bool byMistake, CancellationToken ct = default)
+    {
+        await RequireReversePermissionAsync(reason, ct);
+        var text = reason.Trim();
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var row = await db.ForgivenessBatchLoans.AsNoTracking().Where(l => l.ForgivenessBatchLoanId == batchLoanId)
+            .Select(l => new { l.ForgivenessBatchLoanId, l.ForgivenessBatchId, l.Status, l.PaymentId, BatchStatus = l.Batch.Status, PaymentRowVersion = l.Payment == null ? null : l.Payment.RowVersion })
+            .SingleOrDefaultAsync(ct) ?? throw new ValidationException("This loan isn't on a batch.");
+        if (row.Status != ForgivenessBatchLoanStatuses.Posted || row.PaymentId is not { } paymentId || row.PaymentRowVersion is null)
+            throw new ValidationException("This loan has not been forgiven by the batch, or its forgiveness is already reversed.");
+
+        using (allowances.Allow(ReversalKeys))
+            await payments.ReverseForgivenessAsync(paymentId, row.PaymentRowVersion, byMistake, text, (saveDb, _) =>
+            {
+                var tracked = saveDb.ForgivenessBatchLoans.Find(batchLoanId)!;
+                saveDb.Entry(tracked).Property(l => l.RowVersion).OriginalValue = rowVersion;
+                (tracked.Status, tracked.Note) = (ForgivenessBatchLoanStatuses.Reversed, "Reversed: " + (text.Length > 190 ? text[..190] : text));
+                var batch = saveDb.ForgivenessBatches.Find(row.ForgivenessBatchId)!;
+                batch.ReversalReason ??= text;
+                var othersStillForgiven = saveDb.ForgivenessBatchLoans.Count(l => l.ForgivenessBatchId == row.ForgivenessBatchId && l.Status == ForgivenessBatchLoanStatuses.Posted
+                    && l.ForgivenessBatchLoanId != batchLoanId);
+                if (othersStillForgiven == 0)
+                    (batch.Status, batch.ReversedByUserId, batch.ReversedAtUtc) = (ForgivenessBatchStatuses.Reversed, currentUser.UserId, DateTime.UtcNow);
+            }, ct);
+    }
+
+    /// <summary>
+    /// Reverses every loan of a posted batch that is still forgiven, one at a time, each in its own transaction. A loan that can't be reversed (for example someone changed it a moment ago) is
+    /// reported and stays forgiven; reverse the batch again to try those. The batch becomes Reversed once none is left.
+    /// </summary>
+    public async Task<ForgivenessReversalResult> ReverseBatchAsync(int batchId, byte[] rowVersion, string reason, bool byMistake, CancellationToken ct = default)
+    {
+        await RequireReversePermissionAsync(reason, ct);
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var batch = await db.ForgivenessBatches.AsNoTracking().SingleOrDefaultAsync(b => b.ForgivenessBatchId == batchId, ct) ?? throw new ValidationException("This batch isn't on file.");
+        if (!batch.RowVersion.SequenceEqual(rowVersion)) throw new ValidationException(ValidationException.ChangedByOthers);
+        if (batch.Status != ForgivenessBatchStatuses.Posted) throw new ValidationException($"This batch is {batch.Status.ToLowerInvariant()}. Only a posted batch can be reversed.");
+
+        var rows = await db.ForgivenessBatchLoans.AsNoTracking().Where(l => l.ForgivenessBatchId == batchId && l.Status == ForgivenessBatchLoanStatuses.Posted)
+            .OrderBy(l => l.ForgivenessBatchLoanId).Select(l => new { l.ForgivenessBatchLoanId, l.Loan.LoanNumber }).ToListAsync(ct);
+        var done = 0;
+        var problems = new List<string>();
+        foreach (var row in rows)
+        {
+            try
+            {
+                var version = await db.ForgivenessBatchLoans.AsNoTracking().Where(l => l.ForgivenessBatchLoanId == row.ForgivenessBatchLoanId).Select(l => l.RowVersion).SingleAsync(ct);
+                await ReverseLoanAsync(row.ForgivenessBatchLoanId, version, reason, byMistake, ct);
+                done++;
+            }
+            catch (ValidationException ex)
+            {
+                problems.Add($"Loan {row.LoanNumber}: {ex.Message}");
+            }
+        }
+        var status = await db.ForgivenessBatches.AsNoTracking().Where(b => b.ForgivenessBatchId == batchId).Select(b => b.Status).SingleAsync(ct);
+        return new ForgivenessReversalResult(done, problems, status == ForgivenessBatchStatuses.Reversed);
+    }
+
     // ---- helpers ----
 
     internal sealed record LoanNow(string LoanStatus, decimal Original, decimal CurrentBalance);
@@ -278,7 +363,7 @@ public class ForgivenessBatchService(IDbContextFactory<SlsDbContext> dbFactory, 
 
     private async Task<Dictionary<int, string>> NamesAsync(SlsDbContext db, List<ForgivenessBatch> batches, CancellationToken ct)
     {
-        var ids = batches.SelectMany(b => new int?[] { b.CreatedByUserId, b.SubmittedByUserId }).Where(i => i is not null).Select(i => i!.Value).Distinct().ToList();
+        var ids = batches.SelectMany(b => new int?[] { b.CreatedByUserId, b.SubmittedByUserId, b.ReversedByUserId }).Where(i => i is not null).Select(i => i!.Value).Distinct().ToList();
         return await db.AppUsers.AsNoTracking().Where(u => ids.Contains(u.UserId)).ToDictionaryAsync(u => u.UserId, u => u.DisplayName, ct);
     }
 
@@ -286,7 +371,8 @@ public class ForgivenessBatchService(IDbContextFactory<SlsDbContext> dbFactory, 
         b.ForgivenessBatchId, b.RowVersion, b.LoanTypeCode, b.Program.LoanProgramName, b.Method, b.Percent, b.AmountPerLoan, b.Status, b.LoanCount, skipped, b.TotalAmount, b.Reason,
         b.FilterText, names.GetValueOrDefault(b.CreatedByUserId) ?? "", business.ToBusinessTime(b.CreatedAtUtc),
         b.SubmittedByUserId is { } by ? names.GetValueOrDefault(by) ?? "" : null, b.SubmittedAtUtc is { } at ? business.ToBusinessTime(at) : null,
-        b.PostedAtUtc is { } posted ? business.ToBusinessTime(posted) : null);
+        b.PostedAtUtc is { } posted ? business.ToBusinessTime(posted) : null,
+        b.ReversedByUserId is { } rby ? names.GetValueOrDefault(rby) ?? "" : null, b.ReversedAtUtc is { } rat ? business.ToBusinessTime(rat) : null, b.ReversalReason);
 
     /// <summary>The filter in words, for the batch's log.</summary>
     public static string DescribeFilter(ForgivenessQueryFilter f)

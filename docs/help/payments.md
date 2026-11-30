@@ -51,6 +51,8 @@ You see **Payment reversed.** (or **Payment reversed and the returned payment fe
 payment stays in the list with its amounts crossed out in red, a bold **REVERSED** label and the reason under it. The Loans page's
 **Payments** tab shows reversed payments the same way.
 
+A payment marked **Forgiveness, no cash** is a forgiveness, not money the borrower paid. To reverse one you also need **Forgiveness Batch › Reversed At Utc** set to **U**, and **Returned** isn't offered as a reason. A forgiveness that came from a **Forgiveness Batch** can't be reversed here: reverse it on that page, so the batch shows it.
+
 ## How to post one payment to a billing group
 
 1. Type the borrower's **account number** and the **Billing group** number (50 to 74, the number on the bill's

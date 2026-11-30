@@ -231,4 +231,195 @@ public class ForgivenessPostingTests(DatabaseFixture fixture)
             return 0;
         });
     }
+
+    // ---- reversal (R-124) ----
+
+    /// <summary>Posts a fixed-amount batch and returns its number.</summary>
+    private async Task<int> PostedAsync(Setup s, decimal amount)
+    {
+        var id = await SubmittedAsync(s, amount);
+        Of(await RunAsync(), id);
+        return id;
+    }
+
+    private Task<int> RowOfAsync(int batchId, int loanId) =>
+        fixture.AsUser(System, async (_, db) => (await db.ForgivenessBatchLoans.AsNoTracking().SingleAsync(l => l.ForgivenessBatchId == batchId && l.LoanId == loanId)).ForgivenessBatchLoanId);
+
+    private Task<byte[]> RowVersionOfRowAsync(int rowId) =>
+        fixture.AsUser(System, async (_, db) => (await db.ForgivenessBatchLoans.AsNoTracking().SingleAsync(l => l.ForgivenessBatchLoanId == rowId)).RowVersion);
+
+    private async Task<int> UserWithAsync(params (string Entity, string Field, string Access)[] grants) => await fixture.AsUser(System, async (_, db) =>
+    {
+        var user = new AppUser { AdLogin = $"rv-{Guid.NewGuid():N}@example.test", DisplayName = "Reversal tester" };
+        user.FieldPermissions.AddRange(grants.Select(g => new UserFieldPermission { EntityName = g.Entity, FieldName = g.Field, Access = g.Access }));
+        db.AppUsers.Add(user);
+        await db.SaveChangesAsync();
+        return user.UserId;
+    });
+
+    private static readonly (string, string, string) CanReverseForgiveness = (nameof(ForgivenessBatch), nameof(ForgivenessBatch.ReversedAtUtc), AccessLevels.Update);
+    private static readonly (string, string, string) CanReversePayments = (nameof(Payment), nameof(Payment.IsReversed), AccessLevels.Update);
+
+    [Fact]
+    public async Task Reversing_one_loan_puts_its_balances_back_and_leaves_the_rest_forgiven()
+    {
+        var s = await SetUpAsync();
+        var id = await PostedAsync(s, 100m); // A: 1000.00 -> 900.00;  B: 20.00 late fee + 80.00 principal
+        var rowB = await RowOfAsync(id, s.B);
+        await BatchesAsync(async b => { await b.ReverseLoanAsync(rowB, await RowVersionOfRowAsync(rowB), "Forgiven in error", byMistake: true); return 0; });
+
+        await fixture.AsUser(System, async (_, db) =>
+        {
+            var b = await db.Loans.AsNoTracking().SingleAsync(l => l.LoanId == s.B);
+            Assert.Equal((300m, 0m), (b.PrincipalBalance, b.LateFeePaid));
+            Assert.Equal(900m, (await db.Loans.AsNoTracking().SingleAsync(l => l.LoanId == s.A)).PrincipalBalance); // A is still forgiven
+
+            var payment = await db.Payments.AsNoTracking().SingleAsync(p => p.LoanId == s.B);
+            Assert.Equal((true, ReversalReasons.Error), (payment.IsReversed, payment.ReversalReason)); // kept in the history, marked reversed
+            var journal = await db.LoanTransactions.AsNoTracking().Where(t => t.LoanId == s.B).Select(t => t.TransactionType).ToListAsync();
+            Assert.Contains(TransactionTypes.Forgive, journal);
+            Assert.Contains(TransactionTypes.ForgiveReversal, journal);
+            Assert.DoesNotContain(TransactionTypes.Reversal, journal); // not the cash reversal
+            Assert.False(TransactionTypes.IsCash(TransactionTypes.ForgiveReversal));
+
+            var events = await db.LoanEvents.AsNoTracking().Where(e => e.LoanId == s.B && e.EventType == LoanEventTypes.Forgiven).Select(e => e.Summary).ToListAsync();
+            Assert.Contains(events, e => e.StartsWith("Forgiven: "));
+            Assert.Contains(events, e => e.StartsWith("Forgiveness reversed: "));
+
+            var batch = await db.ForgivenessBatches.AsNoTracking().Include(x => x.Loans).SingleAsync(x => x.ForgivenessBatchId == id);
+            Assert.Equal(ForgivenessBatchStatuses.Posted, batch.Status);                    // A is still forgiven
+            Assert.Equal("Forgiven in error", batch.ReversalReason);
+            Assert.Equal(ForgivenessBatchLoanStatuses.Reversed, batch.Loans.Single(l => l.LoanId == s.B).Status);
+            Assert.Equal(ForgivenessBatchLoanStatuses.Posted, batch.Loans.Single(l => l.LoanId == s.A).Status);
+            return 0;
+        });
+
+        // It can't be reversed twice.
+        await Assert.ThrowsAsync<Sls.Application.Editing.ValidationException>(() => BatchesAsync(async b => { await b.ReverseLoanAsync(rowB, await RowVersionOfRowAsync(rowB), "again", false); return 0; }));
+    }
+
+    [Fact]
+    public async Task Reversing_a_batch_reverses_every_loan_and_marks_it_reversed()
+    {
+        var s = await SetUpAsync();
+        var id = await PostedAsync(s, 100m);
+        var result = await BatchesAsync(async b => await b.ReverseBatchAsync(id, (await b.GetAsync(id))!.Batch.RowVersion, "Wrong list", byMistake: true));
+        Assert.Equal((2, 0, true), (result.Reversed, result.Problems.Count, result.BatchReversed));
+        await fixture.AsUser(System, async (_, db) =>
+        {
+            Assert.Equal((1000m, 300m), ((await db.Loans.AsNoTracking().SingleAsync(l => l.LoanId == s.A)).PrincipalBalance, (await db.Loans.AsNoTracking().SingleAsync(l => l.LoanId == s.B)).PrincipalBalance));
+            var batch = await db.ForgivenessBatches.AsNoTracking().Include(x => x.Loans).SingleAsync(x => x.ForgivenessBatchId == id);
+            Assert.Equal((ForgivenessBatchStatuses.Reversed, "Wrong list", System), (batch.Status, batch.ReversalReason, batch.ReversedByUserId!.Value));
+            Assert.NotNull(batch.ReversedAtUtc);
+            Assert.All(batch.Loans, l => Assert.Equal(ForgivenessBatchLoanStatuses.Reversed, l.Status));
+            return 0;
+        });
+        await Assert.ThrowsAsync<Sls.Application.Editing.ValidationException>(() => BatchesAsync(async b => await b.ReverseBatchAsync(id, (await b.GetAsync(id))!.Batch.RowVersion, "again", false)));
+    }
+
+    [Fact]
+    public async Task A_loan_forgiven_to_zero_is_active_again_when_the_forgiveness_is_reversed()
+    {
+        var s = await SetUpAsync();
+        var first = await PostedAsync(s, 300m); // B owes 320.00 (300.00 + a 20.00 late fee): this takes the late fee and 280.00 of principal
+        var second = await PostedAsync(s, 20m); // and this takes the last 20.00 of principal: B is paid off by forgiveness
+        await fixture.AsUser(System, async (_, db) =>
+        {
+            var b = await db.Loans.AsNoTracking().SingleAsync(l => l.LoanId == s.B);
+            Assert.Equal((0m, LoanStatuses.PaidOff), (b.PrincipalBalance, b.LoanStatus));
+            return 0;
+        });
+        var row = await RowOfAsync(second, s.B);
+        await BatchesAsync(async b => { await b.ReverseLoanAsync(row, await RowVersionOfRowAsync(row), "Oops", false); return 0; });
+        await fixture.AsUser(System, async (_, db) =>
+        {
+            var b = await db.Loans.AsNoTracking().SingleAsync(l => l.LoanId == s.B);
+            Assert.Equal((20m, LoanStatuses.Active), (b.PrincipalBalance, b.LoanStatus));
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task Reversing_a_forgiveness_needs_its_own_permission_and_a_reason()
+    {
+        var s = await SetUpAsync();
+        var id = await PostedAsync(s, 100m);
+        var row = await RowOfAsync(id, s.A);
+        var version = await RowVersionOfRowAsync(row); // fetched before acting as a user: a nested AsUser would reset the user to SYSTEM
+
+        var paymentsOnly = await UserWithAsync(CanReversePayments);
+        await Assert.ThrowsAsync<Sls.Application.Security.FieldPermissionException>(() => fixture.AsUser(paymentsOnly, async (sp, _) =>
+        {
+            await sp.GetRequiredService<ForgivenessBatchService>().ReverseLoanAsync(row, version, "no permission", false);
+            return 0;
+        }));
+
+        var reverser = await UserWithAsync(CanReverseForgiveness); // no right to reverse payments: not needed from a batch
+        await Assert.ThrowsAsync<Sls.Application.Editing.ValidationException>(() => fixture.AsUser(reverser, async (sp, _) =>
+        {
+            await sp.GetRequiredService<ForgivenessBatchService>().ReverseLoanAsync(row, version, "  ", false); // a reason is required
+            return 0;
+        }));
+        await fixture.AsUser(reverser, async (sp, _) =>
+        {
+            await sp.GetRequiredService<ForgivenessBatchService>().ReverseLoanAsync(row, version, "Approved by the director", false);
+            return 0;
+        });
+        await fixture.AsUser(System, async (_, db) =>
+        {
+            Assert.Equal(1000m, (await db.Loans.AsNoTracking().SingleAsync(l => l.LoanId == s.A)).PrincipalBalance);
+            Assert.Equal(reverser, (await db.Payments.AsNoTracking().SingleAsync(p => p.LoanId == s.A)).UpdatedByUserId);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task A_batchs_forgiveness_is_reversed_from_the_batch_not_the_Payments_page()
+    {
+        var s = await SetUpAsync();
+        await PostedAsync(s, 100m);
+        var both = await UserWithAsync(CanReverseForgiveness, CanReversePayments);
+        var payment = await fixture.AsUser(System, (_, db) => db.Payments.AsNoTracking().SingleAsync(p => p.LoanId == s.A));
+        var ex = await Assert.ThrowsAsync<Sls.Application.Editing.ValidationException>(() => fixture.AsUser(both, async (sp, _) =>
+        {
+            await sp.GetRequiredService<Sls.Application.Servicing.PaymentService>().ReverseAsync(payment.PaymentId, payment.RowVersion);
+            return 0;
+        }));
+        Assert.Contains("Reverse it on the Forgiveness Batches page", ex.Message);
+    }
+
+    [Fact]
+    public async Task A_forgiveness_posted_by_hand_is_reversed_on_the_Payments_page_with_both_permissions()
+    {
+        var s = await SetUpAsync();
+        var loan = await fixture.AsUser(System, (_, db) => db.Loans.AsNoTracking().SingleAsync(l => l.LoanId == s.A));
+        var paymentId = await fixture.AsUser(System, (sp, _) => sp.GetRequiredService<Sls.Application.Servicing.PaymentService>()
+            .PostAsync(s.A, loan.RowVersion, 50m, Today, PaymentSources.Other, s.PayCode));
+        var payment = await fixture.AsUser(System, (_, db) => db.Payments.AsNoTracking().SingleAsync(p => p.PaymentId == paymentId));
+        Assert.True(payment.IsForgiveness);
+
+        var paymentsOnly = await UserWithAsync(CanReversePayments);
+        await Assert.ThrowsAsync<Sls.Application.Security.FieldPermissionException>(() => fixture.AsUser(paymentsOnly, async (sp, _) =>
+        {
+            await sp.GetRequiredService<Sls.Application.Servicing.PaymentService>().ReverseAsync(paymentId, payment.RowVersion, ReversalReasons.Error);
+            return 0;
+        }));
+        var both = await UserWithAsync(CanReverseForgiveness, CanReversePayments);
+        // "Returned" makes no sense for a forgiveness: no money was paid.
+        await Assert.ThrowsAsync<Sls.Application.Editing.ValidationException>(() => fixture.AsUser(both, async (sp, _) =>
+        {
+            await sp.GetRequiredService<Sls.Application.Servicing.PaymentService>().ReverseAsync(paymentId, payment.RowVersion, ReversalReasons.Returned);
+            return 0;
+        }));
+        await fixture.AsUser(both, async (sp, _) =>
+        {
+            await sp.GetRequiredService<Sls.Application.Servicing.PaymentService>().ReverseAsync(paymentId, payment.RowVersion, ReversalReasons.Error);
+            return 0;
+        });
+        await fixture.AsUser(System, async (_, db) =>
+        {
+            Assert.Equal(1000m, (await db.Loans.AsNoTracking().SingleAsync(l => l.LoanId == s.A)).PrincipalBalance);
+            return 0;
+        });
+    }
 }

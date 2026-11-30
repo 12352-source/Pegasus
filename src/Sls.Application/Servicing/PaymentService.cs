@@ -80,6 +80,8 @@ public class PaymentService(
         catch (PaymentTooLargeException ex) when (ex.Balance is null) { throw new ValidationException(ex.Message + " Payments can't be more than the payoff (Q-63)."); }
         catch (PaymentTooLargeException ex) { throw new ValidationException(ex.Message + $" Payment code {payment.ApplicationCode} puts it all on {ex.Balance}, so it can't be more than that (Q-91)."); }
         ledger.WriteJournal(accrualRunId: null);
+        if (payment.IsForgiveness) // R-108: the loan's timeline says it was forgiven
+            LoanTimeline.Add(db, loan, effectiveDate, LoanEventTypes.Forgiven, $"Forgiven: {LoanTimeline.Money(amount)}", $"Posted with payment code {payment.ApplicationCode}");
         alsoSave?.Invoke(db, payment);
 
         await SaveAsync(db, ct);
@@ -97,14 +99,35 @@ public class PaymentService(
     /// <param name="reason">Why (Q-137), one of <see cref="ReversalReasons"/>; Other when not given.</param>
     /// <param name="chargeReturnedFee">Only with the reason Returned: also charge the program's returned payment fee, in the same save. Needs Loan Fee › Add new records.</param>
     /// <param name="achReturnCode">The bank's Nacha return code (R01, …) when an ACH debit was returned (R-112).</param>
-    public async Task ReverseAsync(int paymentId, byte[] paymentRowVersion, string? reason = null, bool chargeReturnedFee = false, string? achReturnCode = null, CancellationToken ct = default)
+    public Task ReverseAsync(int paymentId, byte[] paymentRowVersion, string? reason = null, bool chargeReturnedFee = false, string? achReturnCode = null, CancellationToken ct = default) =>
+        ReverseCoreAsync(paymentId, paymentRowVersion, reason, chargeReturnedFee, achReturnCode, alsoSave: null, ct);
+
+    /// <summary>
+    /// Reverses a forgiveness payment from its batch (R-124): needs only Forgiveness Batch › Reversed At Utc = U, not the right to reverse payments. <paramref name="alsoSave"/> is called just
+    /// before the save so the batch's row is marked reversed in the same transaction. The payment's reason is Posted by mistake or Other, and <paramref name="note"/> says why in words.
+    /// </summary>
+    public Task ReverseForgivenessAsync(int paymentId, byte[] paymentRowVersion, bool byMistake, string note, Action<SlsDbContext, Payment> alsoSave, CancellationToken ct = default) =>
+        ReverseCoreAsync(paymentId, paymentRowVersion, byMistake ? ReversalReasons.Error : ReversalReasons.Other, false, null, alsoSave, ct, note);
+
+    private async Task ReverseCoreAsync(int paymentId, byte[] paymentRowVersion, string? reason, bool chargeReturnedFee, string? achReturnCode, Action<SlsDbContext, Payment>? alsoSave,
+        CancellationToken ct, string? forgivenessNote = null)
     {
         var set = await permissions.GetForCurrentUserAsync(ct);
-        if (!set.CanUpdate(nameof(Payment), nameof(Payment.IsReversed))) throw new FieldPermissionException(["update Payment › Is Reversed"]);
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var found = await db.Payments.AsNoTracking().Where(p => p.PaymentId == paymentId).Select(p => new { p.LoanId, p.EffectiveDate, p.IsReversed, p.GroupPaymentId })
+        var found = await db.Payments.AsNoTracking().Where(p => p.PaymentId == paymentId).Select(p => new { p.LoanId, p.EffectiveDate, p.IsReversed, p.GroupPaymentId, p.IsForgiveness })
             .SingleOrDefaultAsync(ct) ?? throw new ValidationException("This payment isn't on file.");
+        var fromBatch = alsoSave is not null;
+        if (found.IsForgiveness)
+        {
+            // R-124: reversing a forgiveness has a permission of its own. From a batch that is all that's needed; a forgiveness posted by hand also needs the right to reverse payments.
+            if (!set.CanUpdate(nameof(ForgivenessBatch), nameof(ForgivenessBatch.ReversedAtUtc))) throw new FieldPermissionException(["reverse a forgiveness (Forgiveness Batch › Reversed At Utc)"]);
+            if (!fromBatch && !set.CanUpdate(nameof(Payment), nameof(Payment.IsReversed))) throw new FieldPermissionException(["update Payment › Is Reversed"]);
+            if (!fromBatch && await db.ForgivenessBatchLoans.AsNoTracking().Where(l => l.PaymentId == paymentId).Select(l => (int?)l.ForgivenessBatchId).FirstOrDefaultAsync(ct) is { } batchId)
+                throw new ValidationException($"This payment is a forgiveness from batch {batchId}. Reverse it on the Forgiveness Batches page, so the batch shows it.");
+            if (chargeReturnedFee || reason == ReversalReasons.Returned) throw new ValidationException("A forgiveness can't be reversed as Returned: no money was paid.");
+        }
+        else if (!set.CanUpdate(nameof(Payment), nameof(Payment.IsReversed))) throw new FieldPermissionException(["update Payment › Is Reversed"]);
         if (found.IsReversed) throw new ValidationException("This payment has already been reversed.");
         if (found.GroupPaymentId is { } group)
             throw new ValidationException($"This payment is one loan's piece of group payment {group}. It's reversed with the whole group payment (Q-96).");
@@ -132,7 +155,12 @@ public class PaymentService(
         if (chargeReturnedFee)
             LoanFeeService.Add(db, ledger.Loan, LoanFeeTypes.Returned, fee, today,
                 $"Payment of {payment.TotalAmount:C} effective {payment.EffectiveDate:yyyy-MM-dd} was returned", payment.PaymentId);
-        using (allowances.Allow(LoanFeeService.FeeChanges))
+        if (found.IsForgiveness)
+            LoanTimeline.Add(db, ledger.Loan, today, LoanEventTypes.Forgiven, $"Forgiveness reversed: {LoanTimeline.Money(payment.TotalAmount)} effective {payment.EffectiveDate:yyyy-MM-dd}",
+                string.IsNullOrWhiteSpace(forgivenessNote) ? ReversalReasons.Label(why) : forgivenessNote.Trim());
+        alsoSave?.Invoke(db, payment);
+        // A forgiveness reversed from its batch is allowed by Forgiveness Batch › Reversed At Utc alone, so the reversal flag is allowed for this save.
+        using (allowances.Allow(found.IsForgiveness && fromBatch ? [.. LoanFeeService.FeeChanges, new FieldKey(nameof(Payment), nameof(Payment.IsReversed))] : LoanFeeService.FeeChanges))
             await SaveAsync(db, ct);
     }
 

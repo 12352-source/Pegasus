@@ -207,7 +207,7 @@ else
                                 <td class="nowrap">@p.EffectiveDate.ToString("yyyy-MM-dd")</td>
                                 <td class="nowrap">@p.ProcessedDate.ToString("yyyy-MM-dd")</td>
                                 <td>@SourceName(p.PaymentSource)</td>
-                                <td>@(p.ApplicationCode is { } code ? $"{code} ({ApplicationMethods.Describe(p.ApplicationMethod)})" : "Standard")</td>
+                                <td>@(p.ApplicationCode is { } code ? $"{code} ({ApplicationMethods.Describe(p.ApplicationMethod)})" : "Standard")@if (p.IsForgiveness) {<div class="hint">Forgiveness, no cash</div>}</td>
                                 <td class="num">@p.InterestAmount.ToString("C")</td>
                                 <td class="num">@p.LateFeeAmount.ToString("C")</td>
                                 <td class="num">@((p.ReturnedFeeAmount + p.SkipTraceFeeAmount).ToString("C"))</td>
@@ -235,7 +235,7 @@ else
                                                 <label for="reverse-reason-@p.PaymentId" class="visually-hidden">Why is this payment being reversed?</label>
                                                 <select id="reverse-reason-@p.PaymentId" @bind="_reverseReason" @bind:after="() => _chargeFee = _reverseReason == ReversalReasons.Returned && _feeOffer > 0">
                                                     <option value="">Why?</option>
-                                                    @foreach (var reason in ReversalReasons.All)
+                                                    @foreach (var reason in ReversalReasons.All.Where(r => !p.IsForgiveness || r != ReversalReasons.Returned))
                                                     {
                                                         <option value="@reason">@ReversalReasons.Label(reason)</option>
                                                     }

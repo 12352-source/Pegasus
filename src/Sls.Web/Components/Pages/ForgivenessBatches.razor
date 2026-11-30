@@ -87,6 +87,11 @@ else
                     <dt>Left out</dt><dd>@d.Batch.SkippedCount (the reason is on each row)</dd>
                 }
                 <dt>Saved</dt><dd>@d.Batch.SavedAt.ToString("yyyy-MM-dd HH:mm") by @d.Batch.SavedBy</dd>
+                @if (d.Batch.ReversalReason is { Length: > 0 } reversalReason)
+                {
+                    <dt>@(d.Batch.Status == ForgivenessBatchStatuses.Reversed ? "Reversed" : "Reversal reason")</dt>
+                    <dd>@(d.Batch.ReversedAt is { } reversedAt ? $"{reversedAt:yyyy-MM-dd HH:mm} by {d.Batch.ReversedBy}: " : "")@reversalReason</dd>
+                }
                 @if (d.Batch.SubmittedAt is { } submittedAt)
                 {
                     <dt>Submitted</dt><dd>@submittedAt.ToString("yyyy-MM-dd HH:mm") by @d.Batch.SubmittedBy</dd>
@@ -109,6 +114,31 @@ else
                 <p class="hint">This batch is saved and waiting. You don't have permission to submit it. Ask someone who does.</p>
             }
 
+            @if (d.CanReverse)
+            {
+                <h3>Reverse the forgiveness</h3>
+                <p class="hint">
+                    This puts a loan's balances back as if the forgiveness had not been posted. The forgiveness payment stays in the loan's history, marked reversed. You can reverse the whole batch,
+                    or one loan with the <strong>Reverse</strong> button on its row. A reason is required.
+                </p>
+                <div class="form fields">
+                    <label><span>Why is it being reversed?</span><input @bind="_reverseReason" maxlength="@ForgivenessBatchService.MaxReasonLength" class="long" /></label>
+                    <label class="check"><input type="checkbox" @bind="_byMistake" /> <span>It was forgiven by mistake</span></label>
+                </div>
+                <div class="actions">
+                    @if (_confirmBatchReverse)
+                    {
+                        <span>Reverse the forgiveness on every loan still forgiven on this batch?</span>
+                        <button type="button" class="danger" disabled="@_busy" @onclick="ReverseBatchAsync">Yes, reverse the batch</button>
+                        <button type="button" disabled="@_busy" @onclick="() => _confirmBatchReverse = false">No</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="danger" disabled="@_busy" @onclick="() => _confirmBatchReverse = true">Reverse the whole batch</button>
+                    }
+                </div>
+            }
+
             <h3>Loans</h3>
             <div class="table-scroll">
                 <table class="grid">
@@ -120,6 +150,10 @@ else
                             <th scope="col" class="num">Balance</th>
                             <th scope="col" class="num">To forgive</th>
                             <th scope="col">Result</th>
+                            @if (d.CanReverse)
+                            {
+                                <th scope="col"><span class="visually-hidden">Reverse</span></th>
+                            }
                         </tr>
                     </thead>
                     <tbody>
@@ -132,6 +166,15 @@ else
                                 <td class="num">@l.BalanceAtSave.ToString("C")</td>
                                 <td class="num">@(l.Status == ForgivenessBatchLoanStatuses.Skipped ? "" : l.PlannedAmount.ToString("C"))</td>
                                 <td>@LineText(l)</td>
+                                @if (d.CanReverse)
+                                {
+                                    <td>
+                                        @if (l.Status == ForgivenessBatchLoanStatuses.Posted)
+                                        {
+                                            <button type="button" class="small" disabled="@(_busy || string.IsNullOrWhiteSpace(_reverseReason))" @onclick="() => ReverseRowAsync(l)" aria-label="@($"Reverse the forgiveness on loan {l.LoanNumber}")">Reverse</button>
+                                        }
+                                    </td>
+                                }
                             </tr>
                         }
                     </tbody>
@@ -150,7 +193,8 @@ else
 
     [SupplyParameterFromQuery(Name = "batch")] public int? BatchQuery { get; set; }
 
-    private bool _loaded, _canView, _checked, _busy;
+    private bool _loaded, _canView, _checked, _busy, _byMistake, _confirmBatchReverse;
+    private string _reverseReason = "";
     private string? _error, _message;
     private List<ForgivenessBatchSummary> _list = [];
     private ForgivenessBatchDetail? _detail;
@@ -168,7 +212,7 @@ else
 
     private async Task ShowAsync(int id)
     {
-        (_error, _checked) = (null, false);
+        (_error, _checked, _confirmBatchReverse) = (null, false, false);
         _detail = await Batches.GetAsync(id);
         if (_detail is null) _error = "That batch isn't on file.";
     }
@@ -180,6 +224,28 @@ else
             var done = await Batches.SubmitAsync(d.Batch.ForgivenessBatchId, d.Batch.RowVersion);
             _message = $"Batch {done.ForgivenessBatchId} is submitted: {done.LoanCount} loans, {done.TotalAmount:C}. The nightly run will post it."
                 + (done.SkippedCount > d.Batch.SkippedCount ? $" {done.SkippedCount - d.Batch.SkippedCount} loans no longer qualified and were left out." : "");
+        });
+    }
+
+    private async Task ReverseBatchAsync()
+    {
+        _confirmBatchReverse = false;
+        await RunAsync(async d =>
+        {
+            var result = await Batches.ReverseBatchAsync(d.Batch.ForgivenessBatchId, d.Batch.RowVersion, _reverseReason, _byMistake);
+            _message = $"Reversed the forgiveness on {result.Reversed} loans." + (result.BatchReversed ? " The batch is reversed." : "");
+            if (result.Problems.Count > 0) _error = $"{result.Problems.Count} loans could not be reversed and stay forgiven: " + string.Join(" ", result.Problems.Take(3));
+            if (result.Problems.Count == 0) _reverseReason = "";
+        });
+    }
+
+    private async Task ReverseRowAsync(ForgivenessBatchLine line)
+    {
+        await RunAsync(async d =>
+        {
+            await Batches.ReverseLoanAsync(line.ForgivenessBatchLoanId, line.RowVersion, _reverseReason, _byMistake);
+            _message = $"The forgiveness on loan {line.LoanNumber} is reversed.";
+            _reverseReason = "";
         });
     }
 

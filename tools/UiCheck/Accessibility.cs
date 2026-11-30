@@ -227,6 +227,13 @@ static class Accessibility
                     await page.GetByRole(AriaRole.Button, new() { NameRegex = new Regex(@"^Show batch ") }).Nth(i).ClickAsync();
                     await page.WaitForTimeoutAsync(1200);
                     await Scan($"{label} › a batch's details ({i + 1})");
+                    var reverseAll = page.GetByRole(AriaRole.Button, new() { Name = "Reverse the whole batch", Exact = true });
+                    if (await reverseAll.CountAsync() > 0)
+                    {
+                        await reverseAll.ClickAsync();
+                        await page.WaitForTimeoutAsync(800);
+                        await Scan($"{label} › asked to confirm reversing the batch ({i + 1})");
+                    }
                 }
                 Console.WriteLine($"{(findings.Count == before ? "OK  " : "FAIL")} {label}{(tabs.Count > 0 ? $" ({tabs.Count} tabs)" : "")}");
             }

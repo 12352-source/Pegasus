@@ -8,7 +8,7 @@ A forgiveness batch is a **saved list of loans to forgive**, each with the amoun
 
 - You need to see at least one **Forgiveness Batch** field to open the page.
 - To save a list from the query you need **Forgiveness Batch › Add new records**, and to be able to use the **Forgiveness Query**.
-- To submit or discard a batch you need **Forgiveness Batch › Status** set to **U**. Ask an administrator if a button is missing. Nobody else has to approve a batch you submit: it is logged with your name and the time.
+- To submit or discard a batch you need **Forgiveness Batch › Status** set to **U**. To reverse a forgiveness you need **Forgiveness Batch › Reversed At Utc** set to **U**. Ask an administrator if a button is missing. Nobody else has to approve a batch you submit: it is logged with your name and the time.
 - The loan program must forgive by **a fixed amount** or **a percentage**, and have a **forgiveness payment code** (see **Loan Programs**; the code is one marked **Forgiveness** on **Payment Codes**). A batch is for **one** loan program.
 
 ## How to make a batch
@@ -32,6 +32,19 @@ A loan is **left out**, with the reason on its row, when it is paid off or close
 2. Tick **I have looked at the list and the total**, then click **Submit the batch**.
 3. Each loan is checked again. A loan that no longer qualifies (for example it was paid off since you saved the list) is left out, and you are told how many. If no loan is left, the batch is not submitted.
 4. The batch becomes **Submitted, waiting for the nightly run**. It shows who submitted it and when. The nightly run posts it.
+
+## How to reverse a forgiveness
+
+A posted batch can be reversed if a forgiveness was a mistake. Reversing puts a loan's balances back as if the forgiveness had not been posted. The forgiveness payment **stays in the loan's history**, marked reversed, and the loan's timeline says it was reversed. A loan that the forgiveness had paid off is active again.
+
+1. Open the posted batch. You need **Forgiveness Batch › Reversed At Utc** set to **U**; you don't need any other permission.
+2. Under **Reverse the forgiveness**, type **why** it is being reversed. A reason is required. Tick **It was forgiven by mistake** if that is the reason.
+3. To reverse **one loan**, click **Reverse** on its row. To reverse **everything still forgiven**, click **Reverse the whole batch** and then **Yes, reverse the batch**.
+4. You see how many loans were reversed. A loan that couldn't be reversed (for example someone changed it a moment ago) is listed and **stays forgiven**; reverse the batch again to try it. When no loan is left forgiven, the batch becomes **Reversed**, with who reversed it, when, and why.
+
+A forgiveness that was posted by hand, not from a batch, is reversed on the **Payments** page like any payment (you also need that page's permission). A forgiveness that belongs to a batch can't be reversed there: use the batch, so the batch shows it.
+
+If the forgiveness was already counted on a year-end tax form, the reversal is picked up by the year-end run, which works the year's total out again and writes a correction.
 
 ## How to discard a batch
 
