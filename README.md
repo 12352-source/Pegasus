@@ -423,24 +423,29 @@ their own .NET. On your PC:
 
 On helmsdev02, as an administrator: copy the zip over, unzip it, and run `.\install-jobs.ps1` in that folder.
 It copies the jobs to `C:\Services\SlsJobs`, gives the computer's SYSTEM account read/write on the database,
-and creates four Task Scheduler tasks under **Pegasus**, run as SYSTEM:
+and creates **one** Task Scheduler task under **Pegasus**, run as SYSTEM: **Heartbeat**, every minute.
 
-| Task | When | What |
-|------|------|------|
-| Interest accrual | Every night at 00:15 | Charges interest through yesterday |
+**When each job runs is data, not a task** (R-132 – R-138, [docs/help/job-schedule.md](docs/help/job-schedule.md)). The heartbeat (`Run\Sls.Jobs.Run.exe tick`) reads the
+`JobSchedules` table every minute and starts the jobs that are due, so the **Job Schedule** page changes a time, turns a job off, or runs one now, with no change on the server (and the
+same page works in AWS, where one EventBridge schedule starts the heartbeat). A job's row is added from this table the first time the heartbeat runs, and is never changed by an install:
+
+| Job | Default | What |
+|-----|---------|------|
+| Accrual | Every night at 00:15 | Charges interest through yesterday |
 | Delinquency | Every night at 00:45 | Updates days and amount past due and charges late fees (Q-113), before the bills |
-| Deferments | Every night at 00:50 | Makes pending repayment terms ahead of the end of a deferment, and starts repayment the day after it ends (Q-131), before the disclosures |
-| Monthly bills | Every night at 01:00 | Makes the bills due today into `C:\Services\SlsJobs\print\bills` (Q-97) |
-| ACH files | Every night at 01:20 | Posts the ACH debits whose day has come, and builds each lender's Nacha file for the next banking day into `C:\Services\SlsJobs\ach\outbound` (R-109) |
-| ACH returns | Every 15 minutes | Loads the bank's return and notification files dropped in `C:\Services\SlsJobs\ach\inbound`, reverses returned payments, and lists what needs a person; does nothing when there is no new file (R-112) |
-| Repayment disclosures | Every night at 01:30 | Makes the waiting Loan Repayment Disclosures into `C:\Services\SlsJobs\print\letters` (Q-89) |
-| End of day | Every 15 minutes | Once a business day has ended, snapshots balances and runs the cash/non-cash check |
+| Deferment | Every night at 00:50 | Makes pending repayment terms ahead of the end of a deferment, and starts repayment the day after it ends (Q-131), before the disclosures |
+| Forgiveness | Every night at 00:55 | Posts the submitted forgiveness batches, after the late fees and before the bills and the ACH files |
+| Billing | Every night at 01:00 | Makes the bills due today into `C:\Services\SlsJobs\print\bills` (Q-97) |
+| Ach | Every night at 01:20 | Posts the ACH debits whose day has come, and builds each lender's Nacha file for the next banking day into `C:\Services\SlsJobs\ach\outbound` (R-109) |
+| Letters | Every night at 01:30 | Makes the waiting Loan Repayment Disclosures into `C:\Services\SlsJobs\print\letters` (Q-89) |
+| EndOfDay | Every 15 minutes | Once a business day has ended, snapshots balances and runs the cash/non-cash check |
+| AchReturns | Every 15 minutes | Loads the bank's return and notification files dropped in `C:\Services\SlsJobs\ach\inbound`, reverses returned payments, and lists what needs a person; does nothing when there is no new file (R-112) |
 
-- Run one now: Task Scheduler › Pegasus › right-click › **Run**, or
-  `Start-ScheduledTask -TaskPath \Pegasus\ -TaskName 'Interest accrual'`.
+- **Run one now:** the **Run now** button on the Job Schedule page (the next heartbeat starts it), or by hand on the server:
+  `C:\Services\SlsJobs\Run\Sls.Jobs.Run.exe Accrual` (or `.\run-job.ps1 -Job Accrual`, a thin starter for it).
 - Run log: every run is recorded in the database (the `JobRuns` table) and shown on the **Job Runs** page, with a traffic light under the login name for people who can view it ([docs/help/job-runs.md](docs/help/job-runs.md)). A run that found nothing to do is kept for a week, every other run for 13 months. Only if the database can't be reached does the wrapper write the old flat file, `C:\Services\SlsJobs\logs\<job>-<yyyy-MM>.log`.
 - **Site id and hooks** (docs/12-site-setup-and-hooks.md): `.\install-jobs.ps1 -SiteId ACME` names the client; then an optional `hooks\<Job>.ACME.begin.ps1` runs before a job and `.end.ps1` after it (settings overrides, renaming or moving files). A failing begin hook stops the job (exit 91), a failing end hook is logged (exit 92). Examples are in the package's `hooks-examples` folder; the list of configuration points is in docs/12.
-- Update: build and install again after changing a job or applying a migration (the old programs are replaced,
+- Update: apply the migrations first (the heartbeat needs the `JobSchedules` table), then build and install again (the old programs are replaced, the old per-job tasks are removed,
   the logs kept). Remove: delete the tasks in Task Scheduler and `C:\Services\SlsJobs`.
 - Running a job from your PC as well is safe: interest is never charged twice and each business day is
   checked once.
@@ -450,10 +455,10 @@ unzipped folder:
 
 ```powershell
 .\install-jobs.ps1 -Target Dev                                           # the UAT jobs are left alone
-Start-ScheduledTask -TaskPath '\Pegasus Dev\' -TaskName 'Interest accrual'   # run one now
+C:\Services\SlsDevJobs\Run\Sls.Jobs.Run.exe Accrual --target Dev           # run one now (or Run now on the Dev site's Job Schedule page)
 ```
 
-It installs a second set: programs, logs and print folders in `C:\Services\SlsDevJobs`, the same six tasks (same times) under **Pegasus Dev** in
+It installs a second set: programs, logs and print folders in `C:\Services\SlsDevJobs`, its own **Heartbeat** task under **Pegasus Dev** in
 Task Scheduler, and read/write for SYSTEM on `ScholarshipLoanServicing_Dev` only (`dev-jobs-login.sql`). The jobs get the Dev connection string
 and print folders from environment variables that `run-job.ps1 -Target Dev` sets, so the programs are identical to the UAT ones. The two sets share
 no files, tasks or database; reinstall Dev as often as you like. After a Dev migration that changes a job, publish and install again.

@@ -2261,6 +2261,121 @@ namespace Sls.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Sls.Domain.JobSchedule", b =>
+                {
+                    b.Property<string>("JobName")
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("IntervalMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("LastStartedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("NextDueUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime?>("RunRequestedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("RunRequestedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("RunningSinceUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ScheduleType")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(8)");
+
+                    b.Property<TimeOnly?>("TimeOfDay")
+                        .HasColumnType("time(0)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("JobName");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("NextDueUtc");
+
+                    b.HasIndex("RunRequestedByUserId");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.ToTable("JobSchedules", t =>
+                        {
+                            t.HasCheckConstraint("CK_JobSchedule_ScheduleType", "[ScheduleType] IN ('DAILY', 'INTERVAL')");
+
+                            t.HasCheckConstraint("CK_JobSchedule_When", "([ScheduleType] = 'DAILY' AND [TimeOfDay] IS NOT NULL AND [IntervalMinutes] IS NULL) OR ([ScheduleType] = 'INTERVAL' AND [TimeOfDay] IS NULL AND [IntervalMinutes] BETWEEN 5 AND 1440)");
+                        });
+                });
+
+            modelBuilder.Entity("Sls.Domain.JobSchedulerStatus", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("LastTickAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("LastTickMachine")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.ToTable("JobSchedulerStatuses", t =>
+                        {
+                            t.HasCheckConstraint("CK_JobSchedulerStatus_OneRow", "[Id] = 1");
+                        });
+                });
+
             modelBuilder.Entity("Sls.Domain.Lender", b =>
                 {
                     b.Property<int>("LenderId")
@@ -6673,6 +6788,41 @@ namespace Sls.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("ReviewedByUserId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Sls.Domain.JobSchedule", b =>
+                {
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("RunRequestedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Sls.Domain.JobSchedulerStatus", b =>
+                {
+                    b.HasOne("Sls.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
 
                     b.HasOne("Sls.Domain.AppUser", null)
                         .WithMany()

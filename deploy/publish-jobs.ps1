@@ -14,7 +14,7 @@ $out = Join-Path $repo 'artifacts\sls-jobs'
 $zip = Join-Path $repo 'artifacts\sls-jobs.zip'
 
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
-foreach ($job in 'Accrual', 'Delinquency', 'Deferment', 'EndOfDay', 'Billing', 'Ach', 'AchReturns', 'Letters', 'Forgiveness') {
+foreach ($job in 'Accrual', 'Delinquency', 'Deferment', 'EndOfDay', 'Billing', 'Ach', 'AchReturns', 'Letters', 'Forgiveness', 'Run') {
     & dotnet publish (Join-Path $repo "src\Jobs\Sls.Jobs.$job") -c Release -r win-x64 --self-contained -o (Join-Path $out $job)
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish of $job failed." }
 }

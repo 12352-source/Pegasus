@@ -135,6 +135,19 @@ The scheduled jobs' logs move from flat files to the database, so the nightly re
 | R-130 | ✅ People who can view Job Runs see a small **traffic light under the login name** in the top right of every page: **green** (all good), **yellow** (a warning), **red** (an error). It shows the **worst unreviewed run, or a late job** (R-131), so a failure at night does not turn green again by itself before someone has seen it. It is **never colour alone** (a word and a symbol too), it opens the Job Runs page, and it refreshes every few minutes. |
 | R-131 | ✅ A job that has run before but not **when expected** (about 26 hours for the nightly jobs, 1 hour for the 15-minute jobs) makes the light **yellow** until it runs. A job that has never been recorded is not expected. |
 
+### The job schedule page and the heartbeat ✅ (decided by the user 2026-12-01, Q-169; built)
+Permissioned users change when the jobs run from a page, in a way that also works in the cloud.
+
+| ID | Requirement |
+|----|-------------|
+| R-132 | ✅ **The schedule is data**: one **job schedule** row per job (when it runs, and whether it is on), in the database. A single **heartbeat**, run every minute, reads it and starts the jobs that are due. It replaces one Task Scheduler task per job (today) and, in AWS, one EventBridge rule per job: **one** heartbeat task or schedule is all that is registered, so the page needs no server rights and no cloud API, and works the same on a developer PC, UAT and AWS. Only the way the heartbeat *starts* a job differs (a process today; an ECS task per due job in AWS, Q-145). |
+| R-133 | ✅ A **Job Schedule** page lists the jobs with what each does, when it runs, whether it is on, the next run, and the last result. People with the permission can **change the time or interval**, **turn a job on or off** ("remove from the schedule" means off: its history and settings stay), and click **Run now**. |
+| R-134 | ✅ A **daily** job runs at a time of day in the **business time zone** (Central), daylight saving included: a time that doesn't exist on the day the clocks go forward runs at the first moment after the gap, and a time that happens twice runs once. An **interval** job runs every N minutes (5 to 1440), counted from midnight. |
+| R-135 | ✅ **Three permissions** (the Job Schedule fields): **view** (any field at I), **change** (Is Enabled, Schedule Type, Time Of Day and Interval Minutes at U) and **run now** (Run Requested At Utc at U). Every change is in the change history with who made it. |
+| R-136 | ✅ **Safety.** A job never starts while its previous run is still running (a slot that arrives then is skipped). If the heartbeat was not running when a job was due and it comes back **more than 4 hours late**, the run is **skipped, not run at the wrong time**, and recorded as a **Warning** on Job Runs. Two heartbeats can never start the same job (an atomic claim). The page **warns, but does not block**, when the nightly jobs are out of their order (interest, late fees, deferments, forgiveness, bills, ACH files, letters) or an essential one is off. |
+| R-137 | ✅ The heartbeat is watched: once it has ticked, if it has not ticked for **10 minutes**, the status light turns **red** and the page says no job will start. |
+| R-138 | ✅ A .NET **job launcher** (`Sls.Jobs.Run`) does what `deploy\run-job.ps1` did, and is the one entry point for starting a job here and in the cloud: it runs the site hooks (Windows), starts the job program (stopping it after 2 hours), records the run (R-126) with the flat file as fallback, and clears the "running" mark. `run-job.ps1` stays only as a thin starter for running a job by hand. |
+
 ### Credit reporting
 | ID | Requirement |
 |----|-------------|

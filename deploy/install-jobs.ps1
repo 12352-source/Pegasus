@@ -7,13 +7,11 @@
     What it does (safe to run again; each run replaces the programs and the schedule):
       - copies the jobs to C:\Services\SlsJobs (every run is recorded in the database and shown on the Job Runs page; the flat files in C:\Services\SlsJobs\logs are only a fallback for when the database can't be reached)
       - gives the computer's SYSTEM account read/write on the database (jobs-login.sql)
-      - creates four Task Scheduler tasks under \Pegasus, run as SYSTEM:
-          Interest accrual        every night at 00:15: charges interest through yesterday
-          Monthly bills           every night at 01:00: makes the bills due today (Q-97) into C:\Services\SlsJobs\print\bills
-          Repayment disclosures   every night at 01:30: makes the waiting disclosures (Q-89) into C:\Services\SlsJobs\print\letters
-          End of day         every 15 minutes: checks a business day once it has ended (cash/non-cash)
-    The jobs use the UAT database (appsettings.Test.json). To run one now, use Task Scheduler's Run, or:
-        Start-ScheduledTask -TaskPath \Pegasus\ -TaskName 'Interest accrual'
+      - creates ONE Task Scheduler task under \Pegasus, run as SYSTEM: Heartbeat, every minute. It starts the jobs that are due on the Pegasus Job Schedule page
+        (the schedule is data in the database, R-132: Accrual 00:15, Delinquency 00:45, Deferment 00:50, Forgiveness 00:55, Billing 01:00, ACH 01:20, Letters 01:30,
+        End of day and ACH returns every 15 minutes, until someone changes them there). The old task for each job is removed.
+    The jobs use the UAT database (appsettings.Test.json). To run one now, use the Run now button on the Job Schedule page, or:
+        C:\Services\SlsJobs\Run\Sls.Jobs.Run.exe Accrual
 
     With -Target Dev the same programs are installed a second time against the DEV database: files in C:\Services\SlsDevJobs
     (print folders and logs under it), tasks under \Pegasus Dev\, database access from dev-jobs-login.sql
@@ -41,7 +39,7 @@ Write-Host "Installing from $PSScriptRoot"
 Write-Host "  $(if (Test-Path $buildInfo) { Get-Content $buildInfo } else { 'a package with no build label' })"
 
 # 1. Copy the programs, keeping the logs. A job that's running right now is waited for.
-foreach ($name in 'Interest accrual', 'Delinquency', 'Deferments', 'End of day', 'Monthly bills', 'ACH files', 'ACH returns', 'Repayment disclosures', 'Forgiveness') {
+foreach ($name in 'Heartbeat', 'Interest accrual', 'Delinquency', 'Deferments', 'End of day', 'Monthly bills', 'ACH files', 'ACH returns', 'Repayment disclosures', 'Forgiveness') {
     $task = Get-ScheduledTask -TaskPath $taskPath -TaskName $name -ErrorAction SilentlyContinue
     if ($task) {
         $task | Disable-ScheduledTask | Out-Null
@@ -49,7 +47,7 @@ foreach ($name in 'Interest accrual', 'Delinquency', 'Deferments', 'End of day',
     }
 }
 New-Item -ItemType Directory -Force $installPath | Out-Null
-foreach ($job in 'Accrual', 'Delinquency', 'Deferment', 'EndOfDay', 'Billing', 'Ach', 'AchReturns', 'Letters', 'Forgiveness') {
+foreach ($job in 'Accrual', 'Delinquency', 'Deferment', 'EndOfDay', 'Billing', 'Ach', 'AchReturns', 'Letters', 'Forgiveness', 'Run') {
     & robocopy (Join-Path $PSScriptRoot $job) (Join-Path $installPath $job) /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "Copying $job to $installPath failed (robocopy $LASTEXITCODE)." }
 }
@@ -78,46 +76,27 @@ if (Get-Command sqlcmd -ErrorAction SilentlyContinue) {
     Write-Warning "sqlcmd isn't installed here. Run $loginScript in SQL Server Management Studio once, as a SQL administrator."
 }
 
-# 3. The schedule.
-function Register-Job([string]$name, [string]$job, $trigger, [string]$description) {
-    $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
-        -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$installPath\run-job.ps1`" -Job $job -Target $Target" -WorkingDirectory $installPath
-    $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 2) -StartWhenAvailable
-    $principal = New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\SYSTEM' -LogonType ServiceAccount -RunLevel Highest
-    Register-ScheduledTask -TaskPath $taskPath -TaskName $name -Action $action -Trigger $trigger -Settings $settings `
-        -Principal $principal -Description $description -Force | Out-Null
-    Write-Host "Scheduled '$name'."
+# 3. The schedule (R-132). There is ONE Task Scheduler task: the heartbeat, every minute. It reads the job schedule from the database (the Job Schedule page edits it) and starts the jobs
+#    that are due, so nothing here needs changing when someone changes a time. Several heartbeats may overlap (a long job keeps its heartbeat waiting), hence MultipleInstances Parallel.
+$launcher = Join-Path $installPath 'Run\Sls.Jobs.Run.exe'
+$action = New-ScheduledTaskAction -Execute $launcher -Argument "tick --target $Target --root `"$installPath`"" -WorkingDirectory $installPath
+$settings = New-ScheduledTaskSettingsSet -MultipleInstances Parallel -ExecutionTimeLimit (New-TimeSpan -Hours 3 -Minutes 15) -StartWhenAvailable
+$principal = New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+# Every minute, all day: a daily trigger that repeats (works on Windows Server 2016's PowerShell 5.1).
+$everyMinute = New-ScheduledTaskTrigger -Daily -At '00:00'
+$everyMinute.Repetition = (New-ScheduledTaskTrigger -Once -At '00:00' -RepetitionInterval (New-TimeSpan -Minutes 1) -RepetitionDuration (New-TimeSpan -Hours 23 -Minutes 59)).Repetition
+Register-ScheduledTask -TaskPath $taskPath -TaskName 'Heartbeat' -Action $action -Trigger $everyMinute -Settings $settings -Principal $principal -Force `
+    -Description "Pegasus ($Target): every minute, starts the jobs that are due on the Job Schedule page. Several may run at once. Safe to run again." | Out-Null
+Write-Host "Scheduled 'Heartbeat' (every minute)."
+
+# The old tasks, one per job, are gone: the heartbeat starts every job now (running them as well would run each job twice).
+foreach ($name in 'Interest accrual', 'Delinquency', 'Deferments', 'End of day', 'Monthly bills', 'ACH files', 'ACH returns', 'Repayment disclosures', 'Forgiveness') {
+    if (Get-ScheduledTask -TaskPath $taskPath -TaskName $name -ErrorAction SilentlyContinue) {
+        Unregister-ScheduledTask -TaskPath $taskPath -TaskName $name -Confirm:$false
+        Write-Host "Removed the old task '$name'."
+    }
 }
 
-Register-Job 'Interest accrual' 'Accrual' (New-ScheduledTaskTrigger -Daily -At '00:15') `
-    'Pegasus: charges every active loan''s daily interest through yesterday. Safe to run again.'
-
-Register-Job 'Delinquency' 'Delinquency' (New-ScheduledTaskTrigger -Daily -At '00:45') `
-    'Pegasus: brings every active loan''s days and amount past due up to date and charges the late fee for each missed installment, after the interest run and before the bills. Safe to run again.'
-
-Register-Job 'Deferments' 'Deferment' (New-ScheduledTaskTrigger -Daily -At '00:50') `
-    'Pegasus: for deferred loans, makes the pending repayment terms ahead of the end of the deferment and starts repayment the day after it ends, after the interest run and before the repayment disclosures. Safe to run again.'
-
-Register-Job 'Forgiveness' 'Forgiveness' (New-ScheduledTaskTrigger -Daily -At '00:55') `
-    "Pegasus ($Target): posts the saved list of every forgiveness batch a person has submitted, after the late fees are charged and before the bills and the ACH files. Does nothing when no batch is waiting. Safe to run again."
-
-Register-Job 'Monthly bills' 'Billing' (New-ScheduledTaskTrigger -Daily -At '01:00') `
-    "Pegasus ($Target): makes the monthly bills due today, after the interest run, into $installPath\print\bills. Safe to run again."
-
-Register-Job 'ACH files' 'Ach' (New-ScheduledTaskTrigger -Daily -At '01:20') `
-    "Pegasus ($Target): posts the ACH debits whose day has come and builds each lender's Nacha debit file for the next banking day, after the bills, into $installPath\ach\outbound (the transmissions team's watched folder, Q-162 b). Safe to run again."
-
-Register-Job 'Repayment disclosures' 'Letters' (New-ScheduledTaskTrigger -Daily -At '01:30') `
-    "Pegasus ($Target): makes the Loan Repayment Disclosures waiting (new loans, changed terms, staff requests), after the interest run, into $installPath\print\letters. Safe to run again."
-
-# Every 15 minutes, all day: a daily trigger that repeats (works on Windows Server 2016's PowerShell 5.1).
-$every15 = New-ScheduledTaskTrigger -Daily -At '00:05'
-$every15.Repetition = (New-ScheduledTaskTrigger -Once -At '00:05' -RepetitionInterval (New-TimeSpan -Minutes 15) `
-    -RepetitionDuration (New-TimeSpan -Hours 23 -Minutes 55)).Repetition
-Register-Job 'End of day' 'EndOfDay' $every15 `
-    'Pegasus: once a business day has ended, snapshots balances and runs the cash/non-cash check. Does nothing otherwise.'
-Register-Job 'ACH returns' 'AchReturns' $every15 `
-    "Pegasus ($Target): loads the bank's return and notification files dropped in $installPath\ach\inbound (the transmissions team's folder, Q-162 c), reverses the returned payments and lists what needs a person. Does nothing when there is no new file."
-
 Write-Host ''
-Write-Host "Done. Every run is recorded on the Pegasus Job Runs page (flat files in $installPath\logs only if the database couldn't be reached). Run a job now with: Start-ScheduledTask -TaskPath $taskPath -TaskName 'Interest accrual'"
+Write-Host "Done. The jobs and when they run are on the Pegasus Job Schedule page; every run is on the Job Runs page (flat files in $installPath\logs only if the database couldn't be reached)."
+Write-Host "Run a job now from the Job Schedule page, or by hand: $installPath\Run\Sls.Jobs.Run.exe Accrual --target $Target   (or: Start-ScheduledTask -TaskPath $taskPath -TaskName 'Heartbeat' to start the heartbeat)"

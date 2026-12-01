@@ -234,6 +234,22 @@ switch (args[0])
         Console.WriteLine("grouppay: $60.00 posted to billing group " + groupId);
         break;
     }
+    case "jobschedule": // the job schedule rows, a heartbeat that just ticked, and Letters turned off (so the page shows its warning), for the Job Schedule page and its picture
+    {
+        await using var sp = Services();
+        await using var scope = sp.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SlsDbContext>();
+        await scope.ServiceProvider.GetRequiredService<Sls.Application.JobRuns.JobScheduleService>().EnsureDefaultsAsync();
+        var now = DateTime.UtcNow;
+        if (await db.JobSchedulerStatuses.ExecuteUpdateAsync(u => u.SetProperty(s => s.LastTickAtUtc, now).SetProperty(s => s.LastTickMachine, "SAMPLE-SERVER")) == 0)
+        {
+            db.JobSchedulerStatuses.Add(new JobSchedulerStatus { Id = 1, LastTickAtUtc = now, LastTickMachine = "SAMPLE-SERVER" });
+            await db.SaveChangesAsync();
+        }
+        await db.JobSchedules.Where(s => s.JobName == "Letters").ExecuteUpdateAsync(u => u.SetProperty(s => s.IsEnabled, false).SetProperty(s => s.NextDueUtc, (DateTime?)null));
+        Console.WriteLine("jobschedule: rows ready, the heartbeat ticked now, Letters is off");
+        break;
+    }
     case "jobruns": // sample job runs (a warning and an error not reviewed, a reviewed warning, an OK run, a quiet run and a late job), for the Job Runs page and the status light
     {
         await using var sp = Services();

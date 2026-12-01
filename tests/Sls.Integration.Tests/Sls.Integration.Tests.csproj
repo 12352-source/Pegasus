@@ -20,5 +20,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Sls.Application\Sls.Application.csproj" />
+    <ProjectReference Include="..\..\src\Jobs\Sls.Jobs.Run\Sls.Jobs.Run.csproj" />
   </ItemGroup>
 </Project>

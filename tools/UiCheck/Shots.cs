@@ -66,6 +66,7 @@ static class Shots
             ("ach-files", () => Open("ach-files")),
             ("ach-exceptions", () => Open("ach-exceptions")),
             ("ach-return-rules", () => Open("ach-return-rules")),
+            ("job-schedule", () => Open("job-schedule")),
             // The "jobruns" step adds sample runs (a warning and an error not reviewed, a late job); the picture opens the first run listed.
             ("job-runs", async () =>
             {

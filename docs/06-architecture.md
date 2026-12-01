@@ -50,7 +50,7 @@ ScholarshipLoanServicing/
 - **Permission checks happen on every save** (`PermissionGuard`, an EF Core save interceptor). The website hides
   and locks fields too, but that's only for convenience; the save-time check is what enforces the rules.
   Audit rows are written in the same database transaction as the change they describe.
-- **Scheduled jobs** run as separate scheduled container tasks, started by EventBridge Scheduler. They don't run inside the
+- **Scheduled jobs** run as separate scheduled container tasks, started by EventBridge Scheduler (✅ 2026-12-01, Q-169: **one** heartbeat schedule every minute reads the job schedule from the database, which the Job Schedule page edits, and starts an ECS task per due job, so the page needs no cloud API). They don't run inside the
   website, because the host can stop idle website instances. ✅ **Each job is its own .NET console program**
   (e.g. `dotnet run --project src/Jobs/Sls.Jobs.Accrual -- [--as-of <date>] [--dry-run]`), built into its own
   container and set up as its own scheduled task. Changing one job means testing and installing only

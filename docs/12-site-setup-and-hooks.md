@@ -15,7 +15,7 @@ The id is checked against that pattern before any path is built from it.
 
 ## Hooks
 
-Task Scheduler starts `run-job.ps1`, which starts the job program. In the install's `hooks` folder (`C:\Services\SlsJobs\hooks`) the wrapper looks for:
+The one-minute heartbeat (Task Scheduler today) starts each due job through the **job launcher** (`Sls.Jobs.Run`, R-138), which starts the job program; `run-job.ps1` is only a thin starter for running a job by hand. In the install's `hooks` folder (`C:\Services\SlsJobs\hooks`) the launcher looks for:
 
 | File | When | What it is for |
 |---|---|---|
@@ -30,9 +30,9 @@ without a word. Examples are in the package's `hooks-examples` folder (not insta
 
 **Failures** (decided 2026-11-24):
 
-- A **begin hook that fails** (an error, or a non-zero exit code) **stops the job**. It is not run, the log says why, `run-job.ps1` exits **91** and the task shows as failed.
+- A **begin hook that fails** (an error, or a non-zero exit code) **stops the job**. It is not run, the run is recorded with the hook's words, the launcher exits **91** and the run shows as an Error on Job Runs.
   Running the job on half-set settings is worse than missing a night; the next run, or a run by hand, makes up the day because the jobs are safe to run again.
-- An **end hook that fails** is logged and `run-job.ps1` exits **92** (unless the job itself failed, then its own code). The job has already done its work, so it is **never run again** because of a hook.
+- An **end hook that fails** is logged and the launcher exits **92** (unless the job itself failed, then its own code). The job has already done its work, so it is **never run again** because of a hook.
 
 **Safety.**
 

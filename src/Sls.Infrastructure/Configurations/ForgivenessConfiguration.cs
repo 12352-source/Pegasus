@@ -72,3 +72,30 @@ public class JobRunConfiguration : IEntityTypeConfiguration<JobRun>
         b.HasIndex(x => new { x.Severity, x.ReviewedAtUtc });
     }
 }
+
+public class JobScheduleConfiguration : IEntityTypeConfiguration<JobSchedule>
+{
+    public void Configure(EntityTypeBuilder<JobSchedule> b)
+    {
+        b.HasKey(x => x.JobName);
+        b.Property(x => x.JobName).HasMaxLength(20).IsUnicode(false);
+        b.Property(x => x.ScheduleType).HasMaxLength(8).IsUnicode(false);
+        b.CheckIn(nameof(JobSchedule.ScheduleType), JobScheduleTypes.All);
+        b.Property(x => x.TimeOfDay).HasColumnType("time(0)");
+        b.HasOne<AppUser>().WithMany().HasForeignKey(x => x.RunRequestedByUserId).OnDelete(DeleteBehavior.NoAction);
+        // A daily job has a time of day and no interval; an interval job has 5 to 1440 minutes and no time of day.
+        b.Check("When", "([ScheduleType] = 'DAILY' AND [TimeOfDay] IS NOT NULL AND [IntervalMinutes] IS NULL) OR ([ScheduleType] = 'INTERVAL' AND [TimeOfDay] IS NULL AND [IntervalMinutes] BETWEEN 5 AND 1440)");
+        b.HasIndex(x => x.NextDueUtc);
+    }
+}
+
+public class JobSchedulerStatusConfiguration : IEntityTypeConfiguration<JobSchedulerStatus>
+{
+    public void Configure(EntityTypeBuilder<JobSchedulerStatus> b)
+    {
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Id).ValueGeneratedNever();
+        b.Property(x => x.LastTickMachine).HasMaxLength(60);
+        b.Check("OneRow", "[Id] = 1");
+    }
+}

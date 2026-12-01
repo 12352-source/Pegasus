@@ -26,7 +26,7 @@ public sealed record LateJob(string JobName, DateTime LastRun, TimeSpan Expected
 /// <summary>
 /// What the status light shows (R-130): <see cref="Severity"/> is Error if any run is an unreviewed Error, else Warning if any run is an unreviewed Warning or a job is late, else OK.
 /// </summary>
-public sealed record JobStatus(string Severity, int UnreviewedErrors, int UnreviewedWarnings, IReadOnlyList<LateJob> Late)
+public sealed record JobStatus(string Severity, int UnreviewedErrors, int UnreviewedWarnings, IReadOnlyList<LateJob> Late, bool HeartbeatStopped = false)
 {
     /// <summary>One line for the light's tooltip and the Job Runs page.</summary>
     public string Text
@@ -37,6 +37,7 @@ public sealed record JobStatus(string Severity, int UnreviewedErrors, int Unrevi
             var parts = new List<string>();
             if (UnreviewedErrors > 0) parts.Add($"{UnreviewedErrors} run{(UnreviewedErrors == 1 ? "" : "s")} with an error");
             if (UnreviewedWarnings > 0) parts.Add($"{UnreviewedWarnings} with a warning");
+            if (HeartbeatStopped) parts.Add("the job scheduler has stopped, so no job will start");
             if (Late.Count > 0) parts.Add($"late: {string.Join(", ", Late.Select(l => l.JobName))}");
             return string.Join("; ", parts) + ".";
         }
@@ -172,10 +173,12 @@ public class JobRunService(IDbContextFactory<SlsDbContext> dbFactory, IFieldPerm
         var now = DateTime.UtcNow;
         var late = latest.Where(l => now - l.Last > JobRunRules.MaxGap(l.Job))
             .Select(l => new LateJob(l.Job, business.ToBusinessTime(l.Last), JobRunRules.MaxGap(l.Job))).OrderBy(l => l.JobName).ToList();
-        return Combine(unreviewed.FirstOrDefault(u => u.Severity == JobRunSeverities.Error)?.Count ?? 0, unreviewed.FirstOrDefault(u => u.Severity == JobRunSeverities.Warning)?.Count ?? 0, late);
+        var lastTick = await db.JobSchedulerStatuses.AsNoTracking().Select(s => s.LastTickAtUtc).FirstOrDefaultAsync(ct);
+        var stopped = lastTick is { } tick && now - tick > JobScheduleRules.HeartbeatStopped; // only once it has ticked: a computer with no heartbeat has nothing to watch
+        return Combine(unreviewed.FirstOrDefault(u => u.Severity == JobRunSeverities.Error)?.Count ?? 0, unreviewed.FirstOrDefault(u => u.Severity == JobRunSeverities.Warning)?.Count ?? 0, late, stopped);
     }
 
     /// <summary>The light's colour from the counts and the late jobs.</summary>
-    public static JobStatus Combine(int unreviewedErrors, int unreviewedWarnings, IReadOnlyList<LateJob> late) =>
-        new(unreviewedErrors > 0 ? JobRunSeverities.Error : unreviewedWarnings > 0 || late.Count > 0 ? JobRunSeverities.Warning : JobRunSeverities.Ok, unreviewedErrors, unreviewedWarnings, late);
+    public static JobStatus Combine(int unreviewedErrors, int unreviewedWarnings, IReadOnlyList<LateJob> late, bool heartbeatStopped = false) =>
+        new(unreviewedErrors > 0 || heartbeatStopped ? JobRunSeverities.Error : unreviewedWarnings > 0 || late.Count > 0 ? JobRunSeverities.Warning : JobRunSeverities.Ok, unreviewedErrors, unreviewedWarnings, late, heartbeatStopped);
 }

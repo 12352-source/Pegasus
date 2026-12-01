@@ -1,0 +1,211 @@
+@page "/job-schedule"
+@using Sls.Application.Editing
+@using Sls.Application.JobRuns
+@using Sls.Application.Security
+@using Sls.Domain
+@inject JobScheduleService Schedule
+
+<PageTitle>Job schedule · Pegasus</PageTitle>
+
+<div class="page-head"><h1>Job schedule</h1><PageHelp Guide="job-schedule" /></div>
+
+@if (!_loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (_overview is null)
+{
+    <p class="notice">You don't have access to the job schedule. Ask an administrator if you need it.</p>
+}
+else
+{
+    var o = _overview;
+    <p class="hint">
+        When each scheduled job runs. A heartbeat looks at this list every minute and starts the jobs that are due, so a change here takes effect within a minute. Times are in
+        @Business.ZoneId time. A job turned off is not removed: its settings and its history stay, and <strong>Run now</strong> still works.
+    </p>
+    @if (o.LastTick is null)
+    {
+        <p class="notice" role="status">The heartbeat has not run yet on this system, so no job will start by itself. Run now won't start anything either until it does.</p>
+    }
+    else if (o.HeartbeatStopped)
+    {
+        <p class="error" role="alert"><strong>The heartbeat has stopped.</strong> It last ran at @o.LastTick.Value.ToString("yyyy-MM-dd HH:mm"). No job will start until it runs again.</p>
+    }
+    else
+    {
+        <p class="hint">The heartbeat last ran at @o.LastTick.Value.ToString("yyyy-MM-dd HH:mm:ss").</p>
+    }
+    @if (o.Warnings.Count > 0)
+    {
+        <div class="notice" role="status">
+            <strong>Check the order of the nightly jobs.</strong> These are warnings, not errors; nothing is blocked.
+            <ul class="plain">
+                @foreach (var w in o.Warnings)
+                {
+                    <li>@w</li>
+                }
+            </ul>
+        </div>
+    }
+    <Feedback Error="@_error" Message="@_message" />
+
+    <section class="panel wide">
+        <div class="table-scroll">
+            <table class="grid">
+                <thead>
+                    <tr>
+                        <th scope="col">Job</th>
+                        <th scope="col">On</th>
+                        <th scope="col">When</th>
+                        <th scope="col">Next run</th>
+                        <th scope="col">Last run</th>
+                        <th scope="col"><span class="visually-hidden">Buttons</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var j in o.Jobs)
+                    {
+                        var e = _edit[j.JobName];
+                        <tr>
+                            <td><strong>@j.JobName</strong><br /><span class="hint">@j.Description</span></td>
+                            <td>
+                                @if (o.CanChange)
+                                {
+                                    <input type="checkbox" @bind="e.Enabled" aria-label="@($"{j.JobName} is on")" />
+                                }
+                                else
+                                {
+                                    @(j.IsEnabled ? "On" : "Off")
+                                }
+                            </td>
+                            <td>
+                                @if (o.CanChange)
+                                {
+                                    <select @bind="e.Type" aria-label="@($"How often {j.JobName} runs")">
+                                        <option value="@JobScheduleTypes.Daily">Daily at</option>
+                                        <option value="@JobScheduleTypes.Interval">Every so many minutes</option>
+                                    </select>
+                                    @if (e.Type == JobScheduleTypes.Daily)
+                                    {
+                                        <input type="time" value="@e.Time" @onchange="x => e.Time = x.Value?.ToString() ?? string.Empty" aria-label="@($"Time of day for {j.JobName}")" />
+                                    }
+                                    else
+                                    {
+                                        <input type="number" min="@JobScheduleRules.MinIntervalMinutes" max="@JobScheduleRules.MaxIntervalMinutes" @bind="e.Minutes" class="short" aria-label="@($"Minutes between runs of {j.JobName}")" />
+                                    }
+                                }
+                                else
+                                {
+                                    @j.When
+                                }
+                            </td>
+                            <td class="nowrap">
+                                @if (!j.IsEnabled) { <span class="hint">Off</span> }
+                                else if (j.NextDue is { } next) { @next.ToString("yyyy-MM-dd HH:mm") }
+                                @if (j.RunRequested) { <div><strong>Run now asked for</strong></div> }
+                                else if (j.IsRunning) { <div><strong>Running now</strong></div> }
+                            </td>
+                            <td>
+                                @if (j.LastResult is { } last)
+                                {
+                                    <span class="sev sev-@last.Severity.ToLowerInvariant()">@Result(last.Severity)</span>
+                                    <span class="nowrap">@last.Started.ToString("yyyy-MM-dd HH:mm")</span>
+                                    <div class="hint">@last.Summary</div>
+                                }
+                                else if (j.LastStarted is { } started)
+                                {
+                                    <span class="nowrap">Started @started.ToString("yyyy-MM-dd HH:mm")</span>
+                                }
+                            </td>
+                            <td class="nowrap">
+                                @if (o.CanChange)
+                                {
+                                    <button type="button" class="small" disabled="@_busy" @onclick="() => SaveAsync(j)" aria-label="@($"Save the schedule of {j.JobName}")">Save</button>
+                                }
+                                @if (o.CanRunNow)
+                                {
+                                    <button type="button" class="small" disabled="@(_busy || j.RunRequested || j.IsRunning)" @onclick="() => RunNowAsync(j)" aria-label="@($"Run {j.JobName} now")">Run now</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+
+@code {
+    private sealed class RowEdit
+    {
+        public bool Enabled { get; set; }
+        public string Type { get; set; } = JobScheduleTypes.Daily;
+        public string Time { get; set; } = "";
+        public int? Minutes { get; set; }
+    }
+
+    [Inject] private Sls.Application.Servicing.BusinessClock Business { get; set; } = null!;
+
+    private bool _loaded, _busy;
+    private string? _error, _message;
+    private JobScheduleOverview? _overview;
+    private readonly Dictionary<string, RowEdit> _edit = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (await Schedule.CanViewAsync()) await LoadAsync();
+        _loaded = true;
+    }
+
+    private async Task LoadAsync()
+    {
+        _overview = await Schedule.GetAsync();
+        _edit.Clear();
+        foreach (var j in _overview.Jobs)
+            _edit[j.JobName] = new RowEdit { Enabled = j.IsEnabled, Type = j.ScheduleType, Time = JobScheduleRules.Show(j.TimeOfDay), Minutes = j.IntervalMinutes };
+    }
+
+    private async Task SaveAsync(JobScheduleRow job) => await RunAsync(async () =>
+    {
+        var e = _edit[job.JobName];
+        TimeOnly? time = null;
+        if (e.Type == JobScheduleTypes.Daily)
+        {
+            if (!TimeOnly.TryParse(e.Time, out var parsed)) throw new ValidationException("Enter the time of day.");
+            time = parsed;
+        }
+        await Schedule.SaveAsync(job.JobName, job.RowVersion, e.Enabled, e.Type, time, e.Type == JobScheduleTypes.Interval ? e.Minutes : null);
+        _message = $"{job.JobName} saved: {(e.Enabled ? "on" : "off")}, {(e.Type == JobScheduleTypes.Daily ? $"daily at {e.Time}" : $"every {e.Minutes} minutes")}.";
+    });
+
+    private async Task RunNowAsync(JobScheduleRow job) => await RunAsync(async () =>
+    {
+        await Schedule.RunNowAsync(job.JobName, job.RowVersion);
+        _message = $"{job.JobName} will start within a minute. See Job Runs for the result.";
+    });
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        (_error, _message, _busy) = (null, null, true);
+        try
+        {
+            await action();
+            await LoadAsync();
+        }
+        catch (ValidationException ex)
+        {
+            _error = ex.Message;
+        }
+        catch (FieldPermissionException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static string Result(string severity) => severity switch { JobRunSeverities.Ok => "✓ OK", JobRunSeverities.Warning => "▲ Warning", _ => "✕ Error" };
+}

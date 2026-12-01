@@ -88,6 +88,10 @@ The top bar shows the signed-in user.
 - **The status light**, on every page, under the login name in the top right, for people who can view Job Runs: a coloured dot with a word and a symbol (**OK**, **Warning**, **Error**), opening Job Runs.
 - Every page, tab and form state passes `tools/UiCheck a11y` before it counts as done (R-99); the light is on every page, so every scan covers it.
 
+## Job schedule ✅ (R-132 – R-138, built 2026-12-01)
+- **Controls › Job Schedule**: each job, what it does, **when** it runs (daily at a time, or every N minutes), **on/off**, the **next run**, the **last result**; change the time or interval, turn a job on or off, **Run now**. It warns (without blocking) when the nightly jobs are out of order or an essential one is off, and says when the heartbeat has stopped. Guide `job-schedule`.
+- Every page, tab and form state passes `tools/UiCheck a11y` before it counts as done (R-99).
+
 ## Forgiveness ✅ (R-117 – R-125, decided 2026-11-30, nothing built)
 - **Forgiveness Query** (✅ built 2026-11-30, Servicing menu, guide `forgiveness-query`; *Save as a batch* built too): filters (loan type, interest rate, activity status, academic period, balance from and to), the columns of R-121, **Export to CSV** and **Save as a batch**.
 - **Forgiveness Batches** (✅ built 2026-11-30, guide `forgiveness-batches`; the nightly posting and Reverse are built): saved and submitted batches, a preview before **Submit** (a permission of its own), each batch's loans and what became of them, and **Reverse**.

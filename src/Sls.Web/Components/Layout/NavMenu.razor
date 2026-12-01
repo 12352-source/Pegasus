@@ -77,6 +77,7 @@
             ("Lenders", Page("Lenders"), "lenders"),
             ("Loan Programs", Page("Loan Programs"), "loan-programs"),
             ("Variable Rates", Page("Variable Rates"), "variable-rates"),
+            (FieldCatalog.JobSchedulePage, Sls.Application.JobRuns.JobScheduleService.CanView, "job-schedule"),
             ("Payment Codes", Page("Payment Codes"), "payment-codes"),
             (FieldCatalog.AchReturnRulesPage, Page(FieldCatalog.AchReturnRulesPage), "ach-return-rules"),
             ("Deferment Types", Page("Deferment Types"), "deferment-types"),
@@ -150,6 +151,7 @@
         ["forgiveness-query"] = new(2026, 11, 30),
         ["forgiveness-batches"] = new(2026, 11, 30),
         ["job-runs"] = new(2026, 12, 1),
+        ["job-schedule"] = new(2026, 12, 1),
     };
 
     private const int NewForDays = 30;

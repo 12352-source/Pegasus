@@ -2282,6 +2282,49 @@ One row per scheduled run of a job, written by `deploy\run-job.ps1` (not by the 
 - **Permissions** (`Job Runs` page, entity `JobRun`, system-maintained): any field at **I** opens the page and shows the light; **Reviewed At Utc = U** marks runs reviewed.
 - **The light** is worked out by `JobRunService.StatusAsync`: **Error** if any unreviewed run is an Error; else **Warning** if any run is an unreviewed Warning, or a job that has run before is late (its latest run, quiet or not, is older than its expected gap: 26 hours, or 1 hour for `EndOfDay` and `AchReturns`); else **OK**. A job never recorded is not expected. It shows the counts and names the late jobs.
 
+## JobSchedule and the heartbeat ✅ (R-132 – R-138, decided 2026-12-01, Q-169; built)
+
+### JobSchedule (control table, one row per job)
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `JobName` | varchar(20) PK | ✔ | The same names as `JobRun` |
+| `IsEnabled` | bit | ✔ | Off = the heartbeat never starts it by itself (Run now still works) |
+| `ScheduleType` | varchar(8) | ✔ | `DAILY` or `INTERVAL` |
+| `TimeOfDay` | time(0) | | `DAILY`: the time in the business time zone |
+| `IntervalMinutes` | int | | `INTERVAL`: 5 to 1440, counted from midnight in the business time zone |
+| `NextDueUtc` | datetime2 | | Worked out when the row is saved, enabled or started; empty = the heartbeat works it out |
+| `RunningSinceUtc` | datetime2 | | Set when a run is claimed, cleared when the launcher finishes; a mark older than 3 hours is stale and ignored |
+| `LastStartedAtUtc` | datetime2 | | |
+| `RunRequestedAtUtc`, `RunRequestedByUserId` | datetime2, int FK | | **Run now**: the next heartbeat starts the job and clears these |
+| standard columns | | ✔ | |
+
+Seeded by the heartbeat, not by a migration, from the table below (a job added later gets its row the same way); a job already in the table is never changed by it.
+
+| Job | Default | Why then |
+|-----|---------|----------|
+| Accrual | daily 00:15 | first: interest through yesterday |
+| Delinquency | daily 00:45 | after interest; charges late fees |
+| Deferment | daily 00:50 | after interest |
+| Forgiveness | daily 00:55 | after late fees; before bills and ACH |
+| Billing | daily 01:00 | after forgiveness |
+| Ach | daily 01:20 | after bills |
+| Letters | daily 01:30 | after the others |
+| EndOfDay | every 15 minutes | |
+| AchReturns | every 15 minutes | |
+
+### JobSchedulerStatus (one row, not audited)
+`Id` (always 1), `LastTickAtUtc`, `LastTickMachine`: written by every heartbeat (a direct update, so the change history isn't flooded). The status light uses it (R-137).
+
+### The heartbeat (`Sls.Jobs.Run tick`, every minute)
+1. Writes `LastTickAtUtc`; adds any missing job rows from the defaults.
+2. For each **enabled** job (and any with a **Run now** request): a row with no `NextDueUtc` gets one and waits for it. A job due by its schedule that is **more than 4 hours late** is **skipped** (a Warning is recorded on Job Runs) and its next time is worked out. A job still **running** is skipped (a Run now request waits).
+3. Otherwise it **claims** the job with one conditional update (the row's version must still match, so two heartbeats can't both start it): `RunningSinceUtc` and `LastStartedAtUtc` are set, the next time is worked out from now, and any Run now request is cleared.
+4. It then **starts** the job through the launcher: a child process today (`IJobStarter`; the heartbeat waits for the jobs it started, and its task allows several heartbeats at once); in AWS an ECS task per due job.
+Times: a `DAILY` time that falls in the gap when the clocks go forward runs at the first valid moment after it; one that happens twice runs once (the first). Interval slots are counted from local midnight.
+
+### The launcher (`Sls.Jobs.Run <Job> [--scheduled] [--target Test|Dev]`)
+Does what `run-job.ps1` did, so the behaviour and the exit codes (91 begin hook failed, 92 end hook failed) are unchanged: sets the Dev folders and database for `--target Dev`, finds the key ring certificate, runs the site hooks (Windows only; `<Job>.<SiteId>.begin.ps1` / `.end.ps1`), runs the job program with `--environment Test` (and stops it after 2 hours), records the `JobRun` (with the flat file as fallback), and, for a scheduled start, clears `RunningSinceUtc`. If the job program can't be started the run is an Error (exit code 2).
+
 ## Relationship summary
 
 ```
