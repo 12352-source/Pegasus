@@ -172,6 +172,11 @@ else
                             }
                         </label>
                     }
+                    @if (_codes.FirstOrDefault(c => c.ApplicationCode == _code)?.IsForgiveness == true)
+                    {
+                        <label><span>Reason for the forgiveness</span><input type="text" @bind="_forgivenessNote" maxlength="200" />
+                            <span class="field-hint">Required when the program's method is Service obligation. It goes on the loan's timeline.</span></label>
+                    }
                     <button type="button" class="primary" @onclick="PostAsync">Post payment</button>
                 </div>
                 @if (_payoff is { } payoff)
@@ -387,6 +392,7 @@ else
     private string _source = PaymentSources.Check;
     private List<PaymentApplicationCode> _codes = [];
     private string _code = "";
+    private string _forgivenessNote = "";
     private decimal? _payoff;
     private int? _confirmReverse;
     private string _reverseReason = "";
@@ -435,11 +441,12 @@ else
     private async Task PostAsync()
     {
         var loan = _loan!;
-        if (await Run(() => PaymentData.PostAsync(loan.LoanId, loan.RowVersion, _amount, _effective, _source, _code)))
+        if (await Run(() => PaymentData.PostAsync(loan.LoanId, loan.RowVersion, _amount, _effective, _source, _code, _forgivenessNote)))
         {
             var amount = _amount;
             _amount = 0;
             _code = "";
+            _forgivenessNote = "";
             await ShowAsync(loan.LoanId);
             Message = $"Payment of {amount:C} posted.";
         }

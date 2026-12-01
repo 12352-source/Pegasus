@@ -51,6 +51,8 @@ You see **Payment reversed.** (or **Payment reversed and the returned payment fe
 payment stays in the list with its amounts crossed out in red, a bold **REVERSED** label and the reason under it. The Loans page's
 **Payments** tab shows reversed payments the same way.
 
+**Forgiving a loan by hand.** Choose a payment code marked **Forgiveness, no cash** under **Applied as**. What Pegasus allows depends on the loan program's **How loans are forgiven** setting (Loan Programs): **No forgiveness** refuses it; **a fixed amount** takes any amount up to what is owed; **a percentage** takes an amount up to what is owed and never more than the original amount; **service obligation** (teaching, medical or other service) takes any amount up to what is owed, and a **Reason for the forgiveness** box appears and must be filled in. The reason goes on the loan's timeline.
+
 A payment marked **Forgiveness, no cash** is a forgiveness, not money the borrower paid. To reverse one you also need **Forgiveness Batch › Reversed At Utc** set to **U**, and **Returned** isn't offered as a reason. A forgiveness that came from a **Forgiveness Batch** can't be reversed here: reverse it on that page, so the batch shows it.
 
 ## How to post one payment to a billing group

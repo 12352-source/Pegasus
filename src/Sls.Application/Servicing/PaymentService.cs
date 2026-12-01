@@ -43,12 +43,13 @@ public class PaymentService(
     }
 
     /// <param name="applicationCode">A payment application code (Q-91), or null for the standard order, moving the due date.</param>
-    public Task<int> PostAsync(int loanId, byte[] loanRowVersion, decimal amount, DateOnly effectiveDate, string source, string? applicationCode = null, CancellationToken ct = default) =>
-        PostAsync(loanId, loanRowVersion, amount, effectiveDate, source, applicationCode, alsoSave: null, ct);
+    /// <param name="forgivenessNote">Why, for a forgiveness posted by hand (R-117): required when the loan's program method is Service obligation.</param>
+    public Task<int> PostAsync(int loanId, byte[] loanRowVersion, decimal amount, DateOnly effectiveDate, string source, string? applicationCode = null, string? forgivenessNote = null, CancellationToken ct = default) =>
+        PostAsync(loanId, loanRowVersion, amount, effectiveDate, source, applicationCode, alsoSave: null, ct, forgivenessNote);
 
     /// <param name="alsoSave">Called with the payment and the context just before the save, so something else (a forgiveness batch row pointing at the payment) is saved in the same transaction.</param>
     public async Task<int> PostAsync(int loanId, byte[] loanRowVersion, decimal amount, DateOnly effectiveDate, string source,
-        string? applicationCode, Action<SlsDbContext, Payment>? alsoSave, CancellationToken ct = default)
+        string? applicationCode, Action<SlsDbContext, Payment>? alsoSave, CancellationToken ct = default, string? forgivenessNote = null)
     {
         var set = await permissions.GetForCurrentUserAsync(ct);
         if (!set.CanCreate(nameof(Payment))) throw new FieldPermissionException(["add Payment records"]);
@@ -76,12 +77,30 @@ public class PaymentService(
                 ?? throw new ValidationException("Choose an active payment code.");
             (payment.ApplicationCode, payment.ApplicationMethod, payment.AdvancesDueDate, payment.IsForgiveness) = (code.ApplicationCode, code.ApplicationMethod, code.AdvancesDueDate, code.IsForgiveness);
         }
+        // A forgiveness posted by hand follows the program's method (R-117). A batch (alsoSave given) was already checked by its own plan.
+        if (payment.IsForgiveness && alsoSave is null)
+        {
+            var method = await db.LoanPrograms.AsNoTracking().Where(p => p.LoanTypeCode == loan.LoanTypeCode).Select(p => p.ForgivenessMethod).SingleOrDefaultAsync(ct) ?? ForgivenessMethods.None;
+            switch (method)
+            {
+                case ForgivenessMethods.Fixed or ForgivenessMethods.Percent when amount > ledger.PayoffOn(effectiveDate):
+                    throw new ValidationException($"A forgiveness can't be more than the balance owed ({ledger.PayoffOn(effectiveDate):C}).");
+                case ForgivenessMethods.Percent when amount > loan.OriginalPrincipalAmount:
+                    throw new ValidationException($"A percentage forgiveness is a share of the original amount, so it can't be more than {loan.OriginalPrincipalAmount:C}.");
+                case ForgivenessMethods.Service when string.IsNullOrWhiteSpace(forgivenessNote):
+                    throw new ValidationException("Say why this service obligation is being forgiven (what the staff member saw, for example the verification received).");
+                case ForgivenessMethods.Fixed or ForgivenessMethods.Percent or ForgivenessMethods.Service:
+                    break;
+                default:
+                    throw new ValidationException("This loan's program doesn't forgive loans (its forgiveness method is No forgiveness). Change the method on Loan Programs first.");
+            }
+        }
         try { ledger.Recalculate(effectiveDate, (payment, amount), reverse: null, today); }
         catch (PaymentTooLargeException ex) when (ex.Balance is null) { throw new ValidationException(ex.Message + " Payments can't be more than the payoff (Q-63)."); }
         catch (PaymentTooLargeException ex) { throw new ValidationException(ex.Message + $" Payment code {payment.ApplicationCode} puts it all on {ex.Balance}, so it can't be more than that (Q-91)."); }
         ledger.WriteJournal(accrualRunId: null);
         if (payment.IsForgiveness) // R-108: the loan's timeline says it was forgiven
-            LoanTimeline.Add(db, loan, effectiveDate, LoanEventTypes.Forgiven, $"Forgiven: {LoanTimeline.Money(amount)}", $"Posted with payment code {payment.ApplicationCode}");
+            LoanTimeline.Add(db, loan, effectiveDate, LoanEventTypes.Forgiven, $"Forgiven: {LoanTimeline.Money(amount)}", $"Posted with payment code {payment.ApplicationCode}" + (string.IsNullOrWhiteSpace(forgivenessNote) ? "" : $". Reason: {forgivenessNote.Trim()}"));
         alsoSave?.Invoke(db, payment);
 
         await SaveAsync(db, ct);
