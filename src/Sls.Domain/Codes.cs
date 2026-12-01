@@ -24,7 +24,7 @@ public static class ForgivenessMethods
     {
         Fixed => "A fixed dollar amount",
         Percent => "A percentage of the original amount",
-        Service => "Teaching service",
+        Service => "Service obligation",
         _ => "No forgiveness",
     };
 }

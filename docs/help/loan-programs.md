@@ -57,13 +57,13 @@ new loans only, but rate changes made on the **Variable Rates** page reach every
 On the **Details** tab, under **Forgiveness and academic period**:
 
 1. **How loans are forgiven**: a program forgives its loans one way: **no forgiveness**, **a fixed dollar amount**, **a percentage of the
-   original amount**, or **teaching service**. A fixed amount can be from $0.01 up to the loan's current balance; a percentage is of
+   original amount**, or a **service obligation** (the borrower owes service such as teaching or medical service; staff will enter the months served by hand, which isn't built yet). A fixed amount can be from $0.01 up to the loan's current balance; a percentage is of
    the original principal amount, never of the current balance.
 2. Choose the **Forgiveness payment code**: the code a forgiveness is posted with. It must be a code marked **Forgiveness** on **Payment Codes**. It is needed as soon as the program forgives (not "No forgiveness"), and a forgiveness batch can't be saved without it.
 3. Tick **Loans need an academic period** if every loan of the program must have the month and year its grant or scholarship starts and
    ends. When it is off, the period is optional and the loan load doesn't require it.
-4. **What a stop refunds**, **Refund collection costs and fees too** and **A stop pauses the term** are for a program with a teaching
-   service duty. They aren't used yet.
+4. **What a stop refunds**, **Refund collection costs and fees too** and **A stop pauses the term** are for a program with a service
+   obligation. They aren't used yet.
 5. Click **Save**.
 
 Forgiving a loan is done with a payment code that has **Forgiveness** ticked (see **Payment Codes**).
