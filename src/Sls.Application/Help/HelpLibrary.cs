@@ -40,6 +40,7 @@ public sealed class HelpLibrary(IFileProvider files)
         new("loan-entry", "Loan Entry", "Borrowers and loans"),
         new("forgiveness-query", "Forgiveness Query", "Borrowers and loans"),
         new("forgiveness-batches", "Forgiveness Batches", "Borrowers and loans"),
+        new("job-runs", "Job Runs", "Reports"),
         new("lenders", "Lenders", "Setup"),
         new("loan-programs", "Loan Programs", "Setup"),
         new("variable-rates", "Variable Rates", "Setup"),

@@ -83,6 +83,11 @@ The top bar shows the signed-in user.
 - **ACH Return Rules** (menu: Controls): what happens after each return code (retry, stop ACH, review, none), whether the returned payment fee is charged, and the retries. A code is fixed once added.
 - Each has a how-to guide (`ach-files`, `ach-exceptions`, `ach-return-rules`). Every page, tab and form state passes `tools/UiCheck a11y` (R-99); the scan has an `ach` step that adds sample files, returns and notices to its throwaway database.
 
+## Job runs and the status light ✅ (R-126 – R-131, built 2026-12-01)
+- **Controls › Job Runs** (or Reports): the recorded runs of the scheduled jobs, filtered by job, result, dates and *not yet reviewed*; **Show** opens a run's summary, output and hook output; **Mark reviewed** (a note is required) for one run or all unreviewed runs shown. Guide `job-runs`.
+- **The status light**, on every page, under the login name in the top right, for people who can view Job Runs: a coloured dot with a word and a symbol (**OK**, **Warning**, **Error**), opening Job Runs.
+- Every page, tab and form state passes `tools/UiCheck a11y` before it counts as done (R-99); the light is on every page, so every scan covers it.
+
 ## Forgiveness ✅ (R-117 – R-125, decided 2026-11-30, nothing built)
 - **Forgiveness Query** (✅ built 2026-11-30, Servicing menu, guide `forgiveness-query`; *Save as a batch* built too): filters (loan type, interest rate, activity status, academic period, balance from and to), the columns of R-121, **Export to CSV** and **Save as a batch**.
 - **Forgiveness Batches** (✅ built 2026-11-30, guide `forgiveness-batches`; the nightly posting and Reverse are built): saved and submitted batches, a preview before **Submit** (a permission of its own), each batch's loans and what became of them, and **Reverse**.

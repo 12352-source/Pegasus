@@ -123,6 +123,18 @@ A client runs a **teaching fellowship** (the sample is the *MI Future Educator F
 | R-107 | ⚠ The **grace period is a deferment** (R-89): 12 months for a completer, 6 for a non-completer, **set on the program**, then repayment begins on the trigger date (R-77). A deferment period **extends the 10-year term** (R-101, Q-147). |
 | R-108 | ⚠ The loan and every change in service (EPP reported, employment verified, service credited, converted, stopped, refund due, forgiven) appear on the **loan timeline** (R-83) and, for money, in the **journal** (R-73). The new fields get **field permissions** (docs/03). Credit reporting, the monthly default file and the 1099 treatment are open (Q-160). |
 
+### Job run log and the status light ✅ (decided by the user 2026-12-01, Q-168; built)
+The scheduled jobs' logs move from flat files to the database, so the nightly results can be checked in Pegasus.
+
+| ID | Requirement |
+|----|-------------|
+| R-126 | ✅ Every scheduled run of a job is **recorded in the database** (one **job run** row: the job, when it started and ended, its exit code, a result, a one-line summary, and its full output and any hook output). The job wrapper (`run-job.ps1`) writes it, so a run that fails before the job program even starts (a bad option, a failed begin hook) is recorded too. This **replaces the flat log files**. **Only if the database can't be reached** does the wrapper still write the flat file, so an outage is never invisible. The output holds no SSN, driver license or bank account number, as before. |
+| R-127 | ✅ Each run has a **result**: **OK** (exit code 0), **Warning** (exit code 1: the job worked but something needs a person, such as a loan that couldn't be posted or a bank file that was refused), or **Error** (any other exit code: bad setup or arguments, a failed begin or end hook, a crash). |
+| R-128 | ✅ A run that found **nothing to do** (the 15-minute jobs and the forgiveness run, exit code 0) is recorded as a small row with no output and **deleted after 7 days**. Every other run is **kept for 13 months**. |
+| R-129 | ✅ A **Job Runs** page lists the runs (filter by job, result, dates, and not yet reviewed) and shows a run's output. **Viewing needs a permission of its own** (Job Run fields). A Warning or Error run stays **unreviewed** until a person with the higher permission (**Reviewed At Utc = U**) clicks **Mark reviewed** and types a note (one run, or every unreviewed run shown). Who reviewed it, when and the note are kept. |
+| R-130 | ✅ People who can view Job Runs see a small **traffic light under the login name** in the top right of every page: **green** (all good), **yellow** (a warning), **red** (an error). It shows the **worst unreviewed run, or a late job** (R-131), so a failure at night does not turn green again by itself before someone has seen it. It is **never colour alone** (a word and a symbol too), it opens the Job Runs page, and it refreshes every few minutes. |
+| R-131 | ✅ A job that has run before but not **when expected** (about 26 hours for the nightly jobs, 1 hour for the 15-minute jobs) makes the light **yellow** until it runs. A job that has never been recorded is not expected. |
+
 ### Credit reporting
 | ID | Requirement |
 |----|-------------|

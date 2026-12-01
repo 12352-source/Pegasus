@@ -438,7 +438,7 @@ and creates four Task Scheduler tasks under **Pegasus**, run as SYSTEM:
 
 - Run one now: Task Scheduler › Pegasus › right-click › **Run**, or
   `Start-ScheduledTask -TaskPath \Pegasus\ -TaskName 'Interest accrual'`.
-- Logs: `C:\Services\SlsJobs\logs`, one file per job per month. The end-of-day job only logs real runs.
+- Run log: every run is recorded in the database (the `JobRuns` table) and shown on the **Job Runs** page, with a traffic light under the login name for people who can view it ([docs/help/job-runs.md](docs/help/job-runs.md)). A run that found nothing to do is kept for a week, every other run for 13 months. Only if the database can't be reached does the wrapper write the old flat file, `C:\Services\SlsJobs\logs\<job>-<yyyy-MM>.log`.
 - **Site id and hooks** (docs/12-site-setup-and-hooks.md): `.\install-jobs.ps1 -SiteId ACME` names the client; then an optional `hooks\<Job>.ACME.begin.ps1` runs before a job and `.end.ps1` after it (settings overrides, renaming or moving files). A failing begin hook stops the job (exit 91), a failing end hook is logged (exit 92). Examples are in the package's `hooks-examples` folder; the list of configuration points is in docs/12.
 - Update: build and install again after changing a job or applying a migration (the old programs are replaced,
   the logs kept). Remove: delete the tasks in Task Scheduler and `C:\Services\SlsJobs`.

@@ -49,3 +49,26 @@ public class ForgivenessBatchLoanConfiguration : IEntityTypeConfiguration<Forgiv
         b.HasIndex(x => x.LoanId);
     }
 }
+
+public class JobRunConfiguration : IEntityTypeConfiguration<JobRun>
+{
+    public void Configure(EntityTypeBuilder<JobRun> b)
+    {
+        b.HasKey(x => x.JobRunId);
+        b.Property(x => x.JobName).HasMaxLength(20).IsUnicode(false);
+        b.Property(x => x.Target).HasMaxLength(4).IsUnicode(false);
+        b.CheckIn(nameof(JobRun.Target), ["Test", "Dev"]);
+        b.Property(x => x.SiteId).HasMaxLength(30).IsUnicode(false);
+        b.Property(x => x.MachineName).HasMaxLength(60);
+        b.Property(x => x.Severity).HasMaxLength(7).IsUnicode(false);
+        b.CheckIn(nameof(JobRun.Severity), JobRunSeverities.All);
+        b.Property(x => x.Summary).HasMaxLength(300);
+        b.Property(x => x.ReviewNote).HasMaxLength(500);
+        b.HasOne<AppUser>().WithMany().HasForeignKey(x => x.ReviewedByUserId).OnDelete(DeleteBehavior.NoAction);
+        // A review is a Warning or an Error that has been looked at: all three fields go together.
+        b.Check("Review", "([ReviewedAtUtc] IS NULL AND [ReviewedByUserId] IS NULL AND [ReviewNote] IS NULL) OR ([ReviewedAtUtc] IS NOT NULL AND [ReviewedByUserId] IS NOT NULL AND [ReviewNote] IS NOT NULL)");
+        b.HasIndex(x => x.StartedAtUtc);
+        b.HasIndex(x => new { x.JobName, x.StartedAtUtc });
+        b.HasIndex(x => new { x.Severity, x.ReviewedAtUtc });
+    }
+}

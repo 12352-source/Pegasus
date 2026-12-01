@@ -235,6 +235,15 @@ static class Accessibility
                         await Scan($"{label} › asked to confirm reversing the batch ({i + 1})");
                     }
                 }
+                // A job run's details ("Show run ..."): its output, and the review box for one that is not reviewed.
+                var showRuns = page.GetByRole(AriaRole.Button, new() { NameRegex = new Regex(@"^Show run ") });
+                for (var i = 0; i < Math.Min(2, await showRuns.CountAsync()); i++)
+                {
+                    await Open(path);
+                    await page.GetByRole(AriaRole.Button, new() { NameRegex = new Regex(@"^Show run ") }).Nth(i).ClickAsync();
+                    await page.WaitForTimeoutAsync(1200);
+                    await Scan($"{label} › a run's details ({i + 1})");
+                }
                 Console.WriteLine($"{(findings.Count == before ? "OK  " : "FAIL")} {label}{(tabs.Count > 0 ? $" ({tabs.Count} tabs)" : "")}");
             }
             catch (Exception ex)

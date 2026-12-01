@@ -7,7 +7,8 @@
     <header class="topbar">
         <a class="brand" href="">Pegasus</a>
         <AuthorizeView>
-            <span class="who">
+            <div class="who">
+                <span class="who-line">
                 @context.User.FindFirst(SlsClaims.DisplayName)?.Value
                 @if (Configuration.UsesEntraId())
                 {
@@ -18,7 +19,9 @@
                     <span class="dev-badge" title="Development sign-in: you are signed in as your Windows account">dev sign-in</span>
                 }
                 @* Windows sign-in: the browser signs in with the Windows account; there's nothing to sign out of. *@
-            </span>
+                </span>
+                <JobStatusLight />
+            </div>
         </AuthorizeView>
     </header>
     <NavMenu />

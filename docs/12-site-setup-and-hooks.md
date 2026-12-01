@@ -26,7 +26,7 @@ Task Scheduler starts `run-job.ps1`, which starts the job program. In the instal
 without a word. Examples are in the package's `hooks-examples` folder (not installed): copy one to `hooks`, rename `EXAMPLE` to the site id, and change it.
 
 **Parameters.** Both hooks are called with `-Job -SiteId -Root -Target`. The end hook also gets `-JobExitCode` and `-JobOutput`. Whatever a hook writes goes to the job's log
-(`logs\<job>-<yyyy-MM>.log`); a hook that works and says nothing leaves no trace (the returns job runs every 15 minutes).
+(the run's hook output on the **Job Runs** page, or the flat file `logs\<job>-<yyyy-MM>.log` when the database could not be reached); a hook that works and says nothing leaves no trace (the returns job runs every 15 minutes).
 
 **Failures** (decided 2026-11-24):
 

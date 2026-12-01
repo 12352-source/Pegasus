@@ -66,6 +66,13 @@ static class Shots
             ("ach-files", () => Open("ach-files")),
             ("ach-exceptions", () => Open("ach-exceptions")),
             ("ach-return-rules", () => Open("ach-return-rules")),
+            // The "jobruns" step adds sample runs (a warning and an error not reviewed, a late job); the picture opens the first run listed.
+            ("job-runs", async () =>
+            {
+                await Open("job-runs");
+                await page.GetByRole(AriaRole.Button, new() { NameRegex = new System.Text.RegularExpressions.Regex(@"^Show run ") }).First.ClickAsync();
+                await page.WaitForTimeoutAsync(1500);
+            }),
             // The "forgiveness" step adds a submitted batch and a saved one; the picture shows the saved one's preview with its submit controls.
             ("forgiveness-batches", async () =>
             {

@@ -27,6 +27,8 @@ public static class DependencyInjection
         services.AddScoped<Reporting.ForgivenessQueryService>();
         services.AddScoped<Reporting.ForgivenessBatchService>();
         services.AddScoped<Reporting.ForgivenessPostingService>();
+        services.AddScoped<JobRuns.JobRunService>();
+        services.AddScoped<JobRuns.JobStatusSignal>();
         services.AddScoped<LoanProgramService>();
         services.AddSingleton<FieldHelpCache>();
         services.AddScoped<FieldHelpService>();

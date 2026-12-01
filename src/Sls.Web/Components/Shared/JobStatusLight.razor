@@ -1,0 +1,55 @@
+@implements IDisposable
+@using Sls.Application.JobRuns
+@using Sls.Domain
+@inject JobRunService Jobs
+@inject JobStatusSignal Signal
+
+@* R-130: a small traffic light under the login name, for people who can view Job Runs. A word and a symbol go with the colour, so it never relies on colour alone. *@
+@if (_status is { } s)
+{
+    <a class="job-light job-light-@Css(s.Severity)" href="job-runs" title="@s.Text">
+        <span class="job-dot" aria-hidden="true">@Symbol(s.Severity)</span>
+        <span>Jobs: @JobRunSeverities.Label(s.Severity)</span>
+        <span class="visually-hidden">. @s.Text Opens the job runs.</span>
+    </a>
+}
+
+@code {
+    private JobStatus? _status;
+    private Timer? _timer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshAsync();
+        Signal.Changed += OnChanged;
+        _timer = new Timer(_ => OnChanged(), null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
+    }
+
+    private void OnChanged() => _ = InvokeAsync(async () =>
+    {
+        await RefreshAsync();
+        StateHasChanged();
+    });
+
+    private async Task RefreshAsync()
+    {
+        try
+        {
+            _status = await Jobs.CanViewAsync() ? await Jobs.StatusAsync() : null;
+        }
+        catch (Exception)
+        {
+            _status = null; // the light is a convenience: a page must never fail because of it
+        }
+    }
+
+    private static string Css(string severity) => severity.ToLowerInvariant();
+
+    private static string Symbol(string severity) => severity switch { JobRunSeverities.Ok => "✓", JobRunSeverities.Warning => "▲", _ => "✕" };
+
+    public void Dispose()
+    {
+        Signal.Changed -= OnChanged;
+        _timer?.Dispose();
+    }
+}

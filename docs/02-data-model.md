@@ -2256,6 +2256,32 @@ One row per program and years of funding: `LoanProgramId`, `FundingYears` (tinyi
 ### Worked example (proposed formula, to confirm)
 Awards of **$10,000 for each of 2 years** = **$20,000**; 2 years of funding = **4 years of service owed**. The student completes the EPP, teaches **1 year** (not critical-needs), then stops teaching. Credit = 1 ÷ 4 = 25% = **$5,000 forgiven** by the one verified period. The loan converts at **$15,000, 0%, 120 payments of $125.00**, repayment beginning after the 12-month grace. If the student teaches **in a critical-needs district**, the duty is **3 years**, so the same year is worth 1 ÷ 3 = $6,666.67 forgiven and $13,333.33 owed.
 
+## JobRun and the status light ✅ (R-126 – R-131, decided 2026-12-01, Q-168; built)
+
+One row per scheduled run of a job, written by `deploy\run-job.ps1` (not by the .NET job programs, so a run that never started is recorded too). It replaces the flat files in `logs\`.
+
+| Column | Type | Required | Notes |
+|--------|------|----------|-------|
+| `JobRunId` | int identity PK | ✔ | |
+| `JobName` | varchar(20) | ✔ | `Accrual`, `Delinquency`, `Deferment`, `EndOfDay`, `Billing`, `Ach`, `AchReturns`, `Letters`, `Forgiveness` |
+| `Target` | varchar(4) | ✔ | `Test` (UAT) or `Dev` |
+| `SiteId` | varchar(30) | | From `site-id.txt` |
+| `MachineName` | varchar(60) | ✔ | |
+| `StartedAtUtc`, `EndedAtUtc` | datetime2 | ✔ | |
+| `ExitCode` | int | ✔ | 0 fine, 1 needs a person, 2 bad arguments or setup, 91 begin hook failed, 92 end hook failed |
+| `Severity` | varchar(7) | ✔ | `OK` (0), `WARNING` (1), `ERROR` (anything else) |
+| `IsQuiet` | bit | ✔ | The job had nothing to do (exit 0, "Nothing to do", no hook output). No output is kept; deleted after 7 days |
+| `Summary` | nvarchar(300) | ✔ | The first line the job printed, or why it failed |
+| `Output` | nvarchar(max) | | What the job printed (cut at 500,000 characters, with a note) |
+| `HookOutput` | nvarchar(max) | | What the site hooks printed, and that a hook failed |
+| `ReviewedAtUtc`, `ReviewedByUserId`, `ReviewNote` | datetime2, int FK, nvarchar(500) | | Set by **Mark reviewed** (Warning and Error runs only). The note is required |
+| standard columns | | ✔ | The wrapper writes them as SYSTEM (user 1) |
+
+- **Retention:** the wrapper deletes quiet rows older than 7 days and every row older than 13 months, after each run. Needs only the jobs account's existing db_datawriter.
+- **Fallback:** if the insert fails the wrapper writes the old flat file (`logs\<job>-<yyyy-MM>.log`) with a note saying why.
+- **Permissions** (`Job Runs` page, entity `JobRun`, system-maintained): any field at **I** opens the page and shows the light; **Reviewed At Utc = U** marks runs reviewed.
+- **The light** is worked out by `JobRunService.StatusAsync`: **Error** if any unreviewed run is an Error; else **Warning** if any run is an unreviewed Warning, or a job that has run before is late (its latest run, quiet or not, is older than its expected gap: 26 hours, or 1 hour for `EndOfDay` and `AchReturns`); else **OK**. A job never recorded is not expected. It shows the counts and names the late jobs.
+
 ## Relationship summary
 
 ```

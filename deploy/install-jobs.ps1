@@ -5,7 +5,7 @@
 
 .DESCRIPTION
     What it does (safe to run again; each run replaces the programs and the schedule):
-      - copies the jobs to C:\Services\SlsJobs (logs go to C:\Services\SlsJobs\logs, one file per job per month)
+      - copies the jobs to C:\Services\SlsJobs (every run is recorded in the database and shown on the Job Runs page; the flat files in C:\Services\SlsJobs\logs are only a fallback for when the database can't be reached)
       - gives the computer's SYSTEM account read/write on the database (jobs-login.sql)
       - creates four Task Scheduler tasks under \Pegasus, run as SYSTEM:
           Interest accrual        every night at 00:15: charges interest through yesterday
@@ -120,4 +120,4 @@ Register-Job 'ACH returns' 'AchReturns' $every15 `
     "Pegasus ($Target): loads the bank's return and notification files dropped in $installPath\ach\inbound (the transmissions team's folder, Q-162 c), reverses the returned payments and lists what needs a person. Does nothing when there is no new file."
 
 Write-Host ''
-Write-Host "Done. Logs: $installPath\logs. Run a job now with: Start-ScheduledTask -TaskPath $taskPath -TaskName 'Interest accrual'"
+Write-Host "Done. Every run is recorded on the Pegasus Job Runs page (flat files in $installPath\logs only if the database couldn't be reached). Run a job now with: Start-ScheduledTask -TaskPath $taskPath -TaskName 'Interest accrual'"

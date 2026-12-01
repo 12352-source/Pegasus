@@ -63,6 +63,7 @@
             ("Bills made", Page(FieldCatalog.BillingStatementsPage), "reports/bills-made"),
             ("Disclosures made", Page(FieldCatalog.RepaymentDisclosuresPage), "reports/disclosures-made"),
             ("Delinquent loans", Page("Delinquency Actions"), "reports/delinquent-loans"),
+            (FieldCatalog.JobRunsPage, Sls.Application.JobRuns.JobRunService.CanView, "job-runs"),
             ("Deferred loans", p => p.CanView(nameof(LoanDeferment), nameof(LoanDeferment.ExpectedEndDate)), "reports/deferred-loans"),
             // R-62 – R-66: each is shown to whoever can see the page it covers (docs/09-reports.md); the security one only to administrators.
             Activity(ActivityReportKind.Financial),
@@ -148,6 +149,7 @@
         ["ach-return-rules"] = new(2026, 11, 20),
         ["forgiveness-query"] = new(2026, 11, 30),
         ["forgiveness-batches"] = new(2026, 11, 30),
+        ["job-runs"] = new(2026, 12, 1),
     };
 
     private const int NewForDays = 30;

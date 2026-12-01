@@ -1,0 +1,248 @@
+@page "/job-runs"
+@using Sls.Application.Editing
+@using Sls.Application.JobRuns
+@using Sls.Application.Security
+@using Sls.Domain
+@inject JobRunService Jobs
+@inject JobStatusSignal Signal
+
+<PageTitle>Job runs · Pegasus</PageTitle>
+
+<div class="page-head"><h1>Job runs</h1><PageHelp Guide="job-runs" /></div>
+
+@if (!_loaded)
+{
+    <p class="hint">Loading…</p>
+}
+else if (!_canView)
+{
+    <p class="notice">You don't have access to the job runs. Ask an administrator if you need it.</p>
+}
+else
+{
+    <p class="hint">
+        Every scheduled run of a job, with what it printed. A run that went fine is <strong>OK</strong>. <strong>Warning</strong> means the job worked but something needs a person.
+        <strong>Error</strong> means it failed. A warning or an error stays <strong>not reviewed</strong>, and keeps the light under your name from turning green, until someone marks it reviewed.
+    </p>
+    @if (_status is { } s)
+    {
+        <p class="@(s.Severity == JobRunSeverities.Ok ? "success" : "notice")" role="status"><strong>Jobs: @JobRunSeverities.Label(s.Severity).</strong> @s.Text</p>
+        @if (s.Late.Count > 0)
+        {
+            <ul class="plain">
+                @foreach (var late in s.Late)
+                {
+                    <li>@late.JobName last ran @late.LastRun.ToString("yyyy-MM-dd HH:mm"); it should run at least every @Hours(late.Expected).</li>
+                }
+            </ul>
+        }
+    }
+    <Feedback Error="@_error" Message="@_message" />
+
+    <section class="panel">
+        <form class="toolbar" @onsubmit="ShowAsync" @onsubmit:preventDefault>
+            <label>Job
+                <select @bind="_job">
+                    <option value="">All jobs</option>
+                    @foreach (var j in JobRunRules.Jobs)
+                    {
+                        <option value="@j">@j</option>
+                    }
+                </select>
+            </label>
+            <label>Result
+                <select @bind="_severity">
+                    <option value="">Any result</option>
+                    @foreach (var v in JobRunSeverities.All)
+                    {
+                        <option value="@v">@JobRunSeverities.Label(v)</option>
+                    }
+                </select>
+            </label>
+            <label>From <input type="date" @bind="_from" /></label>
+            <label>To <input type="date" @bind="_to" /></label>
+            <label class="check"><input type="checkbox" @bind="_unreviewed" /> <span>Not reviewed only</span></label>
+            <label class="check"><input type="checkbox" @bind="_quiet" /> <span>Include runs that had nothing to do</span></label>
+            <button type="submit" class="primary">Show runs</button>
+        </form>
+    </section>
+
+    <section class="panel wide">
+        <h2>Runs <span class="hint">· @_total run@(_total == 1 ? "" : "s")@(_total > _rows.Count ? $", the newest {_rows.Count} shown" : "")</span></h2>
+        @if (_rows.Count == 0)
+        {
+            <p class="notice">No runs match.</p>
+        }
+        else
+        {
+            @if (_canReview && _rows.Any(r => r.NeedsReview))
+            {
+                <div class="form fields">
+                    <label><span>Note for every run below that is not reviewed</span><input @bind="_bulkNote" maxlength="@JobRunService.MaxNoteLength" class="long" /></label>
+                    <button type="button" disabled="@(_busy || string.IsNullOrWhiteSpace(_bulkNote))" @onclick="MarkAllAsync">Mark all shown as reviewed</button>
+                </div>
+            }
+            <div class="table-scroll">
+                <table class="grid">
+                    <thead>
+                        <tr>
+                            <th scope="col">Started</th>
+                            <th scope="col">Job</th>
+                            <th scope="col">Result</th>
+                            <th scope="col" class="num">Exit code</th>
+                            <th scope="col">What it said</th>
+                            <th scope="col">Reviewed</th>
+                            <th scope="col"><span class="visually-hidden">Buttons</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in _rows)
+                        {
+                            <tr class="@(_detail?.Run.JobRunId == r.JobRunId ? "selected" : "")">
+                                <td class="nowrap">@r.Started.ToString("yyyy-MM-dd HH:mm")</td>
+                                <td>@r.JobName@(r.Target == "Dev" ? " (Dev)" : "")</td>
+                                <td><span class="sev sev-@r.Severity.ToLowerInvariant()">@SeverityText(r.Severity)</span></td>
+                                <td class="num">@r.ExitCode</td>
+                                <td>@r.Summary</td>
+                                <td>
+                                    @if (r.ReviewedAt is { } at)
+                                    {
+                                        <span class="nowrap">@at.ToString("yyyy-MM-dd HH:mm")</span> <span class="hint">@r.ReviewedBy: @r.ReviewNote</span>
+                                    }
+                                    else if (r.NeedsReview)
+                                    {
+                                        <strong>Not reviewed</strong>
+                                    }
+                                </td>
+                                <td><button type="button" class="small" @onclick="() => ShowOneAsync(r.JobRunId)" aria-label="@($"Show run {r.JobRunId}, {r.JobName} at {r.Started:yyyy-MM-dd HH:mm}")">Show</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    @if (_detail is { } d)
+    {
+        <section class="panel wide">
+            <h2>Run @d.Run.JobRunId · @d.Run.JobName <span class="hint">· @d.Run.Started.ToString("yyyy-MM-dd HH:mm")</span></h2>
+            <dl class="facts">
+                <dt>Result</dt><dd><span class="sev sev-@d.Run.Severity.ToLowerInvariant()">@SeverityText(d.Run.Severity)</span>, exit code @d.Run.ExitCode</dd>
+                <dt>Ran</dt><dd>@d.Run.Started.ToString("yyyy-MM-dd HH:mm:ss") to @d.Run.Ended.ToString("HH:mm:ss") on @d.MachineName (@d.Run.Target@(string.IsNullOrEmpty(d.SiteId) ? "" : ", site " + d.SiteId))</dd>
+                <dt>Summary</dt><dd>@d.Run.Summary</dd>
+                @if (d.Run.ReviewedAt is { } reviewedAt)
+                {
+                    <dt>Reviewed</dt><dd>@reviewedAt.ToString("yyyy-MM-dd HH:mm") by @d.Run.ReviewedBy: @d.Run.ReviewNote</dd>
+                }
+            </dl>
+            @if (d.CanReview)
+            {
+                <div class="form fields">
+                    <label><span>What you found or did</span><input @bind="_note" maxlength="@JobRunService.MaxNoteLength" class="long" /></label>
+                    <button type="button" class="primary" disabled="@(_busy || string.IsNullOrWhiteSpace(_note))" @onclick="MarkOneAsync">Mark reviewed</button>
+                </div>
+            }
+            <h3 id="output-heading">What the job printed</h3>
+            @if (string.IsNullOrWhiteSpace(d.Output))
+            {
+                <p class="hint">@(d.Run.IsQuiet ? "It had nothing to do, so no output was kept." : "It printed nothing.")</p>
+            }
+            else
+            {
+                <pre class="job-output" role="region" tabindex="0" aria-labelledby="output-heading">@d.Output</pre>
+            }
+            @if (!string.IsNullOrWhiteSpace(d.HookOutput))
+            {
+                <h3 id="hook-heading">What the site hooks printed</h3>
+                <pre class="job-output" role="region" tabindex="0" aria-labelledby="hook-heading">@d.HookOutput</pre>
+            }
+        </section>
+    }
+}
+
+@code {
+    private bool _loaded, _canView, _canReview, _busy;
+    private string? _error, _message;
+    private string _job = "", _severity = "", _note = "", _bulkNote = "";
+    private DateOnly? _from, _to;
+    private bool _unreviewed = true, _quiet;
+    private List<JobRunRow> _rows = [];
+    private int _total;
+    private JobRunDetail? _detail;
+    private JobStatus? _status;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canView = await Jobs.CanViewAsync();
+        _canReview = await Jobs.CanReviewAsync();
+        if (_canView) await ShowAsync();
+        _loaded = true;
+    }
+
+    private JobRunFilter Filter => new(_job == "" ? null : _job, _severity == "" ? null : _severity, _from, _to, _unreviewed, _quiet);
+
+    private async Task ShowAsync()
+    {
+        _error = null;
+        (_rows, _total) = await Jobs.ListAsync(Filter);
+        _status = await Jobs.StatusAsync();
+        _detail = null;
+    }
+
+
+    private async Task ShowOneAsync(int id)
+    {
+        (_error, _note) = (null, "");
+        _detail = await Jobs.GetAsync(id);
+        if (_detail is null) _error = "That run isn't on file.";
+    }
+
+    private async Task MarkOneAsync() => await RunAsync(async d =>
+    {
+        await Jobs.MarkReviewedAsync(d.Run.JobRunId, d.Run.RowVersion, _note);
+        _message = $"Run {d.Run.JobRunId} is marked reviewed.";
+        _note = "";
+    });
+
+    private async Task MarkAllAsync() => await RunAsync(async _ =>
+    {
+        var count = await Jobs.MarkAllReviewedAsync(Filter, _bulkNote);
+        _message = $"{count} run{(count == 1 ? "" : "s")} marked reviewed.";
+        _bulkNote = "";
+    });
+
+    private async Task RunAsync(Func<JobRunDetail?, Task> action)
+    {
+        (_error, _message, _busy) = (null, null, true);
+        try
+        {
+            await action(_detail);
+            var id = _detail?.Run.JobRunId;
+            await ShowAsync();
+            if (id is { } open) await ShowOneAsync(open);
+            Signal.Raise(); // the light under the login name looks again
+        }
+        catch (ValidationException ex)
+        {
+            _error = ex.Message;
+        }
+        catch (FieldPermissionException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static string SeverityText(string severity) => severity switch
+    {
+        JobRunSeverities.Ok => "✓ OK",
+        JobRunSeverities.Warning => "▲ Warning",
+        _ => "✕ Error",
+    };
+
+    private static string Hours(TimeSpan span) => span.TotalHours == 1 ? "hour" : $"{span.TotalHours:0} hours";
+}

@@ -234,6 +234,33 @@ switch (args[0])
         Console.WriteLine("grouppay: $60.00 posted to billing group " + groupId);
         break;
     }
+    case "jobruns": // sample job runs (a warning and an error not reviewed, a reviewed warning, an OK run, a quiet run and a late job), for the Job Runs page and the status light
+    {
+        await using var sp = Services();
+        await using var scope = sp.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SlsDbContext>();
+        if (await db.JobRuns.AnyAsync(r => r.MachineName == "SAMPLE-SERVER")) { Console.WriteLine("jobruns: already added"); break; }
+        void Run(string job, int code, TimeSpan ago, string summary, string? output, bool quiet = false, string? reviewNote = null, string? hook = null)
+        {
+            var started = DateTime.UtcNow - ago;
+            db.JobRuns.Add(new JobRun
+            {
+                JobName = job, Target = "Test", MachineName = "SAMPLE-SERVER", StartedAtUtc = started, EndedAtUtc = started.AddSeconds(7), ExitCode = code, Severity = JobRunSeverities.FromExitCode(code),
+                IsQuiet = quiet, Summary = summary, Output = output, HookOutput = hook,
+                ReviewedAtUtc = reviewNote is null ? null : started.AddHours(3), ReviewedByUserId = reviewNote is null ? null : AppUser.SystemUserId, ReviewNote = reviewNote,
+            });
+        }
+        Run("Accrual", 0, TimeSpan.FromHours(9), "INTEREST ACCRUAL through 2026-11-30: 3 loans, $12.47 charged", "INTEREST ACCRUAL through 2026-11-30: 3 loans, $12.47 charged\r\n  00000018  $4.21\r\n  00000026  $3.90\r\n  00000034  $4.36");
+        Run("Delinquency", 1, TimeSpan.FromHours(8), "DELINQUENCY as of 2026-11-30: 2 loans failed",
+            "DELINQUENCY as of 2026-11-30: 12 loans, 1 late fee charged\r\nFAILED 00000026: The borrower has no mailing address, so the late letter could not be made.\r\nFAILED 00000034: The borrower has no mailing address, so the late letter could not be made.");
+        Run("Billing", 2, TimeSpan.FromHours(7), "Connection string 'Sls' is not configured.", "Connection string 'Sls' is not configured.");
+        Run("Ach", 1, TimeSpan.FromHours(30), "ACH: 1 file built, 1 entry has a problem", "ACH: 1 file built\r\n  entry 00000018 has a problem: the loan was paid off before the debit could be posted.", reviewNote: "Paid off by phone; handled on ACH Exceptions.");
+        Run("EndOfDay", 0, TimeSpan.FromMinutes(10), "Nothing to do", null, quiet: true);
+        Run("Deferment", 0, TimeSpan.FromHours(60), "DEFERMENT run: nothing due", "DEFERMENT run: nothing due"); // two and a half days ago: a nightly job gone quiet, so late
+        await db.SaveChangesAsync();
+        Console.WriteLine("jobruns: 6 sample runs (one warning and one error not reviewed, one reviewed warning, one OK, one quiet, and a late job)");
+        break;
+    }
     case "forgiveness": // two sample forgiveness batches (one submitted, one only saved), for the Forgiveness pages' accessibility scan and pictures
     {
         await using var sp = Services();

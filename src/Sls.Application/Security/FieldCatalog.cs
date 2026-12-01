@@ -29,6 +29,7 @@ public static partial class FieldCatalog
     public const string AchExceptionsPage = "ACH Exceptions";
     public const string AchReturnRulesPage = "ACH Return Rules";
     public const string ForgivenessBatchesPage = "Forgiveness Batches";
+    public const string JobRunsPage = "Job Runs";
 
     /// <summary>Only administrators can change these; they are not on the permission grid.</summary>
     public static readonly IReadOnlySet<string> AdminEntities = new HashSet<string>
@@ -89,6 +90,7 @@ public static partial class FieldCatalog
         // R-123: Add new records = saving a list from the Forgiveness Query; Status = U submits or discards it. The list's rows are written by the system.
         (typeof(ForgivenessBatch), ForgivenessBatchesPage, Kind.AppendOnly),
         (typeof(ForgivenessBatchLoan), ForgivenessBatchesPage, Kind.SystemMaintained),
+        (typeof(JobRun), JobRunsPage, Kind.SystemMaintained),            // R-126 – R-131: written by the job wrapper; any field at I opens the page and shows the status light; Reviewed At Utc = U marks a run reviewed
         (typeof(AchSettlement), AchFilesPage, Kind.Editable),                       // Q-162 d: the bank's settled amount per lender and day, typed in on the Daily totals
         (typeof(LoanScraBenefit), "Loans", Kind.AppendOnly), // Q-92: recording a benefit needs Add new records; ending or cancelling it needs End Date / Is Cancelled = U
         (typeof(LoanDeferment), "Loans", Kind.AppendOnly), // R-80, R-81: granting one needs Add new records (and Is Restricted Type = U for a restricted type); moving or ending it needs End Date = U
@@ -121,6 +123,7 @@ public static partial class FieldCatalog
         new(nameof(AchFile), nameof(AchFile.ResolvedDate)),
         new(nameof(ForgivenessBatch), nameof(ForgivenessBatch.Status)),                 // submitting or discarding a saved forgiveness batch (R-123, 2026-11-30)
         new(nameof(ForgivenessBatch), nameof(ForgivenessBatch.ReversedAtUtc)),          // reversing a forgiveness, one loan or a whole batch (R-124, 2026-11-30)
+        new(nameof(JobRun), nameof(JobRun.ReviewedAtUtc)),                              // marking a Warning or Error job run reviewed (R-129, 2026-12-01)
         new(nameof(LoanFee), nameof(LoanFee.WaivedAmount)),                       // waiving a returned payment or skip tracing fee (Q-137, Q-139)
         new(nameof(LoanScraBenefit), nameof(LoanScraBenefit.EndDate)),            // ending an SCRA benefit (Q-152)
         new(nameof(LoanScraBenefit), nameof(LoanScraBenefit.IsCancelled)),        // cancelling one entered by mistake
