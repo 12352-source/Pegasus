@@ -98,7 +98,8 @@ The top bar shows the signed-in user.
 - **Loan Programs**: the forgiveness method, whether the academic period is required, and the refund and stop settings. **Loans**: the academic period start and end. **Payment Codes**: the *Is forgiveness* tick.
 - Each has a how-to guide, and every page, tab and form state passes `tools/UiCheck a11y` before it counts as done (R-99).
 
-## Service obligation (teaching fellowship) ⚠ (R-100 – R-108, proposed 2026-11-20, nothing built)
+## Service obligation (teaching fellowship, medical or other service) ⚠ (R-100 – R-108, proposed 2026-11-20, nothing built)
+- **Decided 2026-12-01:** the method is called **Service obligation** (not "Teaching service"), each program names its own service, and the **Service tab has an *Enter months of service* button** with a required note: the months are a manual update, kept as a list of entries (docs/02 `ServiceCreditEntry`). Employment periods show only where the program turns on *Track employment*.
 - **Loan Programs**: a *Service obligation* section: the funding-years table (1→3, 2→4, 3→5), the critical-needs years, the grace months (12 and 6) and the three templates (Completed letter, Not completed letter, Employment Verification form).
 - **Loans › Service tab**: the years owed and credited, the employment periods (add, verify), the EPP updates, **Record EPP status**, **Convert to loan**, **Stop loan for service** and **Record refund paid**.
 - **Reports › Service Obligations**: who is owed a verification, who is near a deadline, who has converted (PDF and CSV).

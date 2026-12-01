@@ -2192,6 +2192,8 @@ The **added columns** in the first table below are **built** (2026-11-30, migrat
 
 **Not built.** Every column below is a proposal. It is the first use of the forgiveness payment (R-73) and of grace as a deferment (R-89).
 
+**Decided 2026-12-01 (user): the service is not only teaching** (it may be medical service or another kind), and **the months of service are recorded by hand**. So: the program keeps the **name of its service** (`ServiceKindName`, below), the method is called *Service obligation*, and the months credited are changed only by a **manual entry** (`ServiceCreditEntry`, below). The employment periods and the teaching-only columns (critical-needs years, EPP status, the percent of the school year) are **optional per program** and describe the teaching fellowship.
+
 **How a fellowship moves through Pegasus (proposed):**
 1. **Loaded** when the award is made, as a loan at the program's **0% rate**, in the deferred status (R-76) with **no terms and no disclosure**, so the service can be tracked from the first day. Its amount is the award (✅ Q-153a, answered 2026-11-20: loaded at the award).
 2. A university reports the **EPP status** (R-105). **Completed**: a 12-month grace begins, the **Completed letter** goes out, and the student is expected to **start teaching**. **Not completed**: the loan is **converted now**, a 6-month grace begins, the **Not completed letter** goes out.
@@ -2204,6 +2206,8 @@ The **added columns** in the first table below are **built** (2026-11-30, migrat
 | Column | Type | Required | Notes |
 |--------|------|----------|-------|
 | `ServiceObligationEnabled` | bit | ✔ | Default 0. Off = none of this applies to the program's loans |
+| `ServiceKindName` | varchar(40) | | ✅ (2026-12-01) What this program calls its service, shown on screens and letters: `Teaching`, `Medical service`, and so on. Never used by a rule |
+| `TrackEmployment` | bit | ✔ | ✅ (2026-12-01) Default 0. On = the loan's Service tab also keeps employment periods (`ServiceEmployment`). Off = only the months are kept. The teaching fellowship turns it on |
 | `CriticalNeedServiceYears` | tinyint | | Years owed when teaching in a critical-needs district (3 here). Empty = no such rule |
 | `GraceMonthsEppCompleted` | tinyint | | 12 here |
 | `GraceMonthsEppNotCompleted` | tinyint | | 6 here |
@@ -2229,10 +2233,13 @@ One row per program and years of funding: `LoanProgramId`, `FundingYears` (tinyi
 | `EppStatusDate` | date | | The day the university reported it |
 | `Status` | varchar(12) | ✔ | `PENDING` (before service), `SERVING`, `STOPPED` (R-103), `MET`, `CONVERTED` |
 | `ConvertedDate` | date | | When the award became a loan |
-| `ServiceMonthsCredited` | decimal(6,2) | ✔ | Default 0; the sum of verified employment, kept by the program |
+| `ServiceMonthsCredited` | decimal(6,2) | ✔ | Default 0. ✅ (2026-12-01) **The sum of the manual `ServiceCreditEntry` rows**, never calculated from employment: staff type the months. (Verified employment periods can suggest a number, but staff still enter it) |
 | `OriginalAwardAmount` | decimal(19,2) | ✔ | The awards the loan stands for, before any service credit |
 
-### ServiceEmployment (new, append-only except verification)
+### ServiceCreditEntry (new, append-only) ✅ decided 2026-12-01
+The **manual update of the months of service**. One row per change: `ServiceCreditEntryId`, `LoanId`, `MonthsChange` (decimal(5,2), **plus to add months, minus to correct**), `EffectiveDate` (the date the service ran to), `Note` (required: what the staff member saw, for example "verification form received 11/14"), plus the usual created-by and created-at stamps. Rows are **never edited or deleted**: a mistake is corrected by a new row with the opposite sign. The total on `LoanServiceObligation.ServiceMonthsCredited` follows the rows. Its own **field permission** (so who may enter months is granted, apart from who may view the loan), and a `SERVICE_CREDITED` **timeline event**. Whether a row also posts a forgiveness payment is Q-155g.
+
+### ServiceEmployment (new, append-only except verification; **optional**, used only where the program's `TrackEmployment` is on)
 `ServiceEmploymentId`, `LoanId`, `EmployerName`, `SchoolOrDistrict`, `EmployerType` (`PUBLIC`, `NONPUBLIC`, `PUBLICPRE`, `NONPUBLICPRE`), `CriticalNeedDistrict` (bit), `SchoolAddress`, `SchoolPhone`, `PositionHeld`, `StartDate`, `EndDate` (empty while teaching), `PercentOfSchoolYear` (tinyint: **0, 25, 50, 75 or 100**, as the form's boxes; ✅ added 2026-11-20 from the sample form), `FmlaLeaveUsed` (bit), `FmlaLeaveFrom` and `FmlaLeaveTo` (dates, when leave was used; what it does to the credit is Q-161), `VerifiedDate` (the day the Employment Verification form was received and accepted; **only verified periods earn credit**), `MonthsCredited` (decimal(5,2), set at verification; proposed: the months from `StartDate` to `EndDate` × `PercentOfSchoolYear`, Q-155c), `Notes`. A period can be **corrected** only before verification; a verification can be **reversed** (its forgiveness reversed with it, as R-73 allows).
 
 ### Posting
@@ -2254,6 +2261,8 @@ One row per program and years of funding: `LoanProgramId`, `FundingYears` (tinyi
 - Timeline events: `EPP_REPORTED`, `SERVICE_VERIFIED`, `SERVICE_CONVERTED`, `SERVICE_STOPPED`, `SERVICE_MET`, `REFUND_DUE`, `REFUND_PAID`, and `FORGIVEN` (already in the list).
 
 ### Worked example (proposed formula, to confirm)
+**In months (2026-12-01):** the same example, with months typed by staff: 4 years owed = **48 months** required. Staff enter **12** months after the verification arrives, so 12 ÷ 48 = 25% of the $20,000 = **$5,000** forgiven. A medical-service program works the same way with its own months required and its own `ServiceKindName`.
+
 Awards of **$10,000 for each of 2 years** = **$20,000**; 2 years of funding = **4 years of service owed**. The student completes the EPP, teaches **1 year** (not critical-needs), then stops teaching. Credit = 1 ÷ 4 = 25% = **$5,000 forgiven** by the one verified period. The loan converts at **$15,000, 0%, 120 payments of $125.00**, repayment beginning after the 12-month grace. If the student teaches **in a critical-needs district**, the duty is **3 years**, so the same year is worth 1 ÷ 3 = $6,666.67 forgiven and $13,333.33 owed.
 
 ## JobRun and the status light ✅ (R-126 – R-131, decided 2026-12-01, Q-168; built)
