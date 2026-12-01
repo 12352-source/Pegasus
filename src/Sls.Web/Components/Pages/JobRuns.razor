@@ -71,7 +71,11 @@ else
         <h2>Runs <span class="hint">· @_total run@(_total == 1 ? "" : "s")@(_total > _rows.Count ? $", the newest {_rows.Count} shown" : "")</span></h2>
         @if (_rows.Count == 0)
         {
-            <p class="notice">No runs match.</p>
+            <p class="notice">
+                No runs match.
+                @if (_unreviewed) { <text> <strong>Not reviewed only</strong> is ticked, so runs that went fine or were already reviewed are left out: untick it to see every run.</text> }
+                @if (!_quiet) { <text> Runs that had nothing to do (the 15-minute jobs and the forgiveness run usually) are left out too: tick <strong>Include runs that had nothing to do</strong> to see them.</text> }
+            </p>
         }
         else
         {
