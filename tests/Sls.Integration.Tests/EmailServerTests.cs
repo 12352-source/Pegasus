@@ -73,6 +73,19 @@ public class EmailServerTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task Email_without_TLS_is_refused_except_to_this_computer()
+    {
+        var admin = await AddUserAsync(admin: true);
+        var ex = await Assert.ThrowsAsync<ValidationException>(() => As(admin, s => s.SaveAsync(Edit(host: "smtp.example.test"))));
+        Assert.Contains("secure connection", Assert.Single(ex.Problems));
+
+        await As(admin, s => s.SaveAsync(Edit(host: "localhost")));
+        await As(admin, s => s.SaveAsync(Edit(host: "127.0.0.1")));
+        var view = (await As(admin, s => s.GetAsync()))!;
+        await As(admin, s => s.SaveAsync(new EmailServerEdit("smtp.example.test", 587, UseTls: true, "mailer", null, "servicing@example.test", "Servicing", null, true, null, false, view.RowVersion)));
+    }
+
+    [Fact]
     public async Task A_send_that_fails_says_why_and_never_shows_the_password()
     {
         var admin = await AddUserAsync(admin: true);

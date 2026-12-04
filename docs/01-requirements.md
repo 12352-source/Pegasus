@@ -150,6 +150,19 @@ Permissioned users change when the jobs run from a page, in a way that also work
 | R-137 | ✅ The heartbeat is watched: once it has ticked, if it has not ticked for **10 minutes**, the status light turns **red** and the page says no job will start. |
 | R-138 | ✅ A .NET **job launcher** (`Sls.Jobs.Run`) does what `deploy\run-job.ps1` did, and is the one entry point for starting a job here and in the cloud: it runs the site hooks (Windows), starts the job program (stopping it after 2 hours), records the run (R-126) with the flat file as fallback, and clears the "running" mark. `run-job.ps1` stays only as a thin starter for running a job by hand. |
 
+### Encryption and transport hardening (raised and partly built 2026-12-04; Q-170)
+The user asked to raise the level of encryption proactively. The review found the algorithms already strong (AES-256 with a SHA-256 integrity check for stored sensitive values, an RSA 3072-bit key ring certificate); the work is in how and where they are applied.
+
+| ID | Requirement |
+|----|-------------|
+| R-139 | ✅ (built 2026-12-04) The algorithm for **new encryption keys is named in code**: **AES-256-GCM** (Data Protection), so a library default can't change it. A key already in the key ring keeps the algorithm it was made with, so everything stored earlier still opens; the next key made (at the latest when the active key expires, by default after 90 days) uses GCM. |
+| R-140 | ✅ (built 2026-12-04) **Email must use TLS.** The Email Server Settings page refuses to save with the secure connection off, and a send refuses to go out without it, **except to this same computer** (`localhost`, `127.0.0.1`, `::1`: a mail catcher in development). |
+| R-141 | ⚠ **Database connections verify the server's certificate** (`Encrypt=True`, no `TrustServerCertificate`) wherever the database is not on the same machine, before go-live. On AWS, RDS and the Amazon CA bundle provide it. Today's dev and test connections to helmsdev02 still trust the certificate without checking it. |
+| R-142 | ⚠ **Key protection moves from a self-signed, 10-year certificate to a cloud key service** (AWS KMS, Q-47, Q-145), with a rotation plan. |
+| R-143 | ⚠ **The database is encrypted at rest** on AWS (RDS storage encryption with KMS). SQL Server 2016 Standard on helmsdev02 has no built-in database encryption; the sensitive fields stay encrypted by the application either way. |
+| R-144 | ⚠ **Files on disk** (bill and disclosure PDFs in the print folder: names, addresses and amounts, never a full SSN): who can read the folder, and how long files are kept, are set with Information Security (Q-170). |
+| R-145 | ✅ (built 2026-12-04; decided by the user: block sign-in, a site setting, website only) A **staff IP range**: the setting `Security:StaffIpRanges` lists the networks the **staff website** answers. A request from any other address gets a plain **403** before sign-in, pages, the live connection or any file, and the refusal is logged with the address. Empty means no restriction. **This computer itself is always allowed**, so someone at the server can still get in. A bad entry stops the site starting rather than guessing. Behind a load balancer the real caller's address is read from `X-Forwarded-For` only when the request comes from a proxy in `Security:TrustedProxies`. It is a **site setting** (docs/12), not an administrator page, so a stolen administrator account can't widen it. It does **not** cover the **API for the originating system**, which has its own keys and agency limits; an allowed-address list for it can be added later. |
+
 ### Credit reporting
 | ID | Requirement |
 |----|-------------|

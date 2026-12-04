@@ -39,6 +39,9 @@ builder.Services.AddWindowsService();
 
 var app = builder.Build();
 
+// The staff IP range comes first: an address outside it is turned away before anything else runs (R-145).
+app.UseStaffIpRange();
+
 // Browser safety headers on every response (security check, 2026-11-06). No other site may show these pages in a
 // frame (clickjacking: on Windows sign-in, a hidden frame would be signed in as the staff member), browsers mustn't
 // guess file types, and addresses aren't sent to other sites.

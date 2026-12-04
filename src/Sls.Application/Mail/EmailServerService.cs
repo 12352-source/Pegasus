@@ -72,6 +72,7 @@ public class EmailServerService(
         if (host.Length == 0) problems.Add("Server address is required.");
         else if (host.Length > 255 || host.Any(char.IsWhiteSpace)) problems.Add("Server address can't have spaces and can be at most 255 characters.");
         if (edit.SmtpPort is < 1 or > 65535) problems.Add("Port must be from 1 to 65535.");
+        if (!edit.UseTls && !IsLoopback(host)) problems.Add("Email must use a secure connection (TLS). Turning it off is allowed only for a mail catcher on this same computer (localhost).");
         if (from.Length == 0) problems.Add("From address is required.");
         else if (!IsAddress(from)) problems.Add("From address isn't a valid email address.");
         if (replyTo is not null && !IsAddress(replyTo)) problems.Add("Reply-to address isn't a valid email address.");
@@ -115,6 +116,8 @@ public class EmailServerService(
         var s = await db.EmailServerSettings.AsNoTracking().SingleOrDefaultAsync(ct);
         if (s is null) return EmailSendResult.Failed("The email server isn't set up yet (Email Server Settings page).");
         if (!s.IsActive) return EmailSendResult.Failed("Email sending is turned off on the Email Server Settings page.");
+        // A row saved before this rule (or edited in the database) is still not allowed to send mail in the clear to another computer.
+        if (!s.UseTls && !IsLoopback(s.SmtpHost)) return EmailSendResult.Failed("Email must use a secure connection (TLS). Tick the secure connection box on the Email Server Settings page.");
         if (!IsAddress(message.To)) return EmailSendResult.Failed($"{message.To} isn't a valid email address.");
 
         var mime = new MimeMessage();
@@ -151,6 +154,10 @@ public class EmailServerService(
     {
         if (!(await permissions.GetForCurrentUserAsync(ct)).IsAdmin) throw new FieldPermissionException([what + " (administrators only)"]);
     }
+
+    /// <summary>True only for this computer itself (a local mail catcher in development): nothing leaves the machine, so no TLS is needed.</summary>
+    internal static bool IsLoopback(string host) =>
+        host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || (System.Net.IPAddress.TryParse(host, out var ip) && System.Net.IPAddress.IsLoopback(ip));
 
     private static string? Blank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 

@@ -103,7 +103,7 @@ public static class KeyRingMover
     public static ISensitiveDataProtector SharedProtector(string connectionString, X509Certificate2 certificate)
     {
         var services = new ServiceCollection();
-        services.AddDataProtection().SetApplicationName(DependencyInjection.ApplicationName).PersistKeysToSlsDatabase(connectionString, certificate);
+        services.AddDataProtection().SetApplicationName(DependencyInjection.ApplicationName).UseCryptographicAlgorithms(DependencyInjection.KeyAlgorithms).PersistKeysToSlsDatabase(connectionString, certificate);
         return new DataProtectionSensitiveDataProtector(services.BuildServiceProvider().GetRequiredService<IDataProtectionProvider>());
     }
 }

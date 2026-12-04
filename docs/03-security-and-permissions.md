@@ -136,6 +136,12 @@ Its exported `.pfx` file is only for moving it between those two, is protected b
 once imported. It is never put in the repo. Outside the Development environment the site refuses to start
 without the certificate, rather than quietly making keys only it can read.
 
+### Algorithms and transport (2026-12-04, R-139 – R-144, Q-170)
+- **Stored sensitive values** (SSN, driver license, bank account numbers, ACH file contents, the mail password): Data Protection with **AES-256-GCM** for new keys (named in `DependencyInjection.KeyAlgorithms`; keys made before keep their algorithm and still open). The keys are protected by the RSA 3072-bit key ring certificate above. The SSN search key is a separate HMAC-SHA256.
+- **Email** must use TLS; the Email Server Settings page and the send itself refuse otherwise, except to `localhost` / `127.0.0.1` / `::1` (R-140).
+- **Staff IP range** (R-145, built 2026-12-04): `Security:StaffIpRanges` lists the networks the staff website answers; any other address gets a plain 403 before sign-in. A site setting (docs/12), so an administrator account can't widen it. Behind a load balancer set `Security:TrustedProxies` too. The API for the originating system is not covered.
+- **Before go-live:** the database connection verifies the server certificate (R-141); key protection moves to AWS KMS with rotation (R-142); the database is encrypted at rest (R-143); the print folder's access and retention are set (R-144). Minimum standards from Information Security: Q-170.
+
 ## Loan load API
 
 The originating system is a machine, not a person, so it isn't an AppUser. ✅ It signs in with its own API

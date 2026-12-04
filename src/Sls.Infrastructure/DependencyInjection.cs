@@ -1,5 +1,7 @@
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.AuthenticatedEncryption;
+using Microsoft.AspNetCore.DataProtection.AuthenticatedEncryption.ConfigurationModel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -10,6 +12,12 @@ public static class DependencyInjection
 {
     /// <summary>The Data Protection application name: the website and the API share one key ring.</summary>
     public const string ApplicationName = "ScholarshipLoanServicing";
+
+    /// <summary>
+    /// The algorithm for NEW encryption keys, named here so a library default can't change it (docs/03 "Encryption": AES-256 with GCM, which also detects tampering).
+    /// A key already in the key ring keeps the algorithm it was made with, so everything stored before still opens.
+    /// </summary>
+    public static AuthenticatedEncryptorConfiguration KeyAlgorithms { get; } = new() { EncryptionAlgorithm = EncryptionAlgorithm.AES_256_GCM };
 
     /// <param name="keyRingCertificate">
     /// The key ring certificate (<see cref="SharedKeyRing.LoadCertificate"/>): keys are then shared through the
@@ -39,7 +47,7 @@ public static class DependencyInjection
         services.AddScoped<NumberAssigner>();
 
         // The website and the API share one key ring, so each can read what the other encrypted.
-        var dataProtection = services.AddDataProtection().SetApplicationName(ApplicationName);
+        var dataProtection = services.AddDataProtection().SetApplicationName(ApplicationName).UseCryptographicAlgorithms(KeyAlgorithms);
         if (keyRingCertificate is not null) dataProtection.PersistKeysToSlsDatabase(connectionString, keyRingCertificate);
         services.TryAddSingleton<ISensitiveDataProtector, DataProtectionSensitiveDataProtector>();
         services.AddOptions<SecurityOptions>().BindConfiguration(SecurityOptions.Section);
