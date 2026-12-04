@@ -38,6 +38,16 @@ public class JobLauncherTests(DatabaseFixture fixture) : IAsyncLifetime
         Assert.Equal(quiet, JobRunRecorder.IsQuiet(job, code, output, hook));
 
     [Fact]
+    public void The_summary_skips_dotnet_log_messages_and_their_indented_lines()
+    {
+        const string output = "warn: Microsoft.EntityFrameworkCore.Query[20504]\r\n      Compiling a query which loads related collections for more than one collection navigation.\r\n"
+            + "REPAYMENT DISCLOSURE RUN for 2026-12-02\r\nPrint folder: C:\\print";
+        Assert.Equal("REPAYMENT DISCLOSURE RUN for 2026-12-02", JobRunRecorder.Summarize(1, output, "", false));
+        // Only log messages: still better than "printed nothing".
+        Assert.Equal("fail: Sls.Job[0]", JobRunRecorder.Summarize(1, "fail: Sls.Job[0]\r\n      boom", "", false));
+    }
+
+    [Fact]
     public void The_summary_is_the_first_line_or_the_reason_there_was_none()
     {
         Assert.Equal("Nothing to do", JobRunRecorder.Summarize(0, "ignored", "", isQuiet: true));

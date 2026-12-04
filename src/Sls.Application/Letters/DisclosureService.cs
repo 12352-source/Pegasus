@@ -240,6 +240,7 @@ public class DisclosureService(
     private static async Task<Built> BuildAsync(SlsDbContext db, Unit unit, DateOnly runDate, CancellationToken ct)
     {
         var loans = await db.Loans.AsNoTracking().Include(l => l.Program).Include(l => l.PaymentTerms).Include(l => l.Deferments).Include(l => l.VariableRateSchedule)
+            .AsSplitQuery() // three collections at once would otherwise be one big joined query (and Entity Framework's warning in the job's output)
             .Where(l => unit.LoanIds.Contains(l.LoanId) && (l.LoanStatus == LoanStatuses.Active || l.LoanStatus == LoanStatuses.Deferred)).ToListAsync(ct);
         loans = loans.OrderBy(l => l.LoanOpenDate).ThenBy(l => l.LoanNumber).ToList();
         if (loans.Count == 0) throw new ValidationException("None of the disclosure's loans are active.");

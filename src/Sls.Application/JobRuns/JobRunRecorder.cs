@@ -26,10 +26,30 @@ public class JobRunRecorder(IDbContextFactory<SlsDbContext> dbFactory)
         if (isQuiet) return "Nothing to do";
         var source = !string.IsNullOrWhiteSpace(output) ? output
             : string.Join("\n", hookText.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => !l.StartsWith("-----", StringComparison.Ordinal)));
-        var first = source.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0);
+        var first = WithoutLogLines(source).Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0)
+            ?? source.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0); // only log messages: better than "printed nothing"
         var lead = exitCode switch { 91 => "The begin hook failed, so the job was not run. ", 92 => "The end hook failed. ", _ => "" };
         first ??= exitCode == 0 ? "It printed nothing." : $"Exit code {exitCode} and it printed nothing.";
         return lead + first;
+    }
+
+    private static readonly string[] LogLevels = ["trce:", "dbug:", "info:", "warn:", "fail:", "crit:"];
+
+    /// <summary>
+    /// The output's lines without .NET's own log messages (<c>warn: Microsoft.EntityFrameworkCore.Query[20504]</c> and the indented lines that follow it),
+    /// so the summary is the job's own first line, not a framework message. The full output is still kept whole.
+    /// </summary>
+    internal static IEnumerable<string> WithoutLogLines(string output)
+    {
+        var inLogMessage = false;
+        foreach (var raw in output.Split('\n'))
+        {
+            var line = raw.TrimEnd('\r');
+            if (LogLevels.Any(level => line.StartsWith(level, StringComparison.Ordinal))) { inLogMessage = true; continue; }
+            if (inLogMessage && line.Length > 0 && char.IsWhiteSpace(line[0])) continue; // a log message's own continuation lines are indented
+            inLogMessage = false;
+            yield return line;
+        }
     }
 
     private static string? Cut(string? text, int max, string note) => text is null || text.Length <= max ? text : text[..max] + "\r\n" + note;
