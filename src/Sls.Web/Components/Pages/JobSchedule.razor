@@ -21,10 +21,25 @@ else
 {
     var o = _overview;
     <p class="hint">
-        When each scheduled job runs. A heartbeat looks at this list every minute and starts the jobs that are due, so a change here takes effect within a minute. Times are in
+        When each scheduled job runs.@(o.Provider == SchedulerOptions.Nexus ? "" : " A heartbeat looks at this list every minute and starts the jobs that are due, so a change here takes effect within a minute.") Times are in
         @Business.ZoneId time. A job turned off is not removed: its settings and its history stay, and <strong>Run now</strong> still works.
     </p>
-    @if (o.LastTick is null)
+    @if (o.Provider == SchedulerOptions.Nexus)
+    {
+        <p class="hint">
+            <strong>NexusOrchestrator</strong> starts the jobs from this schedule. Saving a change here changes the job in Nexus too; a change made directly in Nexus is put back to what this page says.
+            The computer Nexus runs on must be set to <strong>@Business.ZoneId</strong> time, or the times here will not match when the jobs really run.
+        </p>
+        @if (o.NexusProblem is { } nexusProblem)
+        {
+            <p class="error" role="alert"><strong>Nexus is not working.</strong> No job will start until it is. @nexusProblem</p>
+        }
+        @if (o.NexusActions is { Count: > 0 } actions)
+        {
+            <p class="notice" role="status">Nexus was brought back in line with this page: @string.Join("; ", actions).</p>
+        }
+    }
+    else if (o.LastTick is null)
     {
         <p class="notice" role="status">The heartbeat has not run yet on this system, so no job will start by itself. Run now won't start anything either until it does.</p>
     }
@@ -182,7 +197,7 @@ else
     private async Task RunNowAsync(JobScheduleRow job) => await RunAsync(async () =>
     {
         await Schedule.RunNowAsync(job.JobName, job.RowVersion);
-        _message = $"{job.JobName} will start within a minute. See Job Runs for the result.";
+        _message = _overview?.Provider == SchedulerOptions.Nexus ? $"{job.JobName} was started in Nexus. See Job Runs for the result." : $"{job.JobName} will start within a minute. See Job Runs for the result.";
     });
 
     private async Task RunAsync(Func<Task> action)

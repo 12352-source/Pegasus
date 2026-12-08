@@ -5,7 +5,8 @@ using Sls.Application.JobRuns;
 namespace Sls.Jobs.Run;
 
 /// <param name="Program">Run this program instead of the job's own (for tests).</param>
-public sealed record LaunchOptions(string Job, string Target, bool Scheduled, string Root, string? Program = null, IReadOnlyList<string>? ProgramArgs = null);
+/// <param name="Nexus">NexusOrchestrator started this run (R-149): the run is claimed against an overlapping one, and a Warning (exit 1) is reported to Nexus as 0, because Nexus counts every other code as a failure.</param>
+public sealed record LaunchOptions(string Job, string Target, bool Scheduled, string Root, string? Program = null, IReadOnlyList<string>? ProgramArgs = null, bool Nexus = false);
 
 /// <summary>
 /// Starts one job, doing what deploy\run-job.ps1 did (R-138): the site hooks, the job program, the run record, and the exit codes (91 the begin hook failed, 92 the end hook failed, 2 the program
@@ -67,6 +68,11 @@ public static partial class JobLauncher
         var jobEnvironment = new Dictionary<string, string>();
         var exitCode = 0;
         var output = "";
+        if (options.Nexus && !await scheduler.TryMarkStartedAsync(options.Job, null, ct))
+        {
+            Console.WriteLine($"{options.Job} is still running from an earlier start, so this start was skipped.");
+            return 0; // a skipped slot is not a failure (R-136)
+        }
         try
         {
             // Begin hook: one that fails stops the job (91).
@@ -100,7 +106,7 @@ public static partial class JobLauncher
         finally
         {
             // A scheduled start was claimed by the heartbeat: let the next slot start now this run is over.
-            if (options.Scheduled)
+            if (options.Scheduled || options.Nexus)
             {
                 try { await scheduler.MarkFinishedAsync(options.Job, CancellationToken.None); }
                 catch (Exception) { /* the stale mark is ignored after three hours anyway */ }
@@ -132,7 +138,7 @@ public static partial class JobLauncher
             WriteFlatFile(options, report, ex.Message); // the database could not record it: the old flat file, so the run is not lost
         }
         catch (Exception) { /* a quiet run that can't be recorded is not worth a file */ }
-        return exitCode;
+        return options.Nexus && exitCode == 1 ? 0 : exitCode; // Nexus treats any non-zero code as a failure; the Warning is in Pegasus's own run log
     }
 
     private static void WriteFlatFile(LaunchOptions options, JobRunReport report, string why)

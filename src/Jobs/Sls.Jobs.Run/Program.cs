@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -13,6 +14,8 @@ using Sls.Jobs.Run;
 //   Sls.Jobs.Run <Job>                runs one job: the site hooks, the job program, and the run record
 //
 //   --target Test|Dev   Test = the install's own settings (UAT). Dev = the Dev database and the print and ACH folders under the install. Default Test.
+//   Sls.Jobs.Run nexus-sync [--remove]  makes NexusOrchestrator match the Job Schedule page (adds or corrects Pegasus's jobs; --remove takes them out). Only when Scheduler:Provider is Nexus
+//   --nexus             NexusOrchestrator started this run: claim the job against an overlapping run, and exit 0 for a Warning (R-149)
 //   --scheduled         the heartbeat started this run: clear the job's "running" mark when it ends (set by the heartbeat, not by hand)
 //   --root <folder>     the install folder (the one holding the job folders and hooks). Default: the folder above this program's.
 //
@@ -28,7 +31,7 @@ if (args.Length == 0 || args[0].StartsWith("--", StringComparison.Ordinal))
 var verb = args[0];
 var target = Option("--target") ?? "Test";
 if (target is not ("Test" or "Dev")) { Console.Error.WriteLine("--target must be Test or Dev."); return 2; }
-if (verb != "tick" && !JobRunRules.Jobs.Contains(verb)) { Console.Error.WriteLine($"Unknown job {verb}. Jobs: {string.Join(", ", JobRunRules.Jobs)}."); return 2; }
+if (verb is not ("tick" or "nexus-sync") && !JobRunRules.Jobs.Contains(verb)) { Console.Error.WriteLine($"Unknown job {verb}. Jobs: {string.Join(", ", JobRunRules.Jobs)}."); return 2; }
 var root = Path.GetFullPath(Option("--root") ?? Path.Combine(AppContext.BaseDirectory, ".."));
 
 // Settings the job programs and this launcher read (as run-job.ps1 set them): a Dev run's database and folders, and the shared key ring certificate.
@@ -69,4 +72,33 @@ if (verb == "tick")
     }
 }
 
-return await JobLauncher.RunAsync(new LaunchOptions(verb, target, args.Contains("--scheduled"), root), scope.ServiceProvider.GetRequiredService<JobRunRecorder>(), scheduler);
+if (verb == "nexus-sync")
+{
+    var nexus = scope.ServiceProvider.GetRequiredService<NexusScheduler>();
+    if (!nexus.Enabled) { Console.Error.WriteLine("Scheduler:Provider is not Nexus, so there is nothing to sync."); return 2; }
+    try
+    {
+        if (args.Contains("--remove"))
+        {
+            foreach (var d in JobScheduleRules.Defaults) await nexus.RemoveAsync(d.JobName);
+            Console.WriteLine("Pegasus's jobs were taken out of Nexus.");
+        }
+        else
+        {
+            await scope.ServiceProvider.GetRequiredService<JobScheduleService>().EnsureDefaultsAsync();
+            var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<SlsDbContext>>();
+            await using var db = await factory.CreateDbContextAsync();
+            var rows = await db.JobSchedules.AsNoTracking().ToListAsync();
+            var done = await nexus.ReconcileAsync(rows);
+            Console.WriteLine(done.Count == 0 ? "Nexus already matches the Job Schedule page." : string.Join(Environment.NewLine, done));
+        }
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine($"Nexus sync failed: {ex.Message}");
+        return 1;
+    }
+}
+
+return await JobLauncher.RunAsync(new LaunchOptions(verb, target, args.Contains("--scheduled"), root, Nexus: args.Contains("--nexus")), scope.ServiceProvider.GetRequiredService<JobRunRecorder>(), scheduler);

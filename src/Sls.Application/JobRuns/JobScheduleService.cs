@@ -12,13 +12,14 @@ public sealed record JobScheduleRow(
     string JobName, byte[] RowVersion, string Description, bool IsEnabled, string ScheduleType, TimeOnly? TimeOfDay, int? IntervalMinutes, string When,
     DateTime? NextDue, bool IsRunning, DateTime? LastStarted, bool RunRequested, JobRunRow? LastResult);
 
-public sealed record JobScheduleOverview(IReadOnlyList<JobScheduleRow> Jobs, IReadOnlyList<string> Warnings, DateTime? LastTick, bool HeartbeatStopped, bool CanChange, bool CanRunNow);
+public sealed record JobScheduleOverview(IReadOnlyList<JobScheduleRow> Jobs, IReadOnlyList<string> Warnings, DateTime? LastTick, bool HeartbeatStopped, bool CanChange, bool CanRunNow,
+    string Provider = SchedulerOptions.Internal, string? NexusProblem = null, IReadOnlyList<string>? NexusActions = null);
 
 /// <summary>
 /// The Job Schedule page (R-132 – R-138, docs/02 "JobSchedule and the heartbeat"): what each job does, when it runs, and whether it is on. People with the permission change the time or
 /// interval, turn a job on or off, and ask for a run now; the one-minute heartbeat (<see cref="JobSchedulerService"/>) does the starting. Needs any Job Schedule field at I to see it.
 /// </summary>
-public class JobScheduleService(IDbContextFactory<SlsDbContext> dbFactory, IFieldPermissionService permissions, SaveAllowances allowances, ICurrentUser currentUser, BusinessClock business)
+public class JobScheduleService(IDbContextFactory<SlsDbContext> dbFactory, IFieldPermissionService permissions, SaveAllowances allowances, ICurrentUser currentUser, BusinessClock business, NexusScheduler nexus)
 {
     private static readonly FieldKey[] Change = [new(nameof(JobSchedule), nameof(JobSchedule.IsEnabled)), new(nameof(JobSchedule), nameof(JobSchedule.ScheduleType)),
         new(nameof(JobSchedule), nameof(JobSchedule.TimeOfDay)), new(nameof(JobSchedule), nameof(JobSchedule.IntervalMinutes))];
@@ -75,13 +76,28 @@ public class JobScheduleService(IDbContextFactory<SlsDbContext> dbFactory, IFiel
                     last = new JobRunRow(run.JobRunId, run.RowVersion, run.JobName, run.Target, business.ToBusinessTime(run.StartedAtUtc), business.ToBusinessTime(run.EndedAtUtc), run.ExitCode, run.Severity, run.IsQuiet, run.Summary, null, null, null);
             }
             rows.Add(new JobScheduleRow(s.JobName, s.RowVersion, d.Description, s.IsEnabled, s.ScheduleType, s.TimeOfDay, s.IntervalMinutes, JobScheduleRules.When(s),
-                s.IsEnabled && s.NextDueUtc is { } due ? business.ToBusinessTime(due) : null, s.RunningSinceUtc is { } since && now - since < JobScheduleRules.StaleRunning,
+                s.IsEnabled && (nexus.Enabled ? NextDue(s, now) : s.NextDueUtc) is { } due ? business.ToBusinessTime(due) : null, s.RunningSinceUtc is { } since && now - since < JobScheduleRules.StaleRunning,
                 s.LastStartedAtUtc is { } started ? business.ToBusinessTime(started) : null, s.RunRequestedAtUtc is not null, last));
+        }
+        var canChange = Change.All(k => set.CanUpdate(k.Entity, k.Field));
+        var canRun = set.CanUpdate(nameof(JobSchedule), nameof(JobSchedule.RunRequestedAtUtc));
+        if (nexus.Enabled)
+        {
+            // Nexus starts the jobs: there is no heartbeat to watch. Pegasus owns the schedule, so anything changed in Nexus is put back (R-147).
+            string? problem = null;
+            IReadOnlyList<string> actions = [];
+            var health = await nexus.HealthAsync(ct);
+            if (!health.Ok) problem = health.Problem;
+            else
+            {
+                try { actions = await nexus.ReconcileAsync(schedules, ct); }
+                catch (ValidationException ex) { problem = ex.Message; }
+            }
+            return new JobScheduleOverview(rows, JobScheduleRules.Warnings(schedules), null, false, canChange, canRun, SchedulerOptions.Nexus, problem, actions);
         }
         var lastTick = await db.JobSchedulerStatuses.AsNoTracking().Select(x => x.LastTickAtUtc).FirstOrDefaultAsync(ct);
         return new JobScheduleOverview(rows, JobScheduleRules.Warnings(schedules), lastTick is { } t ? business.ToBusinessTime(t) : null,
-            lastTick is { } tick && now - tick > JobScheduleRules.HeartbeatStopped,
-            Change.All(k => set.CanUpdate(k.Entity, k.Field)), set.CanUpdate(nameof(JobSchedule), nameof(JobSchedule.RunRequestedAtUtc)));
+            lastTick is { } tick && now - tick > JobScheduleRules.HeartbeatStopped, canChange, canRun);
     }
 
     /// <summary>
@@ -106,6 +122,15 @@ public class JobScheduleService(IDbContextFactory<SlsDbContext> dbFactory, IFiel
         if (denied.Count > 0) throw new FieldPermissionException([$"change the job schedule (Job Schedule › {string.Join(", ", denied)})"]);
         row.NextDueUtc = row.IsEnabled ? NextDue(row, DateTime.UtcNow) : null;
         using (allowances.Allow(new FieldKey(nameof(JobSchedule), nameof(JobSchedule.NextDueUtc)))) await EntityEditing.SaveAsync(db, ct);
+        if (!nexus.Enabled) return;
+        try
+        {
+            await nexus.SyncAsync(row, JobScheduleRules.DefaultFor(jobName)?.Description ?? jobName, ct);
+        }
+        catch (ValidationException ex)
+        {
+            throw new ValidationException($"{jobName} was saved in Pegasus, but Nexus was not updated, so it still has the old schedule until the problem is fixed. {ex.Message}");
+        }
     }
 
     /// <summary>Asks for a job to be run now (R-133). The next heartbeat, within a minute, starts it. Needs Job Schedule › Run Requested At Utc at U. Works for a job that is off too.</summary>
@@ -118,6 +143,11 @@ public class JobScheduleService(IDbContextFactory<SlsDbContext> dbFactory, IFiel
         db.Entry(row).Property(r => r.RowVersion).OriginalValue = rowVersion;
         if (row.RunRequestedAtUtc is not null) throw new ValidationException($"{jobName} is already asked for. The next heartbeat starts it.");
         if (row.RunningSinceUtc is { } since && DateTime.UtcNow - since < JobScheduleRules.StaleRunning) throw new ValidationException($"{jobName} is running now.");
+        if (nexus.Enabled)
+        {
+            await nexus.RunNowAsync(jobName, ct); // Nexus starts it through the launcher, which records the run
+            return;
+        }
         (row.RunRequestedAtUtc, row.RunRequestedByUserId) = (DateTime.UtcNow, currentUser.UserId);
         using (allowances.Allow(new FieldKey(nameof(JobSchedule), nameof(JobSchedule.RunRequestedByUserId)))) await EntityEditing.SaveAsync(db, ct);
     }

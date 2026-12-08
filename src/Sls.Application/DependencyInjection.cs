@@ -30,6 +30,8 @@ public static class DependencyInjection
         services.AddScoped<JobRuns.JobRunService>();
         services.AddScoped<JobRuns.JobStatusSignal>();
         services.AddScoped<JobRuns.JobRunRecorder>();
+        services.TryAddSingleton(sp => JobRuns.SchedulerOptions.From(sp.GetService<Microsoft.Extensions.Configuration.IConfiguration>()));
+        services.TryAddSingleton(sp => new JobRuns.NexusScheduler(sp.GetRequiredService<JobRuns.SchedulerOptions>()));
         services.AddScoped<JobRuns.JobScheduleService>();
         services.AddScoped<JobRuns.JobSchedulerService>();
         services.AddScoped<LoanProgramService>();

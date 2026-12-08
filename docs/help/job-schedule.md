@@ -50,3 +50,13 @@ The nightly jobs depend on each other, so they should run in this order: interes
 
 - A job started by hand (**Run now**, or on the server) is recorded on **Job Runs** like any other.
 - This page doesn't change what a job does, only when it runs.
+
+## When NexusOrchestrator runs the jobs
+
+A site can use **NexusOrchestrator** instead of the heartbeat (an administrator sets this up; it is one or the other, never both). The page then says so, and works the same way for you:
+
+- **Save** changes the job in Nexus too. If Nexus can't be reached, the change is still kept here and the page says Nexus was not updated; it is put right the next time the page opens and Nexus answers.
+- A change made directly in Nexus is **put back** to what this page says, and the page tells you when it did.
+- **Run now** asks Nexus to start the job, which runs it the usual way: its result appears on **Job Runs** and a warning still shows the yellow light.
+- There is no heartbeat time. If Nexus does not answer, the page says **Nexus is not working**, the status light turns red, and no job will start.
+- The computer Nexus runs on must be set to the business time zone (Central), or the times on this page will not match when the jobs really run.

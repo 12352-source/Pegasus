@@ -48,7 +48,7 @@ public sealed record JobStatus(string Severity, int UnreviewedErrors, int Unrevi
 /// The Job Runs page and the status light (R-126 – R-131, docs/02 "JobRun and the status light"). The runs are written by deploy\run-job.ps1; this reads them, and lets a person with
 /// Job Run › Reviewed At Utc = U mark a Warning or an Error reviewed, with a note. Needs any Job Run field at I to see anything.
 /// </summary>
-public class JobRunService(IDbContextFactory<SlsDbContext> dbFactory, IFieldPermissionService permissions, SaveAllowances allowances, ICurrentUser currentUser, BusinessClock business)
+public class JobRunService(IDbContextFactory<SlsDbContext> dbFactory, IFieldPermissionService permissions, SaveAllowances allowances, ICurrentUser currentUser, BusinessClock business, NexusScheduler nexus)
 {
     public const int MaxRows = 300, MaxNoteLength = 500;
 
@@ -173,8 +173,14 @@ public class JobRunService(IDbContextFactory<SlsDbContext> dbFactory, IFieldPerm
         var now = DateTime.UtcNow;
         var late = latest.Where(l => now - l.Last > JobRunRules.MaxGap(l.Job))
             .Select(l => new LateJob(l.Job, business.ToBusinessTime(l.Last), JobRunRules.MaxGap(l.Job))).OrderBy(l => l.JobName).ToList();
-        var lastTick = await db.JobSchedulerStatuses.AsNoTracking().Select(s => s.LastTickAtUtc).FirstOrDefaultAsync(ct);
-        var stopped = lastTick is { } tick && now - tick > JobScheduleRules.HeartbeatStopped; // only once it has ticked: a computer with no heartbeat has nothing to watch
+        // Internal: the heartbeat has stopped. Nexus: it does not answer (R-151). Either way no job will start.
+        bool stopped;
+        if (nexus.Enabled) stopped = !(await nexus.HealthAsync(ct)).Ok;
+        else
+        {
+            var lastTick = await db.JobSchedulerStatuses.AsNoTracking().Select(s => s.LastTickAtUtc).FirstOrDefaultAsync(ct);
+            stopped = lastTick is { } tick && now - tick > JobScheduleRules.HeartbeatStopped; // only once it has ticked: a computer with no heartbeat has nothing to watch
+        }
         return Combine(unreviewed.FirstOrDefault(u => u.Severity == JobRunSeverities.Error)?.Count ?? 0, unreviewed.FirstOrDefault(u => u.Severity == JobRunSeverities.Warning)?.Count ?? 0, late, stopped);
     }
 

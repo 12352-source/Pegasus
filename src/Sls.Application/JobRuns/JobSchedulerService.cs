@@ -19,7 +19,7 @@ public sealed record TickResult(IReadOnlyList<string> Started, IReadOnlyList<str
 /// The one-minute heartbeat (R-132 – R-137, docs/02 "The heartbeat"): notes that it ticked, adds any missing job rows, and starts every job that is due. A job is claimed with one conditional
 /// update, so two heartbeats can't both start it; one that is still running is skipped; one that is more than four hours late is skipped and recorded as a Warning.
 /// </summary>
-public class JobSchedulerService(IDbContextFactory<SlsDbContext> dbFactory, JobScheduleService schedule, JobRunRecorder recorder)
+public class JobSchedulerService(IDbContextFactory<SlsDbContext> dbFactory, JobScheduleService schedule, JobRunRecorder recorder, SchedulerOptions scheduler)
 {
     /// <param name="starter">How a due job is started.</param>
     /// <param name="target"><c>Test</c> or <c>Dev</c>, passed to the launcher.</param>
@@ -27,6 +27,7 @@ public class JobSchedulerService(IDbContextFactory<SlsDbContext> dbFactory, JobS
     /// <param name="onlyJobs">Look at only these jobs (a test's own rows); empty or null means every job.</param>
     public async Task<TickResult> TickAsync(IJobStarter starter, string target, string machine, DateTime? nowUtc = null, IReadOnlyCollection<string>? onlyJobs = null, CancellationToken ct = default)
     {
+        if (scheduler.UsesNexus) return new TickResult([], []); // Nexus starts the jobs (R-146): this heartbeat does nothing, so a job can never start twice
         var now = nowUtc ?? DateTime.UtcNow;
         await schedule.EnsureDefaultsAsync(ct);
         await NoteTickAsync(now, machine, ct);
@@ -128,6 +129,21 @@ public class JobSchedulerService(IDbContextFactory<SlsDbContext> dbFactory, JobS
             await db.SaveChangesAsync(ct);
         }
         catch (DbUpdateException) { /* another heartbeat added the row first */ }
+    }
+
+    /// <summary>
+    /// A launch started by Nexus claims the job (R-149), as the heartbeat does for its own: false when the previous run is still running, so the job is never started twice at once.
+    /// Direct update: it is not a change anyone made.
+    /// </summary>
+    public async Task<bool> TryMarkStartedAsync(string job, DateTime? nowUtc = null, CancellationToken ct = default)
+    {
+        var now = nowUtc ?? DateTime.UtcNow;
+        var stale = now - JobScheduleRules.StaleRunning;
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var claimed = await db.JobSchedules.Where(s => s.JobName == job && (s.RunningSinceUtc == null || s.RunningSinceUtc < stale))
+            .ExecuteUpdateAsync(u => u.SetProperty(s => s.RunningSinceUtc, now).SetProperty(s => s.LastStartedAtUtc, now), ct);
+        if (claimed > 0) return true;
+        return !await db.JobSchedules.AnyAsync(s => s.JobName == job, ct); // a job with no row is not guarded (a hand run on a new database)
     }
 
     /// <summary>Clears a job's "running" mark when its launcher finishes (a scheduled start). Direct update: it is not a change anyone made.</summary>
