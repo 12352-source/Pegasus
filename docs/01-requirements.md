@@ -150,6 +150,19 @@ Permissioned users change when the jobs run from a page, in a way that also work
 | R-137 | ✅ The heartbeat is watched: once it has ticked, if it has not ticked for **10 minutes**, the status light turns **red** and the page says no job will start. |
 | R-138 | ✅ A .NET **job launcher** (`Sls.Jobs.Run`) does what `deploy\run-job.ps1` did, and is the one entry point for starting a job here and in the cloud: it runs the site hooks (Windows), starts the job program (stopping it after 2 hours), records the run (R-126) with the flat file as fallback, and clears the "running" mark. `run-job.ps1` stays only as a thin starter for running a job by hand. |
 
+### Optional NexusOrchestrator scheduler (raised and decided in part 2026-12-08; Q-171; specified, not built)
+NexusOrchestrator (the user's own job scheduler, `C:\neldevsrc\AntiGravity\JobScheduler`) has more features than the built-in heartbeat: weekday limits, holiday calendars, queues that run one job at a time in order, jobs that start other jobs, blackout windows, retries, missed-run recovery and alert emails. Pegasus offers it as a **second scheduler**, chosen per site.
+
+| ID | Requirement |
+|----|-------------|
+| R-146 | ⚠ **Two schedulers, one at a time.** The site setting `Scheduler:Provider` is `Internal` (today's heartbeat, the default) or `Nexus`. When it is `Nexus` the heartbeat is not registered and does nothing if it runs, so a job can never start twice. |
+| R-147 | ⚠ **Pegasus owns the schedule** (decided by the user 2026-12-08). The **Job Schedule** page and its three permissions (R-135) stay the one place people edit. With `Nexus`, saving a row **adds, changes, turns on or off, or removes** the matching Nexus job through Nexus's REST API (an API key, limited to one Nexus customer folder for Pegasus, held as a site secret and never shown). A change made directly in Nexus is **not kept**: Pegasus corrects it back. |
+| R-148 | ⚠ **Run now** with `Nexus` asks Nexus to run the job now; the page and permission are unchanged. |
+| R-149 | ⚠ **Nexus starts jobs through the Pegasus launcher** (`Sls.Jobs.Run <Job> --scheduled`), so the run log (Job Runs), the hooks, the status light and the "never start while still running" rule (R-136) work as before. The launcher exits 0 to Nexus for a **Warning** as well as for success (Nexus treats any other code as a failure and would alert and retry); Pegasus still records the Warning itself. Retries in Nexus stay 0 for Pegasus jobs. |
+| R-150 | ⚠ **Time zone.** Nexus works in the clock of the machine it runs on. The Nexus machine's time zone must be the **business time zone (Central)**; the Job Schedule page says so and warns when Pegasus finds it is not. (A Pegasus time of day is sent as a Nexus *daily* time; an interval as a Nexus *interval*.) |
+| R-151 | ⚠ **The status light watches Nexus.** With `Nexus` the light does not use the heartbeat. It turns red when Nexus does not answer, and yellow when a job that should have run (R-131) has not. The page can show Nexus's own features (holiday calendar, weekdays) only as read-only notes at first. |
+| R-152 | ⚠ **Delivery.** Nexus is **shipped and installed with Pegasus as one package**, with no separate licence for a client (decided by the user 2026-12-08). In AWS it runs on its own host and starts a job by a script (for the cloud, a script that starts the job's ECS task, Q-145). |
+
 ### Encryption and transport hardening (raised and partly built 2026-12-04; Q-170)
 The user asked to raise the level of encryption proactively. The review found the algorithms already strong (AES-256 with a SHA-256 integrity check for stored sensitive values, an RSA 3072-bit key ring certificate); the work is in how and where they are applied.
 

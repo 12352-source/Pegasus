@@ -60,6 +60,7 @@ Every setting a client might need to change. Add a row here whenever a new setti
 | `Authentication:Mode`, `AzureAd:*` | site | Entra ID sign-in; `Development` mode only on dev PCs | Entra ID | install |
 | `HelpAssistant:*` | site | the help assistant's provider and switch | see docs/11 | install |
 | `Security:StaffIpRanges` | site | the **staff IP range** (R-145): the networks the staff website answers, such as `10.1.0.0/16,203.0.113.5` (commas, semicolons or spaces; IPv4 or IPv6). Any other address gets a plain 403 before sign-in. This computer is always allowed. A bad entry stops the site starting. Not the API for the originating system | empty = no restriction | install |
+| `Scheduler:Provider`, `Scheduler:Nexus:BaseUrl`, `Scheduler:Nexus:ApiKey` | site | which scheduler starts the jobs: `Internal` (the one-minute heartbeat) or `Nexus` (NexusOrchestrator, R-146 – R-152, Q-171; **specified, not built**). The key is a secret, never shown or committed | `Internal` | install |
 | `Security:TrustedProxies` | site | the load balancer or proxy addresses (same format) whose `X-Forwarded-For` header is believed, so the range sees the real caller. **Needed behind AWS load balancers**, otherwise the range would see the load balancer's address | empty = no proxy trusted | install |
 | **Lender** (website): NACHA values, pull date, prenote settings, balanced file | Ach | what the bank assigns this client | none (required) | lender |
 | **Site id** (`site-id.txt`) | run-job.ps1 | which hooks to look for | none | install |
