@@ -79,3 +79,7 @@ settings), so every client gets the same behaviour and a hook can't change money
 With no bank known, Pegasus doesn't read any one bank's settlement report. Staff type the **bank's settled amount** on the Daily totals row (ACH Files page; see
 docs/02, "AchSettlement"), and Pegasus shows the difference from net expected. Later, if a client's report can be turned into one small standard file (date, lender, settled amount),
 a `begin`/`end` hook can do that conversion and Pegasus can import the standard file; that import is not built yet.
+
+## Using NexusOrchestrator as the scheduler (R-146 – R-152, Q-171)
+
+Step by step, with questions and answers, in the staff guide **docs/help/nexus-scheduler.md** (also in the website's help, under Setup). In short: install Nexus on the same computer as the jobs, on Central time; make a *Pegasus* client folder and an `operator` API key limited to it; turn the heartbeat off (`install-jobs.ps1 -Scheduler Nexus`, which also sets the machine setting `Scheduler__Provider=Nexus`); put the `Scheduler` block in the site's secrets file (`C:\Services\SlsTestSite-secrets\secrets.json`) and restart the site. Opening the Job Schedule page then puts the nine jobs into Nexus. `install-jobs.ps1 -Scheduler Internal` goes back. **Nexus is not recorded as a video**: a recording needs a running Nexus; Nexus has its own narrated videos at `/help` on its own site.

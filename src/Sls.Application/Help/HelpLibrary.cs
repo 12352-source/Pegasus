@@ -42,6 +42,7 @@ public sealed class HelpLibrary(IFileProvider files)
         new("forgiveness-batches", "Forgiveness Batches", "Borrowers and loans"),
         new("job-runs", "Job Runs", "Reports"),
         new("job-schedule", "Job Schedule", "Setup"),
+        new("nexus-scheduler", "Using NexusOrchestrator as the scheduler", "Setup"),
         new("lenders", "Lenders", "Setup"),
         new("loan-programs", "Loan Programs", "Setup"),
         new("variable-rates", "Variable Rates", "Setup"),

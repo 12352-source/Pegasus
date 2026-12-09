@@ -25,7 +25,10 @@ param(
     [ValidateSet('Test', 'Dev')][string]$Target = 'Test',
     # This install's site id (docs/12-site-setup-and-hooks.md): a short name for the client, used to find that client's begin and end scripts in the hooks folder.
     # Letters, digits, - and _ only, up to 30. Leave it out to keep the id already set; "none" removes it.
-    [string]$SiteId = ''
+    [string]$SiteId = '',
+    # Who starts the jobs (docs/12, R-146): Internal = this heartbeat, Nexus = NexusOrchestrator. Leave it out to keep what is set now. Nexus registers the heartbeat OFF and sets the machine
+    # setting Scheduler__Provider=Nexus, so a stray heartbeat starts nothing; Internal turns it back on. Only one may start the jobs, or each would run twice.
+    [ValidateSet('', 'Internal', 'Nexus')][string]$Scheduler = ''
 )
 $ErrorActionPreference = 'Stop'
 if ($SiteId -and $SiteId -ne 'none' -and $SiteId -notmatch '^[A-Za-z0-9_-]{1,30}$') { throw "A site id is letters, digits, - and _ only, up to 30 characters." }
@@ -87,7 +90,14 @@ $everyMinute = New-ScheduledTaskTrigger -Daily -At '00:00'
 $everyMinute.Repetition = (New-ScheduledTaskTrigger -Once -At '00:00' -RepetitionInterval (New-TimeSpan -Minutes 1) -RepetitionDuration (New-TimeSpan -Hours 23 -Minutes 59)).Repetition
 Register-ScheduledTask -TaskPath $taskPath -TaskName 'Heartbeat' -Action $action -Trigger $everyMinute -Settings $settings -Principal $principal -Force `
     -Description "Pegasus ($Target): every minute, starts the jobs that are due on the Job Schedule page. Several may run at once. Safe to run again." | Out-Null
-Write-Host "Scheduled 'Heartbeat' (every minute)."
+if ($Scheduler -eq 'Nexus') { [Environment]::SetEnvironmentVariable('Scheduler__Provider', 'Nexus', 'Machine') }
+elseif ($Scheduler -eq 'Internal') { [Environment]::SetEnvironmentVariable('Scheduler__Provider', $null, 'Machine') }
+$provider = if ($Scheduler) { $Scheduler } else { [Environment]::GetEnvironmentVariable('Scheduler__Provider', 'Machine') }
+if ($provider -eq 'Nexus') {
+    Disable-ScheduledTask -TaskPath $taskPath -TaskName 'Heartbeat' | Out-Null
+    Write-Host "Scheduled 'Heartbeat' but left it OFF: NexusOrchestrator starts the jobs. (-Scheduler Internal turns it back on.)"
+}
+else { Write-Host "Scheduled 'Heartbeat' (every minute)." }
 
 # The old tasks, one per job, are gone: the heartbeat starts every job now (running them as well would run each job twice).
 foreach ($name in 'Interest accrual', 'Delinquency', 'Deferments', 'End of day', 'Monthly bills', 'ACH files', 'ACH returns', 'Repayment disclosures', 'Forgiveness') {
