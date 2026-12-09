@@ -64,6 +64,10 @@ Do this first, so the jobs never have two starters:
 
 **Do people change anything about how they work?** No. They use the Job Schedule page exactly as before.
 
+**Can a Pegasus user add or remove a job in Nexus from Pegasus?** Only in the limited way below. The Job Schedule page manages Pegasus's **nine standard jobs** (Accrual, Delinquency, Deferment, Forgiveness, Billing, Ach, Letters, EndOfDay and AchReturns). A person with the **change** permission can change a job's time or interval and **Save**, which updates that job in Nexus, and can turn a job **off or on**, which pauses or resumes it in Nexus. A person with the **run now** permission can ask Nexus to start one. The nine jobs are added to Nexus automatically the first time the page opens, so nobody adds them by hand. There is **no button to add a new job or to delete one**, and no permission for it: "remove from the schedule" means turn it off, and its settings and history stay. An administrator can take all of Pegasus's jobs out of Nexus with `Sls.Jobs.Run.exe nexus-sync --remove` on the server.
+
+**Can I add my own job, such as a file mover, to Nexus?** Yes, but in **Nexus**, not in Pegasus: add it in the Nexus dashboard. Pegasus does not look at jobs it did not create (they don't start with `Pegasus `), and it never changes or deletes them. If people should be able to add their own jobs from the Pegasus page, that is a new feature that has to be designed first (what a job may run, and who may create one); ask for it.
+
 **I changed a job directly in Nexus and it changed back.** On purpose: the Job Schedule page is the one place that owns the schedule. Each time the page opens, Pegasus puts Nexus back in line, and says so on the page. Settings Pegasus does not manage (holiday calendar, weekdays, alert emails) are set in Nexus; Pegasus leaves them alone.
 
 **The page says "saved in Pegasus, but Nexus was not updated".** Nexus did not answer, or refused the key. Your change is kept. Fix the cause (is the `NexusOrchestrator` service running? is the key right and limited to the Pegasus folder?), then open the page again; it brings Nexus up to date.

@@ -60,3 +60,4 @@ A site can use **NexusOrchestrator** instead of the heartbeat (an administrator 
 - **Run now** asks Nexus to start the job, which runs it the usual way: its result appears on **Job Runs** and a warning still shows the yellow light.
 - There is no heartbeat time. If Nexus does not answer, the page says **Nexus is not working**, the status light turns red, and no job will start.
 - The computer Nexus runs on must be set to the business time zone (Central), or the times on this page will not match when the jobs really run.
+- You can change a job's time, turn it off or on, and run it now. You **cannot add a new job or delete one** from this page: it manages the nine standard jobs, which are added to Nexus for you. Jobs of your own are added in Nexus itself and are left alone. Full steps and questions are in the guide *Using NexusOrchestrator as the scheduler*.
