@@ -8,6 +8,8 @@ This guide is for the person who sets it up (an administrator on the server). St
 
 Do the setup **in the daytime**, not around the nightly runs (Accrual runs at 00:15 and the rest follow).
 
+**If the site or the jobs were installed with their own names** (`-ServiceName`, `-InstallPath`, `-TaskFolder`; see "Names at install" in the setup document), use your names wherever this guide says `SlsTestSite`, `C:\Services\SlsJobs` or `\Pegasus\`. If the jobs folder is not `C:\Services\SlsJobs`, also add `"Command"` to the Nexus block in Part D, as the note there says.
+
 ## Part A. Install Nexus (once)
 
 Nexus has its own full guide, `WINDOWS_SERVER_INSTALLATION_GUIDE.md` in its repository. In short, in an **administrator PowerShell**:
@@ -47,7 +49,8 @@ Do this first, so the jobs never have two starters:
      "Nexus": { "BaseUrl": "http://localhost:8080", "ApiKey": "PASTE-THE-KEY-HERE", "CustomerId": 2 }
    }
    ```
-   Use the folder number from step B2 for `CustomerId`. The key is a secret: it is never shown on a page or written to a log.
+   Use the folder number from step B2 for `CustomerId`. The key is a secret: it is never shown on a page or written to a log. **Mind the commas and the names**: a comma after every item except the last in a block, and the setting is spelled `CustomerId`. If the file is not valid, the site installer stops with a `ConvertFrom-Json` error; check it with `Get-Content C:\Services\SlsTestSite-secrets\secrets.json -Raw | ConvertFrom-Json`. The site installer **keeps** this block when you reinstall.
+   If the jobs were installed somewhere other than `C:\Services\SlsJobs`, add a `"Command"` line to the Nexus block with the script Nexus runs, for example `"Command": "& \"D:\\Pegasus\\Jobs\\Run\\Sls.Jobs.Run.exe\" {job} --nexus --target Test\r\nexit $LASTEXITCODE"`. `{job}` is filled in for each job.
 2. Restart the site: `Restart-Service SlsTestSite`.
 
 ## Part E. Check that it works

@@ -7,6 +7,20 @@ per client is kept in three places, from the most to the least common:
 2. **Settings** of the jobs and the site (`appsettings.*.json`, or an environment variable that overrides them): folders, the file name pattern, the time zone.
 3. **Site hooks**: a short PowerShell script a client may have *before* or *after* a job (decided 2026-11-24, Q-162). Most jobs for most clients have none.
 
+## Names at install (Windows, R-153)
+
+The standard names are fine for the test server. A client install can choose its own, so the service and folders read as that client's:
+
+| What | Installer option | Default (Test / Dev) |
+|---|---|---|
+| Website service name (also the account `NT SERVICE\<name>`, the database login and the secrets folder `<InstallPath>-secrets`) | `install-test-site.ps1 -ServiceName` | `SlsTestSite` / `SlsDevSite` |
+| Website folder | `install-test-site.ps1 -InstallPath` | `C:\Services\<ServiceName>` |
+| Name Services and Task Manager show | `install-test-site.ps1 -DisplayName` | `Pegasus (test)` / `Pegasus (dev)` |
+| Jobs folder | `install-jobs.ps1 -InstallPath` | `C:\Services\SlsJobs` / `C:\Services\SlsDevJobs` |
+| Task Scheduler folder of the heartbeat | `install-jobs.ps1 -TaskFolder` | `\Pegasus\` / `\Pegasus Dev\` |
+
+Example: `.\install-test-site.ps1 -ServiceName PegasusUat -InstallPath D:\Pegasus\Site -DisplayName "Pegasus UAT"`, then `.\install-jobs.ps1 -InstallPath D:\Pegasus\Jobs -TaskFolder Pegasus`. Use the **same options each time you reinstall**: a different service name installs a second service, it does not rename the first. If NexusOrchestrator is the scheduler and the jobs folder is not the default, set `Scheduler:Nexus:Command` to start `<jobs folder>\Run\Sls.Jobs.Run.exe`. On AWS or GCP none of this applies: the names belong to the container and cloud setup.
+
 ## Site id
 
 An install has a **site id**: a short name for the client, letters, digits, `-` and `_`, up to 30 (for example `ACME`). It is written by the job installer

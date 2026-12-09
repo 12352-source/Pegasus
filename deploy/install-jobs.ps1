@@ -28,13 +28,19 @@ param(
     [string]$SiteId = '',
     # Who starts the jobs (docs/12, R-146): Internal = this heartbeat, Nexus = NexusOrchestrator. Leave it out to keep what is set now. Nexus registers the heartbeat OFF and sets the machine
     # setting Scheduler__Provider=Nexus, so a stray heartbeat starts nothing; Internal turns it back on. Only one may start the jobs, or each would run twice.
-    [ValidateSet('', 'Internal', 'Nexus')][string]$Scheduler = ''
+    [ValidateSet('', 'Internal', 'Nexus')][string]$Scheduler = '',
+    # Names (R-153). The folder the jobs are copied to (default C:\Services\SlsJobs, Dev C:\Services\SlsDevJobs) and the Task Scheduler folder the heartbeat is registered in
+    # (default \Pegasus\, Dev \Pegasus Dev\). With another install folder, point NexusOrchestrator's script at it too (Scheduler:Nexus:Command, docs/help/nexus-scheduler.md).
+    [string]$InstallPath = '',
+    [string]$TaskFolder = ''
 )
 $ErrorActionPreference = 'Stop'
 if ($SiteId -and $SiteId -ne 'none' -and $SiteId -notmatch '^[A-Za-z0-9_-]{1,30}$') { throw "A site id is letters, digits, - and _ only, up to 30 characters." }
 $isDev = $Target -eq 'Dev'
-$installPath = if ($isDev) { 'C:\Services\SlsDevJobs' } else { 'C:\Services\SlsJobs' }
-$taskPath = if ($isDev) { '\Pegasus Dev\' } else { '\Pegasus\' }
+$installPath = if ($InstallPath) { $InstallPath.TrimEnd('\') } elseif ($isDev) { 'C:\Services\SlsDevJobs' } else { 'C:\Services\SlsJobs' }
+if (-not [IO.Path]::IsPathRooted($installPath)) { throw '-InstallPath must be a full path such as D:\Pegasus\Jobs.' }
+$taskPath = if ($TaskFolder) { '\' + $TaskFolder.Trim('\') + '\' } elseif ($isDev) { '\Pegasus Dev\' } else { '\Pegasus\' }
+if ($taskPath -notmatch '^\\[A-Za-z0-9 _.-]+(\\[A-Za-z0-9 _.-]+)*\\$') { throw 'The task folder is letters, digits, spaces, - _ and . only (for example Pegasus or Nelnet\Pegasus).' }
 $loginScript = if ($isDev) { 'dev-jobs-login.sql' } else { 'jobs-login.sql' }
 if (-not (Test-Path (Join-Path $PSScriptRoot 'Accrual\Sls.Jobs.Accrual.exe'))) { throw 'Run this from the unzipped sls-jobs folder (no Accrual\Sls.Jobs.Accrual.exe next to it).' }
 $buildInfo = Join-Path $PSScriptRoot 'build-info.txt'

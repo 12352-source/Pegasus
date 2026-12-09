@@ -421,7 +421,7 @@ their own .NET. On your PC:
 .\deploy\publish-jobs.ps1                                                # makes artifacts\sls-jobs.zip
 ```
 
-On helmsdev02, as an administrator: copy the zip over, unzip it, and run `.\install-jobs.ps1` in that folder.
+On helmsdev02, as an administrator: copy the zip over, unzip it, and run `.\install-jobs.ps1` in that folder (the service, folder and task names can be chosen: docs/12, "Names at install").
 It copies the jobs to `C:\Services\SlsJobs`, gives the computer's SYSTEM account read/write on the database,
 and creates **one** Task Scheduler task under **Pegasus**, run as SYSTEM: **Heartbeat**, every minute.
 
