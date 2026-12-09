@@ -1195,9 +1195,13 @@ business time zone:
    print folder (setting `Letters:PrintFolder`) as `<date>_<lender code>_<account number>_RD-<id>.pdf`. Returned
    mail or no address: kept but `HELD`, as bills are (Q-98). Email comes with Phase 7.
 7. **Afterwards** the loans' `PENDING` terms are marked `SENT`, in the same transaction as the disclosure.
-8. **What stops a disclosure:** the loan's program has no disclosure template, the template is inactive, or a loan's
-   terms no longer pay it off (for example after late fees). The job lists each; nothing is marked `SENT`, so it's
-   tried again each night. Fixing a loan's terms saves a new `PENDING` term.
+8. **What stops a disclosure:** the loan's program has no disclosure template or the template is inactive. The job lists each; nothing is marked `SENT`, so it's
+   tried again each night.
+   ✅ (Q-172, 2026-12-09) **Terms that no longer pay a loan off** (late payments or unpaid late fees have added to what's
+   owed since the terms were set) **do not stop the disclosure.** Whatever would be left after the last scheduled payment, of any
+   amount, is **added to the last payment** in the disclosure's figures (total of payments, finance charge, APR and the
+   schedule table). The saved terms are not changed; staff can still fix them on the Payment Terms page, which makes a new
+   `PENDING` term.
    ✅ (2026-12-09) **A deferred loan with no terms for repayment yet** (its only terms were saved before the
    deferment began, so they're history; see `PendingTerms`) is **not** a problem: the job lists it as `WAITING`,
    the exit code stays 0 for it, and it's tried again each night until terms for repayment are saved. Before

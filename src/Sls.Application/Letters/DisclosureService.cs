@@ -293,9 +293,21 @@ public class DisclosureService(
             var nextDue = loan.NextPaymentDueDate ?? PendingTerms.FirstDue(loan, loan.PaymentTerms)!.Value;
             var start = TermPlan.StartFor(loan, deferred ? loan.RepaymentTriggerDate ?? runDate : runDate);
             var plan = TermPlan.Build(loan.PaymentTerms, nextDue, start, loan.CurrentInterestRate);
-            if (!plan.Outcome.PaysOff)
-                throw new ValidationException($"Loan {loan.LoanNumber}'s payment terms no longer pay it off ({plan.Outcome.StillOwed:C} would be left). "
-                    + "Fix them on the Payment Terms page; saving them makes a new disclosure.");
+            // Late payments and unpaid fees since the terms were set can leave something owed after the last scheduled payment (Q-172):
+            // it's added to the last payment, so the disclosure still shows what the borrower would pay in all.
+            var outcome = plan.Outcome;
+            if (!outcome.PaysOff)
+            {
+                if (outcome.Payments.Count == 0)
+                    throw new ValidationException($"Loan {loan.LoanNumber} has no payments scheduled from {nextDue:yyyy-MM-dd}, but {start.Owed:C} is owed. "
+                        + "Fix its terms on the Payment Terms page; saving them makes a new disclosure.");
+                var last = outcome.Payments[^1];
+                outcome = outcome with
+                {
+                    PaysOff = true, StillOwed = 0m,
+                    Payments = [.. outcome.Payments.Take(outcome.Payments.Count - 1), last with { Amount = last.Amount + outcome.StillOwed }],
+                };
+            }
             var financed = start.Owed;
             var due = nextDue;
             while (!deferred && due < runDate) due = plan.Schedule.NextDueAfter(due);
@@ -304,9 +316,9 @@ public class DisclosureService(
             {
                 LoanId = loan.LoanId, Sequence = ++sequence, InterestRate = loan.CurrentInterestRate, PrincipalBalance = loan.PrincipalBalance,
                 InterestAndFees = financed - loan.PrincipalBalance, AmountPastDue = figures.PastDue, TotalDue = figures.Total, PaymentDueDate = due,
-                AmountFinanced = financed, TotalOfPayments = plan.Outcome.TotalOfPayments, FinanceCharge = plan.Outcome.TotalOfPayments - financed,
-                AnnualPercentageRate = AprCalculator.Calculate(start.FirstInterestDay, financed, plan.Outcome.Payments),
-            }, plan.Outcome.Payments, start.FirstInterestDay));
+                AmountFinanced = financed, TotalOfPayments = outcome.TotalOfPayments, FinanceCharge = outcome.TotalOfPayments - financed,
+                AnnualPercentageRate = AprCalculator.Calculate(start.FirstInterestDay, financed, outcome.Payments),
+            }, outcome.Payments, start.FirstInterestDay));
         }
 
         // All the loans together (Q-89): amounts added up, the APR of every payment together.

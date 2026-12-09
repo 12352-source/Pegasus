@@ -252,6 +252,28 @@ public class DisclosureTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task Terms_that_no_longer_pay_the_loan_off_still_disclose_with_the_rest_added_to_the_last_payment()
+    {
+        var s = await NewLenderAsync();
+        var loanId = await LoadLoanAsync(s);
+        // 12 payments of $80 can't clear $1,000 plus interest: about $60 would be left.
+        await fixture.AsUser(System, async db =>
+        {
+            var term = await db.PaymentTerms.SingleAsync(t => t.LoanId == loanId);
+            term.ExpectedPaymentAmount = 80m;
+            await db.SaveChangesAsync();
+        });
+
+        var run = await RunAsync(D(10, 5));
+
+        var number = await fixture.AsUser(System, (_, db) => db.Loans.Where(l => l.LoanId == loanId).Select(l => l.LoanNumber).SingleAsync());
+        Assert.DoesNotContain(run.Problems, p => p.Contains(number)); // other tests' loans in the shared database may be listed
+        var line = await fixture.AsUser(System, (_, db) => db.RepaymentDisclosureLoans.AsNoTracking().SingleAsync(l => l.LoanId == loanId));
+        Assert.True(line.TotalOfPayments > 12 * 80m, $"the last payment carries the rest: {line.TotalOfPayments}");
+        Assert.Equal(line.TotalOfPayments - line.AmountFinanced, line.FinanceCharge);
+    }
+
+    [Fact]
     public async Task Returned_mail_holds_the_disclosure_and_no_template_leaves_the_terms_pending()
     {
         var s = await NewLenderAsync();
