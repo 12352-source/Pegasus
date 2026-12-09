@@ -1198,6 +1198,10 @@ business time zone:
 8. **What stops a disclosure:** the loan's program has no disclosure template, the template is inactive, or a loan's
    terms no longer pay it off (for example after late fees). The job lists each; nothing is marked `SENT`, so it's
    tried again each night. Fixing a loan's terms saves a new `PENDING` term.
+   ✅ (2026-12-09) **A deferred loan with no terms for repayment yet** (its only terms were saved before the
+   deferment began, so they're history; see `PendingTerms`) is **not** a problem: the job lists it as `WAITING`,
+   the exit code stays 0 for it, and it's tried again each night until terms for repayment are saved. Before
+   this, the job played the old terms forward and reported a false "no longer pay it off".
 9. More than 8 loans: both pages with loans 1–8, then page 2 again with loans 9–16.
 
 **Staff requests** (✅ Q-68, Q-70, Q-71): on the Loans page, Payment terms tab, staff with *Repayment Disclosure ›

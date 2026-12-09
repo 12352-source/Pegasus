@@ -11,7 +11,15 @@ namespace Sls.Application.Letters;
 
 /// <param name="Made">Disclosures saved (or, on a dry run, that would be).</param>
 /// <param name="Problems">Disclosures that couldn't be made, and why. The next run tries them again.</param>
-public sealed record DisclosureRunSummary(DateOnly RunDate, bool DryRun, IReadOnlyList<DisclosureMade> Made, IReadOnlyList<string> Problems, string? PrintFolder);
+public sealed record DisclosureRunSummary(DateOnly RunDate, bool DryRun, IReadOnlyList<DisclosureMade> Made, IReadOnlyList<string> Problems, string? PrintFolder,
+    IReadOnlyList<string>? Waiting = null)
+{
+    /// <summary>Deferred loans with no payment terms for repayment yet: left for a later night. Not a problem.</summary>
+    public IReadOnlyList<string> WaitingForTerms { get; } = Waiting ?? [];
+}
+
+/// <summary>A disclosure that can't be made yet only because it's too early (a deferred loan with no terms for repayment): the run notes it and tries again.</summary>
+internal sealed class WaitingForTermsException(string message) : ValidationException(message);
 
 public sealed record DisclosureMade(int? RepaymentDisclosureId, string Reason, string AccountNumber, int? BillingGroupId, byte? GroupNumber, IReadOnlyList<string> LoanNumbers,
     decimal AmountFinanced, decimal AnnualPercentageRate, string Status, string? HeldReason);
@@ -52,6 +60,7 @@ public class DisclosureService(
 
         var made = new List<DisclosureMade>();
         var problems = new List<string>();
+        var waiting = new List<string>();
         foreach (var unit in units)
         {
             await using var db = await dbFactory.CreateDbContextAsync(ct);
@@ -65,12 +74,16 @@ public class DisclosureService(
                     await db.BillingGroups.Where(g => g.BillingGroupId == d.BillingGroupId).Select(g => (byte?)g.GroupNumber).SingleOrDefaultAsync(ct),
                     built.Loans.Select(l => l.LoanNumber).ToList(), d.AmountFinanced ?? 0m, d.AnnualPercentageRate ?? 0m, d.Status, d.HeldReason));
             }
+            catch (WaitingForTermsException ex)
+            {
+                waiting.Add($"Loan(s) {string.Join(", ", unit.LoanNumbers)}: {ex.Message}");
+            }
             catch (Exception ex) when (ex is ValidationException or DbUpdateException or ArgumentException or IOException)
             {
                 problems.Add($"Loan(s) {string.Join(", ", unit.LoanNumbers)}: {(ex is DbUpdateException ? "changed by someone else during the run" : ex.Message)}");
             }
         }
-        return new DisclosureRunSummary(runDate, dryRun, made, problems, PrintFolder);
+        return new DisclosureRunSummary(runDate, dryRun, made, problems, PrintFolder, waiting);
     }
 
     /// <summary>One disclosure to make: its loans, why, and the staff request it fills in (if any).</summary>
@@ -274,7 +287,10 @@ public class DisclosureService(
         {
             // A deferred loan is disclosed ahead of repayment (R-77): its pending terms, owed as projected to the day repayment starts.
             var deferred = loan.NextPaymentDueDate is null;
-            var nextDue = loan.NextPaymentDueDate ?? PendingTerms.FirstDue(loan, loan.PaymentTerms) ?? loan.PaymentTerms.Min(t => t.FirstPaymentDueDate);
+            // Terms saved before the deferment began are history, not the loan's repayment terms. With none after it, there's nothing to disclose yet.
+            if (deferred && PendingTerms.FirstDue(loan, loan.PaymentTerms) is null)
+                throw new WaitingForTermsException($"Loan {loan.LoanNumber} is deferred and has no payment terms for repayment yet. Its disclosure is made once they're saved on the Payment Terms page.");
+            var nextDue = loan.NextPaymentDueDate ?? PendingTerms.FirstDue(loan, loan.PaymentTerms)!.Value;
             var start = TermPlan.StartFor(loan, deferred ? loan.RepaymentTriggerDate ?? runDate : runDate);
             var plan = TermPlan.Build(loan.PaymentTerms, nextDue, start, loan.CurrentInterestRate);
             if (!plan.Outcome.PaysOff)

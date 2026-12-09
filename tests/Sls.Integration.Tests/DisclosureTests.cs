@@ -229,6 +229,29 @@ public class DisclosureTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task A_deferred_loan_with_no_terms_for_repayment_waits_and_is_not_a_problem()
+    {
+        var s = await NewLenderAsync();
+        var loanId = await LoadLoanAsync(s);
+        // Deferred from Dec 1: the loan's only terms (first due Nov 1) were saved before it, so they're history.
+        await fixture.AsUser(System, async db =>
+        {
+            var loan = await db.Loans.SingleAsync(l => l.LoanId == loanId);
+            loan.LoanStatus = LoanStatuses.Deferred;
+            loan.NextPaymentDueDate = null;
+            loan.InterestStartDate = D(12, 1);
+            await db.SaveChangesAsync();
+        });
+
+        var run = await RunAsync(D(12, 9));
+
+        Assert.DoesNotContain(run.Problems, p => p.Contains("no longer pay it off"));
+        Assert.Contains(run.WaitingForTerms, w => w.Contains("no payment terms for repayment"));
+        Assert.Empty(await ForAsync(loanId));
+        Assert.Equal([DisclosureStatuses.Pending], await TermStatusesAsync(loanId));
+    }
+
+    [Fact]
     public async Task Returned_mail_holds_the_disclosure_and_no_template_leaves_the_terms_pending()
     {
         var s = await NewLenderAsync();
