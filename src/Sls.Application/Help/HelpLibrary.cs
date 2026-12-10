@@ -43,6 +43,7 @@ public sealed class HelpLibrary(IFileProvider files)
         new("job-runs", "Job Runs", "Reports"),
         new("job-schedule", "Job Schedule", "Setup"),
         new("nexus-scheduler", "Using NexusOrchestrator as the scheduler", "Setup"),
+        new("data-protection", "How Pegasus protects sensitive data", "Setup"),
         new("lenders", "Lenders", "Setup"),
         new("loan-programs", "Loan Programs", "Setup"),
         new("variable-rates", "Variable Rates", "Setup"),
