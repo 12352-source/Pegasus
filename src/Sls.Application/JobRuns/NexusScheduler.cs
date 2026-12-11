@@ -122,7 +122,7 @@ public sealed class NexusScheduler : IDisposable
 
     // ---- jobs ----
 
-    private sealed record NexusJob(int Id, string Name, bool IsEnabled, string? ScheduleType, string? ScheduleValue, string? ScriptContent);
+    private sealed record NexusJob(int Id, string Name, bool IsEnabled, string? ScheduleType, string? ScheduleValue, string? ScriptContent, int? CustomerId);
 
     private async Task<List<NexusJob>> ListAsync(CancellationToken ct)
     {
@@ -133,7 +133,8 @@ public sealed class NexusScheduler : IDisposable
         {
             string? Str(string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
             jobs.Add(new NexusJob(e.GetProperty("id").GetInt32(), Str("name") ?? "", e.TryGetProperty("is_enabled", out var en) && en.ValueKind == JsonValueKind.True,
-                Str("schedule_type"), Str("schedule_value"), Str("script_content")));
+                Str("schedule_type"), Str("schedule_value"), Str("script_content"),
+                e.TryGetProperty("customer_id", out var cu) && cu.ValueKind == JsonValueKind.Number ? cu.GetInt32() : null));
         }
         return jobs;
     }
@@ -159,7 +160,8 @@ public sealed class NexusScheduler : IDisposable
     }
 
     private static bool Matches(NexusJob j, Dictionary<string, object?> want) =>
-        j.IsEnabled == (bool)want["is_enabled"]! && string.Equals(j.ScheduleType, (string)want["schedule_type"]!, StringComparison.OrdinalIgnoreCase)
+        (want.TryGetValue("customer_id", out var cust) && cust is int wantCustomer ? j.CustomerId == wantCustomer : true)
+        && j.IsEnabled == (bool)want["is_enabled"]! && string.Equals(j.ScheduleType, (string)want["schedule_type"]!, StringComparison.OrdinalIgnoreCase)
         && j.ScheduleValue == (string?)want["schedule_value"] && Normal(j.ScriptContent) == Normal((string?)want["script_content"]);
 
     private static string Normal(string? s) => (s ?? "").Replace("\r\n", "\n").Trim();
